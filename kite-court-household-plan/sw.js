@@ -1,5 +1,5 @@
 // Offline cache: app shell + pinned CDN libraries. Bump VERSION when you deploy changes.
-const VERSION = 'kitect-v4';
+const VERSION = 'kitect-v6';
 const ASSETS = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg',
   'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js',
   'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'];

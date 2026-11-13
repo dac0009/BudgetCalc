@@ -593,9 +593,87 @@ function compare(basePlan, scen) {
   };
 }
 
+
+/* ---------- game plan: month-by-month waterfall of spare money ---------- */
+function gamePlan(plan, accounts, debts, opts) {
+  opts = Object.assign({ efMonths: 3, buffer: 1000, hiApr: 8, midApr: 4, extra: 0, startKey: plan.settings.start, maxMonths: 180 }, opts || {});
+  const s = summarize(plan);
+  const essential = s.hh.spend;
+  const sh = { dom: Math.max(0, s.P.dom.operating - s.P.dom.invest), sid: Math.max(0, s.P.sid.operating - s.P.sid.invest) };
+  const domShare = sh.dom + sh.sid > 0 ? sh.dom / (sh.dom + sh.sid) : 0.5;
+  const pool0 = s.hh.operating - s.hh.invest + (+opts.extra || 0);
+  let liquid = 0;
+  for (const a of accounts || []) for (const b of a.buckets) if (['checking', 'reserve', 'savings'].includes(b.kind)) liquid += +b.balance || 0;
+  const cardsPIF = (debts || []).filter(d => d.type === 'credit' && d.payInFull).reduce((t, d) => t + (+d.balance || 0), 0);
+  const G = plan.goals.map(g => ({ id: g.id, name: g.name, target: +g.target || 0, bal: Math.min(+g.saved || 0, +g.target || 0), due: monthKey(parseD(g.targetDate)), done: null }))
+    .sort((a, b) => a.due < b.due ? -1 : a.due > b.due ? 1 : 0);
+  const goalSaved = G.reduce((t, g) => t + g.bal, 0);
+  const freeCash = liquid - cardsPIF - opts.buffer - goalSaved;
+  const efTarget = essential * opts.efMonths, starter = Math.min(efTarget, essential);
+  const D = (debts || []).filter(d => (+d.balance || 0) > 0.005 && !(d.type === 'credit' && d.payInFull))
+    .map(d => ({ id: d.id, name: d.name, bal: +d.balance, apr: +d.apr || 0, pay: +d.payment || 0, done: null }))
+    .sort((a, b) => b.apr - a.apr);
+  const hi = d => d.apr >= opts.hiApr, mid = d => d.apr >= opts.midApr && d.apr < opts.hiApr;
+  // lump sums from cash already on hand
+  const lumps = [];
+  let cash = Math.max(0, freeCash), ef = 0;
+  const take = (amt, text, key) => { if (amt > 0.5) lumps.push({ amt, text, key }); };
+  let x = Math.min(cash, starter); ef += x; cash -= x;
+  for (const d of D.filter(hi)) { x = Math.min(cash, d.bal); d.bal -= x; cash -= x; take(x, `Pay down ${d.name}`, 'debt:' + d.id); }
+  x = Math.min(cash, efTarget - ef); ef += x; cash -= x;
+  for (const g of G) { x = Math.min(cash, g.target - g.bal); g.bal += x; cash -= x; take(x, `Move into ${g.name}`, 'goal:' + g.id); }
+  const efStart = ef + cash; // anything beyond targets stays as extra cushion
+  if (efStart > 0.5) lumps.unshift({ amt: efStart, text: 'Keep as your emergency fund', key: 'ef' });
+  for (const g of G) if (g.bal >= g.target - 0.01) g.done = 'now';
+  for (const d of D) if (d.bal <= 0.01) d.done = 'now';
+  ef = efStart;
+  let efStarterAt = ef >= starter - 0.01 ? 'now' : null, efFullAt = ef >= efTarget - 0.01 ? 'now' : null;
+  // monthly loop
+  const series = [], firstMonth = {};
+  let freed = 0, m = 0, allDoneAt = null;
+  const settled = () => G.every(g => g.done) && ef >= efTarget - 0.01 && D.filter(d => hi(d) || mid(d)).every(d => d.done);
+  if (settled()) allDoneAt = 'now';
+  for (; m < opts.maxMonths; m++) {
+    const key = addMonths(opts.startKey, m);
+    let avail = Math.max(0, pool0 + freed);
+    const alloc = {};
+    const give = (k, amt) => { if (amt > 0.005) { alloc[k] = (alloc[k] || 0) + amt; avail -= amt; } return amt; };
+    // regular minimum payments (already in the budget) + interest
+    for (const d of D) if (!d.done) {
+      d.bal *= 1 + d.apr / 1200;
+      const p = Math.min(d.pay, d.bal); d.bal -= p;
+      if (d.bal <= 0.01) { d.done = key; freed += d.pay; avail += d.pay - p; }
+    }
+    if (ef < starter) ef += give('ef', Math.min(avail, starter - ef));
+    for (const g of G) if (!g.done) { const n = Math.max(1, monthDiff(key, g.due)); g.bal += give('goal:' + g.id, Math.min(avail, (g.target - g.bal) / n)); }
+    for (const d of D) if (!d.done && hi(d)) { d.bal -= give('debt:' + d.id, Math.min(avail, d.bal)); if (d.bal <= 0.01) { d.done = key; freed += d.pay; } }
+    if (ef < efTarget) ef += give('ef', Math.min(avail, efTarget - ef));
+    for (const d of D) if (!d.done && mid(d)) { d.bal -= give('debt:' + d.id, Math.min(avail, d.bal)); if (d.bal <= 0.01) { d.done = key; freed += d.pay; } }
+    for (const g of G) if (!g.done) g.bal += give('goal:' + g.id, Math.min(avail, g.target - g.bal));
+    give('free', avail);
+    for (const g of G) if (!g.done && g.bal >= g.target - 0.01) g.done = key;
+    if (!efStarterAt && ef >= starter - 0.01) efStarterAt = key;
+    if (!efFullAt && ef >= efTarget - 0.01) efFullAt = key;
+    if (m === 0) Object.assign(firstMonth, alloc);
+    series.push({ key, alloc });
+    if (!allDoneAt && settled()) { allDoneAt = key; if (m >= 23) { m++; break; } }
+    if (allDoneAt && m >= 23) { m++; break; }
+  }
+  const goals = G.map(g => ({ id: g.id, name: g.name, target: g.target, due: g.due, done: g.done, onTime: !!g.done && (g.done === 'now' || g.done <= g.due), monthsLate: g.done && g.done !== 'now' && g.done > g.due ? monthDiff(g.due, g.done) : (g.done ? 0 : null) }));
+  return { essential, pool: pool0, domShare, liquid, cardsPIF, goalSaved, freeCash, efTarget, starter, efStart, efStarterAt, efFullAt, lumps, firstMonth, series, goals, debts: D.map(d => ({ id: d.id, name: d.name, apr: d.apr, done: d.done, hi: hi(d), mid: mid(d) })), allDoneAt, months: m };
+}
+function extraNeededForGoals(plan, accounts, debts, opts) {
+  const ok = x => gamePlan(plan, accounts, debts, Object.assign({}, opts, { extra: x })).goals.every(g => g.onTime);
+  if (ok(0)) return 0;
+  if (!ok(20000)) return Infinity;
+  let lo = 0, hi = 20000;
+  while (hi - lo > 5) { const mid = (lo + hi) / 2; if (ok(mid)) hi = mid; else lo = mid; }
+  return Math.ceil(hi / 5) * 5;
+}
+
 function money(n, dp) { const neg = n < 0; const v = Math.abs(n); const s = v.toLocaleString('en-US', { minimumFractionDigits: dp ?? (v % 1 && v < 10000 ? 2 : 0), maximumFractionDigits: dp ?? (v < 10000 ? 2 : 0) }); return (neg ? '−$' : '$') + s; }
 
-if (typeof module !== 'undefined') module.exports = { FREQ, CATS, defaultPlan, summarize, forecast, compare, goalStatus, goalRequiredMonthly, paydaysInMonth, effectivePlan, defaultLevers, proportionalDomPct, addMonths, monthDiff, money, clone };
+if (typeof module !== 'undefined') module.exports = { gamePlan, extraNeededForGoals, FREQ, CATS, defaultPlan, summarize, forecast, compare, goalStatus, goalRequiredMonthly, paydaysInMonth, effectivePlan, defaultLevers, proportionalDomPct, addMonths, monthDiff, money, clone };
 
 </script>
 <script>
@@ -615,6 +693,7 @@ if (!S || !S.baseline) S = freshState();
 if (!Array.isArray(S.accounts)) S.accounts = defaultAccounts();
 if (!Array.isArray(S.debts)) S.debts = defaultDebts();
 if (!Array.isArray(S.snapshots)) S.snapshots = [];
+[S.baseline, ...S.scenarios.map(s => s.plan)].forEach(p => p.goals.forEach(g => { g.ratePct = 0; }));
 function freshState() { return { baseline: defaultPlan(), scenarios: [], active: 'base', compareId: null, view: 'dashboard', horizon: 24, accounts: defaultAccounts(), debts: defaultDebts(), snapshots: [] }; }
 const ACCT_TYPES = { bank: 'Bank', stocks: 'Stocks', crypto: 'Crypto', retirement: 'Retirement', other: 'Other' };
 const BUCKET_KINDS = { checking: 'Checking', reserve: 'Reserve', savings: 'Savings', investment: 'Stocks & funds', crypto: 'Crypto', other: 'Other' };
@@ -674,6 +753,7 @@ function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add
 /* ---------- icons ---------- */
 const IC = {
   dashboard: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>',
+  plan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></svg>',
   accounts: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 10 12 4l9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg>',
   budget: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h16M4 17h10"/><circle cx="17" cy="17" r="3"/></svg>',
   goals: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8" fill="currentColor"/></svg>',
@@ -685,14 +765,14 @@ const IC = {
   info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>',
   x: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6 6 18"/></svg>',
 };
-const VIEWS = [['dashboard', 'Overview'], ['accounts', 'Accounts'], ['budget', 'Budget & splits'], ['goals', 'Goals'], ['scenarios', 'Scenario lab'], ['forecast', 'Forecast'], ['data', 'Save & export']];
+const VIEWS = [['dashboard', 'Overview'], ['plan', 'Game plan'], ['accounts', 'Accounts'], ['budget', 'Budget & splits'], ['goals', 'Goals'], ['scenarios', 'Scenario lab'], ['forecast', 'Forecast'], ['data', 'Save & export']];
 
 /* ---------- shell ---------- */
 function renderShell() {
   $('#nav').innerHTML = VIEWS.map(([k, l]) => `<button data-act="nav" data-v="${k}" ${S.view === k ? 'aria-current="page"' : ''}>${IC[k]}<span>${l}</span></button>`).join('');
   $('#bnav').innerHTML = VIEWS.map(([k, l]) => `<button data-act="nav" data-v="${k}" ${S.view === k ? 'aria-current="page"' : ''}>${IC[k]}<span>${l.split(' ')[0]}</span></button>`).join('');
   const opts = `<option value="base" ${S.active === 'base' ? 'selected' : ''}>Baseline budget</option>` + S.scenarios.map(s => `<option value="${s.id}" ${S.active === s.id ? 'selected' : ''}>Scenario: ${esc(s.name)}</option>`).join('');
-  $('#topbar').innerHTML = `<h1>${{ dashboard: 'Household overview', accounts: 'Accounts & debts', budget: 'Budget & cost sharing', goals: 'Savings goals', scenarios: 'Scenario lab', forecast: 'Forecast', data: 'Save & export' }[S.view]}</h1>
+  $('#topbar').innerHTML = `<h1>${{ dashboard: 'Household overview', plan: 'Game plan', accounts: 'Accounts & debts', budget: 'Budget & cost sharing', goals: 'Savings goals', scenarios: 'Scenario lab', forecast: 'Forecast', data: 'Save & export' }[S.view]}</h1>
     <div class="ws"><label class="small muted" for="wsSel">Working on</label><select id="wsSel" data-act-change="ws">${opts}</select>
     <select id="lookSel" aria-label="Color palette">${Object.entries(PALETTES).map(([k, l]) => `<option value="${k}" ${look === k ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="btn sm" data-act="theme" aria-label="Switch light or dark">${themeLabel()}</button></div>`;
   const w = W();
@@ -703,7 +783,7 @@ function render() {
   renderShell();
   destroyCharts();
   recalc();
-  $('#view').innerHTML = ({ dashboard: vDash, accounts: vAccounts, budget: vBudget, goals: vGoals, scenarios: vScen, forecast: vForecast, data: vData }[S.view] || vDash)();
+  $('#view').innerHTML = ({ dashboard: vDash, plan: vPlan, accounts: vAccounts, budget: vBudget, goals: vGoals, scenarios: vScen, forecast: vForecast, data: vData }[S.view] || vDash)();
   mountCharts();
   update();
 }
@@ -727,7 +807,7 @@ function update() {
     el.textContent = el.dataset.f === 'pct' ? pct(v) : M(v);
     if (el.hasAttribute('data-sign')) { el.classList.toggle('neg', v < -0.005); el.classList.toggle('pos', v > 0.005); }
   });
-  const fn = { dashboard: updDash, accounts: updAccounts, budget: updBudget, goals: updGoals, scenarios: updScen, forecast: updForecast, data: () => {} }[S.view];
+  const fn = { dashboard: updDash, plan: () => {}, accounts: updAccounts, budget: updBudget, goals: updGoals, scenarios: updScen, forecast: updForecast, data: () => {} }[S.view];
   fn && fn();
   refreshCharts();
 }
@@ -815,7 +895,7 @@ function vDash() {
       </div>
     </div>
     <div class="panel stack">
-      <div><h2>Things to look at</h2></div>
+      <div class="panel-head" style="margin:0"><h2>Things to look at</h2><button class="btn sm" data-act="nav" data-v="plan">See your game plan</button></div>
       <div class="flags" id="flags"></div>
       <div id="moveIn"></div>
     </div>
@@ -873,6 +953,113 @@ function updDash() {
     const tot2 = items.reduce((s, i) => s + i.a, 0), dd = items.reduce((s, i) => s + i.a * i.d / 100, 0);
     $('#moveIn').innerHTML = `<div class="flag info">${IC.info}<span><b>Move-in cash for ${monthLong(p.settings.start)}: ${M(tot2)}</b><br>${items.map(i => `${esc(i.n)} ${M(i.a)}`).join(', ')}. With your current splits, ${esc(nm('dom'))} covers ${M(dd)} and ${esc(nm('sid'))} covers ${M(tot2 - dd)}. The deposit is refundable, so it isn’t counted as a monthly cost.</span></div>`;
   } else $('#moveIn').innerHTML = '';
+}
+
+/* =========================================================
+   VIEW: Game plan
+   ========================================================= */
+function planOpts() { S.planOpts = Object.assign({ efMonths: 3, buffer: 1000, hiApr: 8 }, S.planOpts || {}); return S.planOpts; }
+function bucketName(k) {
+  if (k === 'ef') return 'Emergency fund';
+  if (k === 'free') return 'Free to spend or invest';
+  const [t, id] = k.split(':');
+  if (t === 'debt') return 'Extra on ' + (S.debts.find(d => d.id === id)?.name || 'debt');
+  return eplan().goals.find(g => g.id === id)?.name || 'Goal';
+}
+const whenTxt = k => k === 'now' ? 'Right away' : monthName(k);
+function vPlan() {
+  const o = planOpts(), p = eplan();
+  const startKey = monthKey(new Date()) > p.settings.start ? monthKey(new Date()) : p.settings.start;
+  const gp = gamePlan(p, S.accounts, S.debts, { ...o, startKey });
+  const need = extraNeededForGoals(p, S.accounts, S.debts, { ...o, startKey });
+  const keys = [...new Set(gp.series.flatMap(r => Object.keys(r.alloc)))];
+  const order = k => k === 'ef' ? 0 : k.startsWith('debt') ? 1 : k.startsWith('goal') ? 2 : 3;
+  keys.sort((a, b) => order(a) - order(b));
+  const goalCols = ['--c-goals', '--c-housing', '--c-utilities', '--c-living', '--c-investment', '--dom', '--sid'];
+  let gi = 0; const colorOf = {}; for (const k of keys) colorOf[k] = k === 'ef' ? '--c-savings' : k === 'free' ? '--c-free' : k.startsWith('debt') ? '--c-debt' : goalCols[gi++ % goalCols.length];
+  const rows = gp.series.slice(0, 60);
+  defChart('chPlan', () => ({ type: 'bar', data: { labels: rows.map(r => monthName(r.key)), datasets: keys.map(k => ({ label: bucketName(k), data: rows.map(r => r.alloc[k] || 0), backgroundColor: cssv(colorOf[k]), stack: 's' })) },
+    options: { maintainAspectRatio: false, plugins: { tooltip: { ...ttMoney, filter: c => c.parsed.y > 0.5 }, legend: { position: 'bottom', labels: { boxWidth: 10 } } }, scales: { x: { stacked: true, ticks: { maxTicksLimit: 10 } }, y: { stacked: true, ticks: { callback: moneyTick } } } } }));
+  const noData = gp.liquid === 0 && !S.debts.some(d => +d.balance > 0);
+  const ds = gp.domShare;
+  // milestones
+  const ms = [];
+  if (gp.efStarterAt) ms.push([gp.efStarterAt, `One month of bills saved (${M0(gp.starter)})`, '']);
+  for (const d of gp.debts) if (d.done) ms.push([d.done, `${d.name} paid off`, d.apr ? `${d.apr}% interest` : '']);
+  if (gp.efFullAt) ms.push([gp.efFullAt, `Full emergency fund: ${o.efMonths} months of bills (${M0(gp.efTarget)})`, '']);
+  for (const g of gp.goals) ms.push([g.done || '9999-99', `${g.name}: ${M0(g.target)}`, g.done ? (g.onTime ? `<span class="pill good">on time for ${monthName(g.due)}</span>` : `<span class="pill bad">${g.monthsLate} mo after ${monthName(g.due)}</span>`) : '<span class="pill bad">not reached in 15 years</span>']);
+  ms.sort((a, b) => (a[0] === 'now' ? '0' : a[0]) < (b[0] === 'now' ? '0' : b[0]) ? -1 : 1);
+  const fm = Object.entries(gp.firstMonth).sort((a, b) => order(a[0]) - order(b[0]));
+  return `<div class="stack">
+    ${noData ? `<div class="flag bad">${IC.warn}<span>Your Accounts page is empty, so this plan assumes you have $0 saved and owe nothing. <button class="btn sm" data-act="nav" data-v="accounts">Fill in your accounts</button> for a real plan.</span></div>` : ''}
+    <div class="panel stack">
+      <p class="hero-lead" style="max-width:34ch">Each month you have about <b class="${gp.pool < 0 ? 'neg' : ''}">${M0(gp.pool)}</b> to put toward the future.</p>
+      <p class="small muted" style="max-width:80ch">That’s take-home pay minus bills, living costs, and loan payments, and minus the ${M0(C.hh.invest)} a month you already invest (left alone here). The plan decides where that money should go instead of your current savings and goal amounts. ${esc(nm('dom'))} covers about ${pct(ds * 100)} of it and ${esc(nm('sid'))} ${pct((1 - ds) * 100)}, based on what each of you has left after bills.</p>
+      <div class="fields" style="max-width:720px">
+        <label class="field">Emergency fund size<select id="planEF">${[3, 4, 6].map(n => `<option value="${n}" ${o.efMonths === n ? 'selected' : ''}>${n} months of bills (${M0(gp.essential * n)})</option>`).join('')}</select></label>
+        <label class="field">Always keep in checking<select id="planBuf">${[500, 1000, 2000, 3000].map(n => `<option value="${n}" ${o.buffer === n ? 'selected' : ''}>${M0(n)}</option>`).join('')}</select></label>
+        <label class="field">Pay extra first on debts above<select id="planHi">${[6, 8, 10].map(n => `<option value="${n}" ${o.hiApr === n ? 'selected' : ''}>${n}% interest</option>`).join('')}</select></label>
+      </div>
+    </div>
+    <div class="flag ${need === 0 ? 'ok' : 'bad'}">${IC[need === 0 ? 'ok' : 'warn']}<span>${need === 0 ? `<b>You can hit every goal on its date</b> and still pay off your higher-interest debt${gp.allDoneAt && gp.allDoneAt !== 'now' ? `. Everything on this list is done by ${monthName(gp.allDoneAt)}` : ''}.` : need === Infinity ? '<b>Not every goal date is reachable</b>, even with a lot more money each month. Push back the earliest dates on the Goals page.' : `<b>To hit every goal date you’d need about ${M0(need)} more a month.</b> Otherwise, the late goals below show how far they slip. You could also push their dates back on the Goals page.`}</span></div>
+    <div class="grid g2">
+      <div class="panel"><div class="panel-head"><h2>Do this now</h2><p>With money you already have</p></div>
+        ${gp.lumps.length ? gp.lumps.map(l => `<div class="kv"><span>${esc(l.text)}</span><b>${M0(l.amt)}</b></div>`).join('') : '<p class="small muted">Nothing to move yet. Your free cash goes to the emergency fund as it builds.</p>'}
+        <p class="small muted" style="margin-top:10px">Counts ${M0(gp.liquid)} in checking, reserve and savings, minus ${M0(o.buffer)} kept in checking${gp.cardsPIF ? `, ${M0(gp.cardsPIF)} of card balances you pay in full` : ''}${gp.goalSaved ? `, and ${M0(gp.goalSaved)} already set aside for goals` : ''}. Stocks and crypto aren’t touched.</p>
+        ${gp.freeCash < 0 && !noData ? `<p class="small neg" style="margin-top:6px">Your goals say ${M0(gp.goalSaved)} is already saved, but your accounts don’t have that much free. Check the “saved so far” amounts on the Goals page.</p>` : ''}</div>
+      <div class="panel"><div class="panel-head"><h2>Every month, starting ${monthName(startKey)}</h2></div>
+        ${fm.length ? `<div class="tbl-wrap"><table><thead><tr><th>Put toward</th><th>Total</th><th>${esc(nm('dom'))}</th><th>${esc(nm('sid'))}</th></tr></thead><tbody>${fm.map(([k, v]) => `<tr><td>${esc(bucketName(k))}</td><td><b>${M0(v)}</b></td><td>${M0(v * ds)}</td><td>${M0(v * (1 - ds))}</td></tr>`).join('')}</tbody></table></div>` : '<p class="small neg">There’s nothing left over each month yet. See the fixes below.</p>'}
+        <p class="small muted" style="margin-top:10px">The mix changes as goals finish and debts are paid off. The chart shows each month.</p></div>
+    </div>
+    <div class="panel"><div class="panel-head"><h2>When you get there</h2></div>
+      ${ms.map(([k, t, tag]) => `<div class="kv"><span>${esc(t)} ${tag}</span><b>${k === '9999-99' ? '' : whenTxt(k)}</b></div>`).join('')}</div>
+    <div class="panel"><div class="panel-head"><h2>Where the money goes, month by month</h2><p>Next ${rows.length} months</p></div><div class="chart-box tall"><canvas id="chPlan" aria-label="Monthly plan by bucket"></canvas></div></div>
+    <div class="panel stack"><h2>Things to fix or think about</h2><div class="flags">${planChecks(gp).map(c => `<div class="flag ${c[0]}">${IC[c[0] === 'bad' ? 'warn' : c[0] === 'ok' ? 'ok' : 'info']}<span>${c[1]}</span></div>`).join('')}</div></div>
+    <details class="panel"><summary>How this plan decides</summary>
+      <p style="max-width:80ch;margin-top:8px">Every month, your spare money goes down this list until it runs out:</p>
+      <ol style="max-width:80ch;line-height:1.7">
+        <li>Save one month of bills as a starter emergency fund.</li>
+        <li>Give each goal exactly what it needs to finish on its date, soonest date first.</li>
+        <li>Put the rest toward debts above ${o.hiApr}% interest, highest rate first.</li>
+        <li>Grow the emergency fund to ${o.efMonths} months of bills.</li>
+        <li>Pay extra on debts between 4% and ${o.hiApr}%.</li>
+        <li>Get ahead on goals, then anything left is free to spend or invest.</li>
+      </ol>
+      <p class="small muted" style="max-width:80ch">When a loan is paid off, its old payment joins the spare money. Debts under 4% only get their regular payment. No investment growth or raises are assumed. This is a planning aid built on common rules of thumb, not financial advice. For big decisions, a fee-only financial planner can check it against your full situation.</p>
+    </details>
+  </div>`;
+}
+function planChecks(gp) {
+  const out = [], c = C, P = c.P;
+  for (const w of ['dom', 'sid']) if (P[w].remaining < -0.5) {
+    // find the shared-bill split that evens out what each person has left
+    const shared = C.lines.filter(l => CATS[l.cat].kind === 'spend' && eplan().expenses.find(e => e.id === l.id)?.shared);
+    const Sh = shared.reduce((t, l) => t + l.monthly, 0);
+    const baseD = P.dom.remaining + shared.reduce((t, l) => t + l.dom, 0), baseS = P.sid.remaining + shared.reduce((t, l) => t + l.sid, 0);
+    let msg = `<b>${esc(nm(w))} comes up ${M(-P[w].remaining)} short each month</b> with the current splits and savings amounts.`;
+    if (Sh > 0) {
+      const x = Math.max(0, Math.min(100, Math.round((baseD - baseS + Sh) / (2 * Sh) * 100)));
+      const rd = baseD - Sh * x / 100, rs = baseS - Sh * (100 - x) / 100;
+      if (Math.min(rd, rs) > P[w].remaining) msg += ` Since ${esc(nm(w))} also pays personal costs, splitting shared bills <b>${x} / ${100 - x}</b> would even it out: ${esc(nm('dom'))} ${M(rd)} and ${esc(nm('sid'))} ${M(rs)} left. <button class="btn sm" data-act="splitEven" data-v="${x}">Use ${x} / ${100 - x}</button>`;
+    }
+    msg += ` Lowering ${esc(nm(w))}’s goal or savings amounts also works, since this plan reassigns that money anyway.`;
+    out.push(['bad', msg]);
+  }
+  if (gp.pool <= 0) out.push(['bad', '<b>There’s no spare money each month.</b> Bills and investments use up all take-home pay. Look at the biggest bills on the Budget page or pause investing for a while in a scenario.']);
+  const cushion = gp.efStart, months = gp.essential ? cushion / gp.essential : 0;
+  out.push([months >= planOpts().efMonths ? 'ok' : months >= 1 ? 'info' : 'bad', `<b>Emergency cushion: ${months.toFixed(1)} months of bills</b> (${M0(cushion)} after this plan’s first moves). The target is ${planOpts().efMonths} months.`]);
+  const carried = S.debts.filter(d => d.type === 'credit' && !d.payInFull && +d.balance > 0);
+  for (const d of carried) out.push(['bad', `<b>${esc(d.name)} carries a ${M0(d.balance)} balance${+d.apr ? ` at ${d.apr}%` : ''}.</b> Card interest is usually the most expensive money you owe, so the plan pays it first.`]);
+  const missing = S.debts.filter(d => +d.balance > 0 && (!+d.apr || !+d.payment));
+  if (missing.length) out.push(['bad', `<b>Missing details:</b> ${missing.map(d => esc(d.name)).join(', ')} need${missing.length === 1 ? 's' : ''} an interest rate and a monthly payment on the Accounts page. Without them, payoff dates are guesses.`]);
+  const budDebt = c.hh.debt, listDebt = S.debts.filter(d => +d.balance > 0 && !(d.type === 'credit' && d.payInFull)).reduce((t, d) => t + (+d.payment || 0), 0);
+  if (listDebt > 0 && Math.abs(budDebt - listDebt) > 1) out.push(['info', `<b>Your budget has ${M(budDebt)}/mo for debt payments, but your debts list adds up to ${M(listDebt)}.</b> Make them match (Budget page, Debt payments) so the plan uses the right numbers.`]);
+  const hiDebt = gp.debts.filter(d => d.hi && d.done !== 'now');
+  if (hiDebt.length && c.hh.invest > 0) out.push(['info', `<b>You invest ${M0(c.hh.invest)}/mo while carrying debt above ${planOpts().hiApr}%.</b> Paying off ${esc(hiDebt[0].name)} (${hiDebt[0].apr}%) is a guaranteed return, while investment returns aren’t. Some people pause extra investing until high-interest debt is gone, though keeping any employer 401(k) match is usually worth it. Try it as a scenario to see the difference.`]);
+  for (const g of eplan().goals) if (!(+g.target > 0)) out.push(['info', `<b>${esc(g.name)}</b> has no goal amount yet.`]);
+  const noAsOf = S.accounts.filter(a => a.buckets.some(b => +b.balance) && !a.asOf);
+  if (noAsOf.length) out.push(['info', `Add a “balances as of” date to ${noAsOf.map(a => esc(a.name)).join(', ')} so you know when the plan’s numbers were last updated.`]);
+  return out;
 }
 
 /* =========================================================
@@ -1016,7 +1203,6 @@ function incomeCard(w) {
       <label class="field">Name<input type="text" data-bind="P.${w}.name" data-rr="blur" value="${esc(pp.name)}"></label>
       <label class="field">Net per paycheck<span class="money-in"><span>$</span><input type="number" step="0.01" inputmode="decimal" data-bind="P.${w}.net" data-t="num" value="${pp.net}"></span></label>
       <label class="field">Any payday (date)<input type="date" data-bind="P.${w}.payAnchor" value="${pp.payAnchor}"></label>
-      <label class="field">Raise per year (%)<input type="number" step="0.1" data-bind="P.${w}.raisePct" data-t="num" value="${pp.raisePct}"></label>
     </div>
     <div>
       <div class="kv"><span>Two-paycheck month</span><b data-k="P.${w}.twoCheck"></b></div>
@@ -1070,91 +1256,137 @@ function updBudget() {
    VIEW: Goals
    ========================================================= */
 const GOAL_TYPES = { house: ['House down payment', 30000, 48], car: ['Car purchase', 8000, 24], travel: ['Vacation', 3000, 9], ring: ['Engagement ring', 5000, 12], wedding: ['Wedding', 25000, 30], emergency: ['Emergency fund', 15000, 24], furniture: ['Furniture & moving', 3000, 6], custom: ['New goal', 1000, 12] };
+function newGoal(type) { const [name, target, months] = GOAL_TYPES[type]; const d = parseD(addMonths(plan().settings.start, months) + '-01'); return { id: uid(), name, type, target, targetDate: fmtISO(d), saved: 0, dom: 0, sid: 0, domSrc: 'new', sidSrc: 'new', ratePct: 0 }; }
 function vGoals() {
   const goals = plan().goals;
-  defChart('chGoals', () => {
-    const g = eplan().goals;
-    return { type: 'bar', data: { labels: g.map(x => x.name), datasets: [{ label: 'Already saved', data: g.map(x => Math.min(x.saved, x.target)), backgroundColor: catColor('goals'), stack: 's', borderRadius: 3 }, { label: 'Still needed', data: g.map(x => Math.max(0, x.target - x.saved)), backgroundColor: cssv('--surface2'), borderColor: cssv('--line'), borderWidth: 1, stack: 's', borderRadius: 3 }] }, options: { indexAxis: 'y', maintainAspectRatio: false, plugins: { tooltip: ttMoney, legend: { position: 'bottom', labels: { boxWidth: 10 } } }, scales: { x: { stacked: true, ticks: { callback: moneyTick } }, y: { stacked: true } } } };
-  });
-  const goalOpts = goals.map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join('');
+  const opts = (sel) => goals.map(g => `<option value="${g.id}" ${sel === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('');
   return `<div class="stack">
-  <div class="grid g2">
-    <div class="panel"><div class="panel-head"><h2>How goals fit the budget</h2><p>Average month</p></div>
-      <div class="people">${['dom', 'sid'].map(w => `<div class="person ${w}"><h3>${esc(nm(w))}</h3>
-        <div class="kv"><span>Free before goals</span><span id="free-${w}"></span></div>
-        <div class="kv"><span>Goals from new money</span><span data-k="P.${w}.goalsNew"></span></div>
-        <div class="kv"><span>Goals from existing savings</span><span data-k="P.${w}.goalsLinked"></span></div>
-        <div class="kv total"><span>Left over</span><b data-k="P.${w}.remaining" data-sign></b></div></div>`).join('')}</div>
-      <p class="small muted" style="margin-top:10px">“New money” comes out of what’s left over. “From existing savings” earmarks part of a savings line you already budget (like an HYSA transfer), so it isn’t counted twice. Amounts already saved are money you hold today; they count toward the goal but never toward monthly spending.</p>
-      <div class="flags" id="flags" style="margin-top:10px"></div></div>
-    <div class="panel"><div class="panel-head"><h2>Progress</h2></div><div class="chart-box"><canvas id="chGoals" aria-label="Goal progress"></canvas></div>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
-        <span class="small" style="align-self:center">Move</span><span class="money-in" style="width:100px"><span>$</span><input type="number" id="mvAmt" value="100" aria-label="Amount per month"></span>
-        <label class="field">/mo of<select id="mvWho"><option value="dom">${esc(nm('dom'))}’s</option><option value="sid">${esc(nm('sid'))}’s</option><option value="both">both (half each)</option></select></label>
-        <label class="field">from<select id="mvFrom">${goalOpts}</select></label>
-        <label class="field">to<select id="mvTo">${goals.slice(1).concat(goals.slice(0, 1)).map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join('')}</select></label>
-        <button class="btn" data-act="moveGoal">Move</button></div></div>
-  </div>
-  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><select id="newGoalType" aria-label="Goal type">${Object.entries(GOAL_TYPES).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('')}</select><button class="btn primary" data-act="addGoal">Add goal</button></div>
-  <div class="grid g3">${goals.map(goalCard).join('') || '<div class="empty">Pick a goal type above and add it.</div>'}</div></div>`;
+    <div class="panel stack">
+      <div class="panel-head" style="margin:0"><h2>Goals and your budget</h2>
+        <div style="display:flex;gap:6px;flex-wrap:wrap"><select id="newGoalType" aria-label="Goal to add">${Object.entries(GOAL_TYPES).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('')}</select><button class="btn primary" data-act="addGoal">Add goal</button></div></div>
+      <p id="goalSummary" style="max-width:75ch"></p>
+      <div class="flags" id="flags"></div>
+      ${goals.length > 1 ? `<details><summary>Move monthly money from one goal to another</summary>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:end">
+          <span class="money-in" style="width:110px"><span>$</span><input type="number" id="mvAmt" value="100" aria-label="Amount per month"></span>
+          <label class="field">of<select id="mvWho"><option value="dom">${esc(nm('dom'))}’s</option><option value="sid">${esc(nm('sid'))}’s</option><option value="both">both (half each)</option></select></label>
+          <label class="field">from<select id="mvFrom">${opts(goals[0].id)}</select></label>
+          <label class="field">to<select id="mvTo">${opts(goals[1].id)}</select></label>
+          <button class="btn" data-act="moveGoal">Move</button></div></details>` : ''}
+    </div>
+    <div class="grid g3">${goals.map(goalCard).join('') || '<div class="empty">Pick a goal above and add it.</div>'}</div></div>`;
 }
 function srcOptions(w, cur) {
   const lines = plan().expenses.filter(e => CATS[e.cat].kind !== 'spend' && e.freq !== 'onetime' && (w === 'dom' ? e.domPct > 0 : e.domPct < 100));
-  return `<option value="new" ${cur === 'new' ? 'selected' : ''}>New money</option>` + lines.map(e => `<option value="${e.id}" ${cur === e.id ? 'selected' : ''}>From ${esc(e.name)}</option>`).join('');
+  return `<option value="new" ${cur === 'new' ? 'selected' : ''}>Out of leftover cash</option>` + lines.map(e => `<option value="${e.id}" ${cur === e.id ? 'selected' : ''}>Part of ${esc(e.name)}</option>`).join('');
 }
 function goalCard(g) {
-  const typeOpts = Object.entries(GOAL_TYPES).map(([k, v]) => `<option value="${k}" ${g.type === k ? 'selected' : ''}>${v[0]}</option>`).join('');
   return `<div class="panel goal" data-goal="${g.id}">
     <div class="goal-head"><input type="text" aria-label="Goal name" data-bind="G.${g.id}.name" value="${esc(g.name)}"><button class="icon-btn" data-act="delGoal" data-id="${g.id}" aria-label="Delete goal">${IC.x}</button></div>
     <div class="fields">
-      <label class="field">Target<span class="money-in"><span>$</span><input type="number" step="1" data-bind="G.${g.id}.target" data-t="num" value="${g.target}"></span></label>
-      <label class="field">Target date<input type="date" data-bind="G.${g.id}.targetDate" value="${g.targetDate}"></label>
-      <label class="field">Already saved<span class="money-in"><span>$</span><input type="number" step="1" data-bind="G.${g.id}.saved" data-t="num" value="${g.saved}"></span></label>
-      <label class="field">Growth per year (%)<input type="number" step="0.1" min="0" data-bind="G.${g.id}.ratePct" data-t="num" value="${g.ratePct}"></label>
-      <label class="field">Type<select data-bind="G.${g.id}.type">${typeOpts}</select></label>
+      <label class="field">Goal amount<span class="money-in"><span>$</span><input type="number" step="1" data-bind="G.${g.id}.target" data-t="num" value="${g.target}"></span></label>
+      <label class="field">Saved so far<span class="money-in"><span>$</span><input type="number" step="1" data-bind="G.${g.id}.saved" data-t="num" value="${g.saved}"></span></label>
+      <label class="field">Want it by<input type="date" data-bind="G.${g.id}.targetDate" value="${g.targetDate}"></label>
     </div>
-    <div class="contrib">${['dom', 'sid'].map(w => `<div class="field ${w}"><span><span class="dot ${w}"></span>${esc(nm(w))} per month</span>
-      <span class="money-in"><span>$</span><input type="number" step="1" min="0" data-bind="G.${g.id}.${w}" data-t="num" data-g-in="${g.id}-${w}" value="${g[w]}"></span>
-      <select aria-label="Where ${esc(nm(w))}'s contribution comes from" data-bind="G.${g.id}.${w}Src">${srcOptions(w, g[w + 'Src'] || 'new')}</select></div>`).join('')}</div>
     <div class="progress" aria-hidden="true"><div data-gbar="${g.id}" style="background:var(--c-goals)"></div></div>
-    <div class="eta" data-geta="${g.id}"></div>
-    <div><p class="small" data-greq="${g.id}" style="margin-bottom:6px"></p>
-      <div class="chips"><button data-act="goalFund" data-id="${g.id}" data-v="50">Fund on time 50/50</button><button data-act="goalFund" data-id="${g.id}" data-v="prop">Fund on time by income</button><button data-act="goalFund" data-id="${g.id}" data-v="pauseDom">Pause ${esc(nm('dom'))}</button><button data-act="goalFund" data-id="${g.id}" data-v="pauseSid">Pause ${esc(nm('sid'))}</button></div></div>
+    <div class="contrib">${['dom', 'sid'].map(w => `<div class="field ${w}"><span>${esc(nm(w))} puts in each month</span>
+      <span class="money-in"><span>$</span><input type="number" step="1" min="0" data-bind="G.${g.id}.${w}" data-t="num" value="${g[w]}"></span>
+      <select aria-label="Where ${esc(nm(w))}'s money comes from" data-bind="G.${g.id}.${w}Src">${srcOptions(w, g[w + 'Src'] || 'new')}</select></div>`).join('')}</div>
+    <p class="small" data-greq="${g.id}"></p>
+    <div class="chips"><button data-act="goalFund" data-id="${g.id}" data-v="50">Split what’s needed 50/50</button><button data-act="goalFund" data-id="${g.id}" data-v="prop">Split what’s needed by income</button></div>
   </div>`;
 }
 function updGoals() {
   $('#flags').innerHTML = flagsHTML();
-  for (const w of ['dom', 'sid']) { const el = $('#free-' + w); if (el) el.textContent = M(C.P[w].remaining + C.P[w].goalsNew); }
+  const P = C.P, linked = P.dom.goalsLinked + P.sid.goalsLinked;
+  $('#goalSummary').innerHTML = (P.dom.goalsNew + P.sid.goalsNew + linked) === 0 ? 'No monthly money is going to goals yet. Use the buttons on a goal to see what it takes, or type amounts in.' :
+    `Goals take <b>${M(P.dom.goalsNew)}</b> a month from ${esc(nm('dom'))}’s leftover cash and <b>${M(P.sid.goalsNew)}</b> from ${esc(nm('sid'))}’s. After that, ${esc(nm('dom'))} has <b class="${P.dom.remaining < 0 ? 'neg' : ''}">${M(P.dom.remaining)}</b> left and ${esc(nm('sid'))} has <b class="${P.sid.remaining < 0 ? 'neg' : ''}">${M(P.sid.remaining)}</b>.${linked ? ` Another ${M(linked)} a month is set aside from savings you already budget (like an HYSA), so it isn’t counted twice.` : ''}`;
   const start = plan().settings.start;
   for (const g of eplan().goals) {
     const st = goalStatus(g, start), due = monthKey(parseD(g.targetDate));
     const bar = document.querySelector(`[data-gbar="${g.id}"]`); if (!bar) continue;
     bar.style.width = st.pct + '%';
-    document.querySelector(`[data-geta="${g.id}"]`).innerHTML = `
-      <div><span>Saved</span><b>${pct(st.pct)}</b></div><div><span>Still needed</span><b>${M0(st.remaining)}</b></div>
-      <div><span>Together per month</span><b>${M(st.combined)}</b></div>
-      <div><span>Estimated finish</span><b class="${st.onTrack ? 'pos' : 'neg'}">${st.months === 0 ? 'Reached' : st.eta ? monthName(st.eta) : 'Never at $0/mo'}</b></div>`;
-    const req = st.required, prop = proportionalDomPct(eplan()) / 100;
-    document.querySelector(`[data-greq="${g.id}"]`).innerHTML = st.remaining <= 0 ? 'This goal is fully funded.' :
-      `To finish by <b>${monthName(due)}</b> (${Math.max(st.monthsLeft, 0)} months), save <b>${M(req)}/mo</b> together: ${M(req / 2)} each, or ${M(req * prop)} / ${M(req * (1 - prop))} split by take-home.${+g.ratePct ? ' Growth is an assumption, not a guarantee.' : ''}`;
+    let s = `<b>${pct(st.pct)}</b> saved, <b>${M0(st.remaining)}</b> to go. `;
+    if (st.remaining <= 0) s = '<b class="pos">Fully funded.</b>';
+    else if (st.combined > 0) {
+      const late = st.eta ? monthDiff(due, st.eta) : 0;
+      s += `At ${M(st.combined)} a month you’ll get there in <b>${monthName(st.eta)}</b>${late > 0 ? `, <span class="neg">${late} month${late > 1 ? 's' : ''} after</span> your ${monthName(due)} target. To be on time you’d need <b>${M(st.required)}</b> a month.` : late < 0 ? `, ${-late} month${late < -1 ? 's' : ''} early.` : ', right on time.'}`;
+    } else s += `To get there by ${monthName(due)}: <b>${M(st.required)}</b> a month together.`;
+    document.querySelector(`[data-greq="${g.id}"]`).innerHTML = s;
   }
 }
 
 /* =========================================================
    VIEW: Scenarios
    ========================================================= */
-const TEMPLATES = [
-  ['blank', 'Copy of baseline', p => p],
-  ['rent2400', 'Rent rises to $2,400', p => { const r = p.plan.expenses.find(e => /rent/i.test(e.name)); if (r) r.amount = 2400; }],
-  ['dom20', 'Dom pays 20% of rent', p => { const r = p.plan.expenses.find(e => /rent/i.test(e.name)); if (r) r.domPct = 20; }],
-  ['winter', 'Utilities up 30% (winter)', p => { p.levers.utilitiesPct = 30; }],
-  ['raise', 'Dom gets a 5% raise', p => { p.levers.domIncomePct = 5; }],
-  ['jobloss', 'Sidney out of work for 3 months', p => { p.levers.sidPause = 3; p.levers.pauseStart = 2; }],
-  ['house500', 'Save $500/mo for a house', p => { let g = p.plan.goals.find(x => x.type === 'house'); if (!g) { g = newGoal('house'); p.plan.goals.push(g); } g.dom = 250; g.sid = 250; g.domSrc = g.sidSrc = 'new'; }],
-  ['loans', 'Pay student loans twice as fast', p => { const l = p.plan.expenses.find(e => e.cat === 'debt'); if (l) l.amount = l.amount * 2; }],
-  ['wedding', 'Pause Dom’s mutual fund for a wedding', p => { const f = p.plan.expenses.find(e => e.cat === 'investment' && e.domPct > 0); let amt = 500; if (f) { amt = f.amount; f.amount = 0; } let g = p.plan.goals.find(x => x.type === 'wedding'); if (!g) { g = newGoal('wedding'); p.plan.goals.push(g); } g.dom = amt; g.domSrc = 'new'; }],
+const CHANGE_TYPES = [
+  ['amount', 'Change what a bill costs'], ['category', 'Raise or cut a whole category (%)'], ['split', 'Change who pays a bill'],
+  ['add', 'Add a new monthly cost'], ['remove', 'Drop a bill or savings line'], ['pay', 'Change someone’s paycheck'],
+  ['gap', 'Someone goes without pay for a while'], ['goal', 'Put money toward a goal'], ['onetime', 'A one-time cost'], ['bonus', 'A bonus or extra paycheck'],
 ];
-function newGoal(type) { const [name, target, months] = GOAL_TYPES[type]; const d = parseD(addMonths(plan().settings.start, months) + '-01'); return { id: uid(), name, type, target, targetDate: fmtISO(d), saved: 0, dom: 0, sid: 0, domSrc: 'new', sidSrc: 'new', ratePct: 0 }; }
+function chgFields(type, sc) {
+  const p = sc.plan, ex = p.expenses.filter(e => e.freq !== 'onetime');
+  const exOpts = ex.map(e => `<option value="${e.id}">${esc(e.name)} (${M(monthlyOf(e))}/mo)</option>`).join('');
+  const who = (both) => `<label class="field">Who<select id="c_who"><option value="dom">${esc(nm('dom'))}</option><option value="sid">${esc(nm('sid'))}</option>${both ? '<option value="both">Both, split by income</option>' : ''}</select></label>`;
+  const money = (label, v = '') => `<label class="field">${label}<span class="money-in"><span>$</span><input type="number" id="c_amt" value="${v}"></span></label>`;
+  const nextMonth = addMonths(p.settings.start, 1);
+  switch (type) {
+    case 'amount': return `<label class="field">Bill<select id="c_exp">${exOpts}</select></label>${money('New amount per month')}`;
+    case 'category': return `<label class="field">Category<select id="c_cat">${Object.entries(CATS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('')}</select></label><label class="field">Change by (%)<input type="number" id="c_pct" value="10"></label>`;
+    case 'split': return `<label class="field">Bill<select id="c_exp">${exOpts}</select></label><label class="field">${esc(nm('dom'))} pays (%)<input type="number" id="c_pct" min="0" max="100" value="50"></label>`;
+    case 'add': return `<label class="field">Name<input type="text" id="c_name" value="New cost"></label>${money('Per month')}<label class="field">Category<select id="c_cat">${Object.entries(CATS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('')}</select></label><label class="field">${esc(nm('dom'))} pays (%)<input type="number" id="c_pct" value="50"></label>`;
+    case 'remove': return `<label class="field">Bill or savings line<select id="c_exp">${exOpts}</select></label>`;
+    case 'pay': return `${who(false)}${money('New take-home per paycheck')}`;
+    case 'gap': return `${who(false)}<label class="field">Starting<input type="month" id="c_month" value="${nextMonth}"></label><label class="field">For how many months<input type="number" id="c_n" value="3" min="1"></label>`;
+    case 'goal': return `<label class="field">Goal<select id="c_goal">${p.goals.map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join('')}</select></label>${who(true)}${money('Per month', 200)}`;
+    case 'onetime': return `<label class="field">What<input type="text" id="c_name" value="Trip"></label>${money('Cost', 1500)}<label class="field">When<input type="date" id="c_date" value="${nextMonth}-15"></label><label class="field">${esc(nm('dom'))} pays (%)<input type="number" id="c_pct" value="50"></label>`;
+    case 'bonus': return `${who(false)}${money('Amount after tax', 1000)}<label class="field">When<input type="date" id="c_date" value="${nextMonth}-15"></label>`;
+  }
+  return '';
+}
+function applyChange(sc) {
+  const p = sc.plan, t = $('#chgType').value, v = id => { const el = document.getElementById(id); return el ? el.value : ''; };
+  const num = id => parseFloat(v(id));
+  const exp = () => p.expenses.find(e => e.id === v('c_exp'));
+  const clampPct = x => Math.max(0, Math.min(100, isFinite(x) ? x : 50));
+  switch (t) {
+    case 'amount': { const e = exp(); if (!e || !isFinite(num('c_amt'))) return 'Pick a bill and enter an amount.'; e.amount = num('c_amt') / FREQ[e.freq].perMonth * (e.freq === 'monthly' ? 1 : 1); if (e.freq !== 'monthly') { e.freq = 'monthly'; e.amount = num('c_amt'); } return; }
+    case 'category': { const pc = num('c_pct'); if (!isFinite(pc)) return 'Enter a percent.'; p.expenses.filter(e => e.cat === v('c_cat') && e.freq !== 'onetime').forEach(e => e.amount = r2(e.amount * (1 + pc / 100))); return; }
+    case 'split': { const e = exp(); if (!e) return 'Pick a bill.'; e.domPct = clampPct(num('c_pct')); return; }
+    case 'add': { if (!isFinite(num('c_amt'))) return 'Enter an amount.'; const cat = v('c_cat'); p.expenses.push({ id: uid(), name: v('c_name') || 'New cost', amount: num('c_amt'), freq: 'monthly', cat, domPct: clampPct(num('c_pct')), shared: CATS[cat].kind === 'spend' }); return; }
+    case 'remove': { const e = exp(); if (!e) return 'Pick a line.'; p.expenses = p.expenses.filter(x => x !== e); p.goals.forEach(g => { if (g.domSrc === e.id) g.domSrc = 'new'; if (g.sidSrc === e.id) g.sidSrc = 'new'; }); return; }
+    case 'pay': { if (!(num('c_amt') >= 0)) return 'Enter the new paycheck amount.'; p.people[v('c_who')].net = num('c_amt'); return; }
+    case 'gap': { const n = Math.max(1, Math.round(num('c_n') || 1)), m = v('c_month'); if (!m) return 'Pick a starting month.'; sc.levers[v('c_who') + 'Pause'] = n; sc.levers.pauseStart = Math.max(0, monthDiff(p.settings.start, m)); return; }
+    case 'goal': { const g = p.goals.find(x => x.id === v('c_goal')); if (!g) return 'Add a goal first.'; const a = num('c_amt') || 0, w = v('c_who'); if (w === 'both') { const s = proportionalDomPct(p) / 100; g.dom = Math.round(a * s); g.sid = Math.round(a * (1 - s)); g.domSrc = g.sidSrc = 'new'; } else { g[w] = a; g[w + 'Src'] = 'new'; } return; }
+    case 'onetime': { if (!isFinite(num('c_amt')) || !v('c_date')) return 'Enter a cost and a date.'; p.expenses.push({ id: uid(), name: v('c_name') || 'One-time cost', amount: num('c_amt'), freq: 'onetime', date: v('c_date'), cat: 'living', domPct: clampPct(num('c_pct')), shared: true }); return; }
+    case 'bonus': { if (!isFinite(num('c_amt')) || !v('c_date')) return 'Enter an amount and a date.'; p.incomeEvents.push({ id: uid(), name: 'Bonus', who: v('c_who'), amount: num('c_amt'), date: v('c_date') }); return; }
+  }
+}
+let diffItems = [];
+function planDiff(sc) {
+  const b = S.baseline, s = sc.plan, L = sc.levers || {}, out = [];
+  const add = (text, undo) => out.push({ text, undo });
+  for (const w of ['dom', 'sid']) if (r2(s.people[w].net) !== r2(b.people[w].net)) add(`${nm(w)}’s paycheck: ${M(b.people[w].net)} → ${M(s.people[w].net)}`, x => x.plan.people[w].net = b.people[w].net);
+  for (const e of s.expenses) {
+    const be = b.expenses.find(x => x.id === e.id);
+    if (!be) { add(`Added ${e.name}: ${M(e.amount)}${e.freq === 'onetime' ? ' one-time' + (e.date ? ', ' + monthName(monthKey(parseD(e.date))) : '') : '/mo'}`, x => x.plan.expenses = x.plan.expenses.filter(y => y.id !== e.id)); continue; }
+    if (r2(monthlyOf(e)) !== r2(monthlyOf(be)) || (e.freq === 'onetime' && +e.amount !== +be.amount)) add(`${e.name}: ${M(e.freq === 'onetime' ? be.amount : monthlyOf(be))} → ${M(e.freq === 'onetime' ? e.amount : monthlyOf(e))}${e.freq === 'onetime' ? '' : '/mo'}`, x => { const y = x.plan.expenses.find(z => z.id === e.id); y.amount = be.amount; y.freq = be.freq; });
+    if (+e.domPct !== +be.domPct) add(`Who pays ${e.name}: ${nm('dom')} ${pct(be.domPct)} → ${pct(e.domPct)}`, x => x.plan.expenses.find(z => z.id === e.id).domPct = be.domPct);
+  }
+  for (const be of b.expenses) if (!s.expenses.some(x => x.id === be.id)) add(`Dropped ${be.name} (${M(monthlyOf(be) || be.amount)})`, x => x.plan.expenses.push(clone(be)));
+  for (const g of s.goals) {
+    const bg = b.goals.find(x => x.id === g.id);
+    if (!bg) { add(`Added goal: ${g.name}`, x => x.plan.goals = x.plan.goals.filter(y => y.id !== g.id)); continue; }
+    for (const w of ['dom', 'sid']) if (+g[w] !== +bg[w]) add(`${nm(w)} toward ${g.name}: ${M(bg[w])} → ${M(g[w])}/mo`, x => { const y = x.plan.goals.find(z => z.id === g.id); y[w] = bg[w]; y[w + 'Src'] = bg[w + 'Src']; });
+    if (+g.target !== +bg.target) add(`${g.name} goal: ${M0(bg.target)} → ${M0(g.target)}`, x => x.plan.goals.find(z => z.id === g.id).target = bg.target);
+    if (g.targetDate !== bg.targetDate) add(`${g.name} wanted by: ${monthName(monthKey(parseD(bg.targetDate)))} → ${monthName(monthKey(parseD(g.targetDate)))}`, x => x.plan.goals.find(z => z.id === g.id).targetDate = bg.targetDate);
+  }
+  for (const bg of b.goals) if (!s.goals.some(x => x.id === bg.id)) add(`Dropped goal: ${bg.name}`, x => x.plan.goals.push(clone(bg)));
+  for (const ev of s.incomeEvents) if (!b.incomeEvents.some(x => x.id === ev.id)) add(`${ev.name} for ${nm(ev.who)}: ${M(ev.amount)} in ${monthName(monthKey(parseD(ev.date)))}`, x => x.plan.incomeEvents = x.plan.incomeEvents.filter(y => y.id !== ev.id));
+  for (const w of ['dom', 'sid']) if (+L[w + 'Pause'] > 0) add(`${nm(w)} has no pay for ${L[w + 'Pause']} month${L[w + 'Pause'] > 1 ? 's' : ''} from ${monthName(addMonths(s.settings.start, +L.pauseStart || 0))}`, x => x.levers[w + 'Pause'] = 0);
+  for (const [k, l] of [['domIncomePct', nm('dom') + ' pay'], ['sidIncomePct', nm('sid') + ' pay'], ['utilitiesPct', 'Utilities'], ['livingPct', 'Living costs']]) if (+L[k]) add(`${l} ${L[k] > 0 ? '+' : ''}${L[k]}%`, x => x.levers[k] = 0);
+  return out;
+}
 function vScen() {
   if (!S.compareId || !S.scenarios.find(s => s.id === S.compareId)) S.compareId = S.scenarios[0]?.id || null;
   const sc = S.scenarios.find(s => s.id === S.compareId);
@@ -1162,54 +1394,55 @@ function vScen() {
     defChart('chScenBar', () => {
       const c = cmp();
       const keys = [['Household left over', c.A.hh.remaining, c.B.hh.remaining], [nm('dom') + ' left over', c.A.P.dom.remaining, c.B.P.dom.remaining], [nm('sid') + ' left over', c.A.P.sid.remaining, c.B.P.sid.remaining], ['Total saving', c.A.hh.savingsTotal, c.B.hh.savingsTotal], ['Bills & living', c.A.hh.spend, c.B.hh.spend]];
-      return { type: 'bar', data: { labels: keys.map(k => k[0]), datasets: [{ label: 'Baseline', data: keys.map(k => k[1]), backgroundColor: cssv('--c-free'), borderRadius: 3 }, { label: sc.name, data: keys.map(k => k[2]), backgroundColor: cssv('--ink'), borderRadius: 3 }] }, options: { maintainAspectRatio: false, plugins: { tooltip: ttMoney, legend: { position: 'bottom', labels: { boxWidth: 10 } } }, scales: { y: { ticks: { callback: moneyTick } } } } };
+      return { type: 'bar', data: { labels: keys.map(k => k[0]), datasets: [{ label: 'Baseline', data: keys.map(k => k[1]), backgroundColor: cssv('--c-free'), borderRadius: 2 }, { label: sc.name, data: keys.map(k => k[2]), backgroundColor: cssv('--accent'), borderRadius: 2 }] }, options: { maintainAspectRatio: false, plugins: { tooltip: ttMoney, legend: { position: 'bottom', labels: { boxWidth: 10 } } }, scales: { y: { ticks: { callback: moneyTick } } } } };
     });
     defChart('chScenLine', () => {
       const c = cmp(), n = S.horizon;
       const ln = (label, rows, color, dash) => ({ label, data: rows.slice(0, n).map(r => r.total), borderColor: color, borderDash: dash, borderWidth: 2, pointRadius: 0, tension: .25 });
-      return { type: 'line', data: { labels: c.fa.rows.slice(0, n).map(r => monthName(r.key)), datasets: [ln('Baseline total', c.fa.rows, cssv('--muted'), [5, 4]), ln(sc.name + ' total', c.fb.rows, cssv('--ink'))] }, options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { tooltip: ttMoney, legend: { position: 'bottom', labels: { boxWidth: 10 } } }, scales: { y: { ticks: { callback: moneyTick } }, x: { ticks: { maxTicksLimit: 8 } } } } };
+      return { type: 'line', data: { labels: c.fa.rows.slice(0, n).map(r => monthName(r.key)), datasets: [ln('Baseline total', c.fa.rows, cssv('--muted'), [5, 4]), ln(sc.name + ' total', c.fb.rows, cssv('--accent'))] }, options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { tooltip: ttMoney, legend: { position: 'bottom', labels: { boxWidth: 10 } } }, scales: { y: { ticks: { callback: moneyTick } }, x: { ticks: { maxTicksLimit: 8 } } } } };
     });
   }
-  const L = sc?.levers;
-  const lev = (key, label, step = 1) => `<label class="field">${label}<input type="number" step="${step}" data-bind="L.${sc.id}.${key}" data-t="num" value="${L[key]}"></label>`;
-  return `<div class="layout-side" style="grid-template-columns:320px minmax(0,1fr)">
+  return `<div class="layout-side" style="grid-template-columns:300px minmax(0,1fr)">
     <div class="stack">
       <div class="panel stack"><h2>Your scenarios</h2>
-        <div class="scen-list">${S.scenarios.map(s => `<div class="scen" role="button" tabindex="0" data-act="pickScen" data-id="${s.id}" aria-selected="${s.id === S.compareId}"><div class="scen-name"><b>${esc(s.name)}</b><span class="small muted">${S.active === s.id ? 'Open for editing' : 'Saved'}</span></div></div>`).join('') || '<div class="empty">No scenarios yet. Start from one below.</div>'}</div>
-        <div><p class="small" style="margin-bottom:8px"><b>Start a scenario from the baseline</b></p><div class="templates">${TEMPLATES.map(t => `<button class="btn sm" data-act="newScen" data-v="${t[0]}">${t[1]}</button>`).join('')}</div></div>
+        <div class="scen-list">${S.scenarios.map(s => `<div class="scen" role="button" tabindex="0" data-act="pickScen" data-id="${s.id}" aria-selected="${s.id === S.compareId}"><div class="scen-name"><b>${esc(s.name)}</b><span class="small muted">${planDiff(s).length} change${planDiff(s).length === 1 ? '' : 's'} from baseline</span></div></div>`).join('') || '<p class="small muted">A scenario is a copy of your budget you can change without touching the real one.</p>'}</div>
+        <button class="btn primary" data-act="newScen">+ New scenario</button>
       </div>
     </div>
     <div class="stack">${sc ? `
       <div class="panel stack">
-        <div class="panel-head" style="margin:0"><input type="text" aria-label="Scenario name" data-bind="N.${sc.id}" data-rr="blur" value="${esc(sc.name)}" style="font-family:var(--font-head);font-size:1.2rem;font-weight:650;flex:1;min-width:200px">
+        <div class="panel-head" style="margin:0"><input type="text" aria-label="Scenario name" data-bind="N.${sc.id}" data-rr="blur" value="${esc(sc.name)}" style="font-family:var(--font-head);font-size:1.4rem;font-weight:600;flex:1;min-width:200px">
           <div style="display:flex;gap:6px;flex-wrap:wrap">
-            <button class="btn ${S.active === sc.id ? '' : 'primary'}" data-act="ws" data-v="${S.active === sc.id ? 'base' : sc.id}">${S.active === sc.id ? 'Stop editing' : 'Edit budget, splits & goals'}</button>
             <button class="btn sm" data-act="dupScen" data-id="${sc.id}">Duplicate</button>
-            <button class="btn sm" data-act="resetScen" data-id="${sc.id}">Reset to baseline</button>
-            <button class="btn sm" data-act="promoteScen" data-id="${sc.id}">Make this the baseline</button>
+            <button class="btn sm" data-act="resetScen" data-id="${sc.id}">Undo all changes</button>
+            <button class="btn sm" data-act="promoteScen" data-id="${sc.id}">Make this my real budget</button>
             <button class="btn sm danger" data-act="delScen" data-id="${sc.id}">Delete</button></div></div>
-        <div><p class="small muted" style="margin-bottom:8px">Quick levers apply on top of this scenario’s budget. For anything else (rent, a split, a goal), choose “Edit budget, splits & goals”.</p>
-        <div class="fields">${lev('domIncomePct', nm('dom') + ' pay change (%)', .5)}${lev('sidIncomePct', nm('sid') + ' pay change (%)', .5)}${lev('utilitiesPct', 'Utilities change (%)')}${lev('livingPct', 'Living costs change (%)')}${lev('domPause', nm('dom') + ' months without pay')}${lev('sidPause', nm('sid') + ' months without pay')}${lev('pauseStart', 'Pay gap starts after (months)')}</div></div>
+        <div><h3 style="margin-bottom:8px">What if…</h3>
+          <div class="fields" style="align-items:end"><label class="field">Change<select id="chgType">${CHANGE_TYPES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label><span id="chgFields" style="display:contents">${chgFields('amount', sc)}</span><button class="btn primary" data-act="applyChange" data-id="${sc.id}" style="align-self:end">Apply</button></div></div>
+        <div><h3 style="margin-bottom:6px">Changes in this scenario</h3><div id="diffList"></div>
+          <p class="small muted" style="margin-top:8px">For anything else, <button class="btn sm" data-act="ws" data-v="${S.active === sc.id ? 'base' : sc.id}">${S.active === sc.id ? 'stop editing this scenario' : 'open this scenario in the full budget editor'}</button></p></div>
       </div>
       <div class="panel"><div class="panel-head"><h2>Compared with the baseline</h2>${horizonSeg()}</div>
         <div class="diff-grid" id="diffs"></div>
-        <div class="grid g2" style="margin-top:14px"><div class="chart-box"><canvas id="chScenBar" aria-label="Baseline vs scenario"></canvas></div><div class="chart-box"><canvas id="chScenLine" aria-label="Net worth baseline vs scenario"></canvas></div></div>
+        <div class="grid g2" style="margin-top:14px"><div class="chart-box"><canvas id="chScenBar" aria-label="Baseline vs scenario"></canvas></div><div class="chart-box"><canvas id="chScenLine" aria-label="Totals baseline vs scenario"></canvas></div></div>
         <div class="tbl-wrap" id="goalDiff" style="margin-top:14px"></div>
         <div class="flags" id="scenFlags" style="margin-top:12px"></div>
-      </div>` : '<div class="panel empty">Pick a starting point on the left. Each scenario is a full copy of your baseline you can change freely, then compare.</div>'}
+      </div>` : '<div class="panel empty">Make a new scenario, then try changes like a rent increase, a new job, or putting more toward a goal. Your real budget stays as it is.</div>'}
     </div></div>`;
 }
 function cmp() { const sc = S.scenarios.find(s => s.id === S.compareId); return sc ? compare(S.baseline, sc) : null; }
 function updScen() {
   const c = cmp(); if (!c || !$('#diffs')) return;
   const sc = S.scenarios.find(s => s.id === S.compareId);
+  diffItems = planDiff(sc);
+  $('#diffList').innerHTML = diffItems.length ? diffItems.map((d, i) => `<div class="kv"><span>${esc(d.text)}</span><button class="btn sm" data-act="undoDiff" data-v="${i}">Undo</button></div>`).join('') : '<p class="small muted">No changes yet. Same as your baseline.</p>';
   const d = (label, v, sub) => `<div class="diff"><span>${label}</span><b class="${v < -0.5 ? 'neg' : v > 0.5 ? 'pos' : ''}">${v > 0.5 ? '+' : ''}${M(v)}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
   const last = c.fb.rows[Math.min(S.horizon, c.fb.rows.length) - 1], lastA = c.fa.rows[Math.min(S.horizon, c.fa.rows.length) - 1];
-  $('#diffs').innerHTML = d('Monthly cash flow', c.monthlyDiff, `${M(c.B.hh.remaining)} vs ${M(c.A.hh.remaining)}`) + d('Yearly cash flow', c.annualDiff, 'average month × 12') +
+  $('#diffs').innerHTML = d('Each month', c.monthlyDiff, `${M(c.B.hh.remaining)} left vs ${M(c.A.hh.remaining)}`) + d('Each year', c.annualDiff) +
     d(nm('dom') + ' each month', c.domDiff, `${M(c.B.P.dom.remaining)} left`) + d(nm('sid') + ' each month', c.sidDiff, `${M(c.B.P.sid.remaining)} left`) +
-    d('First 12 months, by calendar', c.firstYearCalendar.scen - c.firstYearCalendar.base, 'includes pay gaps & one-time items') +
+    d('Next 12 months, actual calendar', c.firstYearCalendar.scen - c.firstYearCalendar.base, 'counts pay gaps & one-time costs') +
     d(`Total after ${S.horizon} months`, last.total - lastA.total, `${M0(last.total)} vs ${M0(lastA.total)}`);
-  $('#goalDiff').innerHTML = c.goals.length ? `<table><thead><tr><th>Goal</th><th>Baseline finish</th><th>Scenario finish</th><th>Change</th></tr></thead><tbody>${c.goals.map(g => `<tr><td>${esc(g.name)}</td><td>${g.existsInBase ? (g.base ? monthName(g.base) : 'No contributions') : 'Not in baseline'}</td><td>${g.scen ? monthName(g.scen) : 'No contributions'}</td><td class="${g.diff > 0 ? 'neg' : g.diff < 0 ? 'pos' : ''}">${g.diff === null ? '—' : g.diff === 0 ? 'Same' : (g.diff > 0 ? g.diff + ' mo later' : -g.diff + ' mo sooner')}</td></tr>`).join('')}</tbody></table>` : '';
+  $('#goalDiff').innerHTML = c.goals.length ? `<table><thead><tr><th>Goal</th><th>Baseline finish</th><th>Scenario finish</th><th>Change</th></tr></thead><tbody>${c.goals.map(g => `<tr><td>${esc(g.name)}</td><td>${g.existsInBase ? (g.base ? monthName(g.base) : 'No money going in') : 'Not in baseline'}</td><td>${g.scen ? monthName(g.scen) : 'No money going in'}</td><td class="${g.diff > 0 ? 'neg' : g.diff < 0 ? 'pos' : ''}">${g.diff === null ? '' : g.diff === 0 ? 'Same' : (g.diff > 0 ? g.diff + ' mo later' : -g.diff + ' mo sooner')}</td></tr>`).join('')}</tbody></table>` : '';
   const fl = [...c.B.flags]; for (const w of ['dom', 'sid']) if (c.fb.firstNegative[w]) fl.push({ level: 'bad', text: `In this scenario ${nm(w)}’s checking goes negative in ${monthLong(c.fb.firstNegative[w].key)} (${M0(c.fb.firstNegative[w][w].cash)}).` });
   $('#scenFlags').innerHTML = (fl.length ? fl : [{ level: 'ok', text: 'Nobody runs short in this scenario.' }]).map(f => `<div class="flag ${f.level}">${IC[f.level === 'bad' ? 'warn' : 'ok']}<span>${esc(f.text)}</span></div>`).join('');
 }
@@ -1222,13 +1455,19 @@ function vForecast() {
   defChart('chFc', () => cashChartCfg(F.rows.slice(0, S.horizon)));
   const set = (k, label, step = 1, money = true) => `<label class="field">${label}${money ? `<span class="money-in"><span>$</span><input type="number" step="${step}" data-bind="S.${k}" data-t="num" value="${k.split('.').reduce((o, x) => o[x], s)}"></span>` : `<input type="number" step="${step}" data-bind="S.${k}" data-t="num" value="${k.split('.').reduce((o, x) => o[x], s)}">`}</label>`;
   return `<div class="stack">
-    <div class="panel"><div class="panel-head"><div><h2>Starting point and assumptions</h2><p>Balances on the first day of ${monthLong(s.start)}. Growth defaults to 0%.</p></div></div>
+    <div class="panel"><div class="panel-head"><div><h2>Starting point and assumptions</h2><p>Balances on the first day of ${monthLong(s.start)}. Use the Accounts page to fill these in for you.</p></div></div>
       <div class="fields">
         <label class="field">Forecast starts<input type="month" data-bind="S.start" data-rr="1" value="${s.start}"></label>
         ${set('cash.dom', nm('dom') + ' checking', 1)}${set('cash.sid', nm('sid') + ' checking', 1)}${set('savingsBal', 'Savings accounts', 1)}${set('investBal', 'Investments', 1)}
-        ${set('inflationPct', 'Bills rise per year (%)', .1, false)}${set('savingsRatePct', 'Savings interest (%/yr)', .05, false)}${set('investReturnPct', 'Investment return (%/yr)', .1, false)}
       </div>
-      <p class="small muted" style="margin-top:10px">Paychecks land on real dates from each person’s payday, so three-paycheck months show up where they happen. Raises are set on the Budget page and apply each year. Yearly and quarterly bills are spread evenly, like a sinking fund; one-time items hit their own month. Goal “already saved” amounts are part of the balances above, so they aren’t added again.</p></div>
+      <details><summary>Optional growth guesses (leave at 0 if you’re not sure)</summary>
+        <p class="small muted" style="margin-bottom:10px">Nobody can predict these. At 0, the forecast only counts money you actually put in. If you do fill one in, treat the result as a rough maybe, not a plan.</p>
+        <div class="fields">
+          <label class="field">${esc(nm('dom'))} raise per year (%)<input type="number" step="0.1" data-bind="P.dom.raisePct" data-t="num" value="${plan().people.dom.raisePct}"></label>
+          <label class="field">${esc(nm('sid'))} raise per year (%)<input type="number" step="0.1" data-bind="P.sid.raisePct" data-t="num" value="${plan().people.sid.raisePct}"></label>
+          ${set('inflationPct', 'Bills go up per year (%)', .1, false)}${set('savingsRatePct', 'Savings account interest (%)', .05, false)}${set('investReturnPct', 'Investment growth (%)', .1, false)}
+        </div></details>
+      <p class="small muted" style="margin-top:10px">Paychecks land on real dates from each person’s payday, so three-paycheck months show up where they happen. Yearly and quarterly bills are spread evenly, like a sinking fund; one-time items hit their own month. Goal “already saved” amounts are part of the balances above, so they aren’t added again.</p></div>
     <div class="panel"><div class="panel-head"><h2>Projected balances</h2>${horizonSeg()}</div><div class="chart-box tall"><canvas id="chFc" aria-label="Projected balances"></canvas></div></div>
     <div class="grid g2">
       <div class="panel stack"><div class="panel-head" style="margin:0"><h2>Extra income</h2><button class="btn sm" data-act="addInc">+ Add bonus or extra pay</button></div>
@@ -1361,6 +1600,8 @@ document.addEventListener('input', ev => {
 document.addEventListener('change', ev => {
   const el = ev.target;
   if (el.id === 'wsSel') { setActive(el.value); return; }
+  if (el.id === 'chgType') { const sc = S.scenarios.find(x => x.id === S.compareId); if (sc) $('#chgFields').innerHTML = chgFields(el.value, sc); return; }
+  if (['planEF', 'planBuf', 'planHi'].includes(el.id)) { const o = planOpts(); o[{ planEF: 'efMonths', planBuf: 'buffer', planHi: 'hiApr' }[el.id]] = +el.value; persist(); render(); return; }
   if (el.id === 'lookSel') { look = el.value; try { localStorage.setItem('kitect-pal', look); } catch (e) {} applyLook(); render(); return; }
   if (el.id === 'impFile') { const f = el.files[0]; if (f) f.text().then(importText).catch(() => toast('Couldn’t read that file.')); return; }
   const b = el.dataset.bind; if (!b) return;
@@ -1412,11 +1653,13 @@ document.addEventListener('click', async ev => {
     }
     case 'addInc': p.incomeEvents.push({ id: uid(), name: 'Bonus', who: 'dom', amount: 500, date: fmtISO(parseD(addMonths(p.settings.start, 3) + '-15')) }); changed(true); break;
     case 'delInc': p.incomeEvents = p.incomeEvents.filter(x => x.id !== id); changed(true); break;
-    case 'newScen': { const t = TEMPLATES.find(x => x[0] === v); const sc = cloneScen(t[1]); t[2](sc); S.scenarios.push(sc); S.compareId = sc.id; persist(); render(); toast('Scenario created from your baseline'); break; }
+    case 'newScen': { const sc = cloneScen(`What if #${S.scenarios.length + 1}`); S.scenarios.push(sc); S.compareId = sc.id; persist(); render(); toast('New scenario: a copy of your budget'); break; }
+    case 'applyChange': { const sc = S.scenarios.find(x => x.id === id); const err = applyChange(sc); if (err) { toast(err); return; } persist(); render(); toast('Change applied'); break; }
+    case 'undoDiff': { const sc = S.scenarios.find(x => x.id === S.compareId); const d = diffItems[+v]; if (sc && d) { d.undo(sc); persist(); render(); } break; }
     case 'pickScen': S.compareId = id; persist(); render(); break;
     case 'dupScen': { const s0 = S.scenarios.find(x => x.id === id); const sc = { ...clone(s0), id: uid(), name: s0.name + ' (copy)' }; S.scenarios.push(sc); S.compareId = sc.id; persist(); render(); break; }
-    case 'resetScen': { const sc = S.scenarios.find(x => x.id === id); if (!await confirmAct(`Reset “${sc.name}” to match the baseline? Its changes will be lost.`)) return; sc.plan = clone(S.baseline); sc.levers = defaultLevers(); persist(); render(); toast('Scenario reset'); break; }
-    case 'promoteScen': { const sc = S.scenarios.find(x => x.id === id); if (!await confirmAct(`Replace your baseline with “${sc.name}”? Quick-lever changes (pay %, cost %) are applied to the numbers; pay gaps aren’t carried over.`)) return; S.baseline = clone(effectivePlan(sc.plan, sc.levers)); S.active = 'base'; persist(); render(); toast('Baseline updated'); break; }
+    case 'resetScen': { const sc = S.scenarios.find(x => x.id === id); if (!await confirmAct(`Undo every change in “${sc.name}” so it matches your baseline?`)) return; sc.plan = clone(S.baseline); sc.levers = defaultLevers(); persist(); render(); toast('Scenario reset'); break; }
+    case 'promoteScen': { const sc = S.scenarios.find(x => x.id === id); if (!await confirmAct(`Make “${sc.name}” your real budget? Its changes replace your current baseline. Temporary pay gaps aren’t carried over.`)) return; S.baseline = clone(effectivePlan(sc.plan, sc.levers)); S.active = 'base'; persist(); render(); toast('Baseline updated'); break; }
     case 'delScen': { const sc = S.scenarios.find(x => x.id === id); if (!await confirmAct(`Delete the scenario “${sc.name}”?`)) return; S.scenarios = S.scenarios.filter(x => x.id !== id); if (S.active === id) S.active = 'base'; S.compareId = null; persist(); render(); break; }
     case 'exportCsv': offerFile(`household-budget-${stamp()}.csv`, csvOf(buildSheets()[2][1]), 'text/csv'); break;
     case 'exportJson': offerFile(`household-plan-backup-${stamp()}.json`, JSON.stringify(S, null, 2), 'application/json'); break;
@@ -1428,6 +1671,7 @@ document.addEventListener('click', async ev => {
       const buf = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
       offerFile(`household-plan-${stamp()}.xlsx`, new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); break;
     }
+    case 'splitEven': { plan().expenses.filter(e => e.shared).forEach(e => e.domPct = +v); changed(true); toast(`Shared bills now split ${v} / ${100 - v}`); break; }
     case 'addDebt': S.debts.push({ id: uid(), name: v === 'credit' ? 'New card' : 'New loan', type: v, owner: 'joint', balance: 0, limit: 0, apr: 0, payment: 0, dueDay: '', payInFull: v === 'credit' }); changed(true); break;
     case 'delDebt': { const d = S.debts.find(x => x.id === id); if (!await confirmAct(`Remove “${d.name}”?`)) return; S.debts = S.debts.filter(x => x.id !== id); changed(true); break; }
     case 'snap': { const a = acctTotals(), d = debtTotals(); const date = fmtISO(new Date()); S.snapshots = S.snapshots.filter(s => s.date !== date); S.snapshots.push({ date, assets: r2(a.all), debts: r2(d.all), net: r2(a.all - d.all) }); S.snapshots.sort((x, y) => x.date < y.date ? -1 : 1); changed(true); toast('Snapshot saved for today'); break; }
