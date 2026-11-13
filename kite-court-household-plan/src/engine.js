@@ -278,6 +278,84 @@ function compare(basePlan, scen) {
   };
 }
 
+
+/* ---------- game plan: month-by-month waterfall of spare money ---------- */
+function gamePlan(plan, accounts, debts, opts) {
+  opts = Object.assign({ efMonths: 3, buffer: 1000, hiApr: 8, midApr: 4, extra: 0, startKey: plan.settings.start, maxMonths: 180 }, opts || {});
+  const s = summarize(plan);
+  const essential = s.hh.spend;
+  const sh = { dom: Math.max(0, s.P.dom.operating - s.P.dom.invest), sid: Math.max(0, s.P.sid.operating - s.P.sid.invest) };
+  const domShare = sh.dom + sh.sid > 0 ? sh.dom / (sh.dom + sh.sid) : 0.5;
+  const pool0 = s.hh.operating - s.hh.invest + (+opts.extra || 0);
+  let liquid = 0;
+  for (const a of accounts || []) for (const b of a.buckets) if (['checking', 'reserve', 'savings'].includes(b.kind)) liquid += +b.balance || 0;
+  const cardsPIF = (debts || []).filter(d => d.type === 'credit' && d.payInFull).reduce((t, d) => t + (+d.balance || 0), 0);
+  const G = plan.goals.map(g => ({ id: g.id, name: g.name, target: +g.target || 0, bal: Math.min(+g.saved || 0, +g.target || 0), due: monthKey(parseD(g.targetDate)), done: null }))
+    .sort((a, b) => a.due < b.due ? -1 : a.due > b.due ? 1 : 0);
+  const goalSaved = G.reduce((t, g) => t + g.bal, 0);
+  const freeCash = liquid - cardsPIF - opts.buffer - goalSaved;
+  const efTarget = essential * opts.efMonths, starter = Math.min(efTarget, essential);
+  const D = (debts || []).filter(d => (+d.balance || 0) > 0.005 && !(d.type === 'credit' && d.payInFull))
+    .map(d => ({ id: d.id, name: d.name, bal: +d.balance, apr: +d.apr || 0, pay: +d.payment || 0, done: null }))
+    .sort((a, b) => b.apr - a.apr);
+  const hi = d => d.apr >= opts.hiApr, mid = d => d.apr >= opts.midApr && d.apr < opts.hiApr;
+  // lump sums from cash already on hand
+  const lumps = [];
+  let cash = Math.max(0, freeCash), ef = 0;
+  const take = (amt, text, key) => { if (amt > 0.5) lumps.push({ amt, text, key }); };
+  let x = Math.min(cash, starter); ef += x; cash -= x;
+  for (const d of D.filter(hi)) { x = Math.min(cash, d.bal); d.bal -= x; cash -= x; take(x, `Pay down ${d.name}`, 'debt:' + d.id); }
+  x = Math.min(cash, efTarget - ef); ef += x; cash -= x;
+  for (const g of G) { x = Math.min(cash, g.target - g.bal); g.bal += x; cash -= x; take(x, `Move into ${g.name}`, 'goal:' + g.id); }
+  const efStart = ef + cash; // anything beyond targets stays as extra cushion
+  if (efStart > 0.5) lumps.unshift({ amt: efStart, text: 'Keep as your emergency fund', key: 'ef' });
+  for (const g of G) if (g.bal >= g.target - 0.01) g.done = 'now';
+  for (const d of D) if (d.bal <= 0.01) d.done = 'now';
+  ef = efStart;
+  let efStarterAt = ef >= starter - 0.01 ? 'now' : null, efFullAt = ef >= efTarget - 0.01 ? 'now' : null;
+  // monthly loop
+  const series = [], firstMonth = {};
+  let freed = 0, m = 0, allDoneAt = null;
+  const settled = () => G.every(g => g.done) && ef >= efTarget - 0.01 && D.filter(d => hi(d) || mid(d)).every(d => d.done);
+  if (settled()) allDoneAt = 'now';
+  for (; m < opts.maxMonths; m++) {
+    const key = addMonths(opts.startKey, m);
+    let avail = Math.max(0, pool0 + freed);
+    const alloc = {};
+    const give = (k, amt) => { if (amt > 0.005) { alloc[k] = (alloc[k] || 0) + amt; avail -= amt; } return amt; };
+    // regular minimum payments (already in the budget) + interest
+    for (const d of D) if (!d.done) {
+      d.bal *= 1 + d.apr / 1200;
+      const p = Math.min(d.pay, d.bal); d.bal -= p;
+      if (d.bal <= 0.01) { d.done = key; freed += d.pay; avail += d.pay - p; }
+    }
+    if (ef < starter) ef += give('ef', Math.min(avail, starter - ef));
+    for (const g of G) if (!g.done) { const n = Math.max(1, monthDiff(key, g.due)); g.bal += give('goal:' + g.id, Math.min(avail, (g.target - g.bal) / n)); }
+    for (const d of D) if (!d.done && hi(d)) { d.bal -= give('debt:' + d.id, Math.min(avail, d.bal)); if (d.bal <= 0.01) { d.done = key; freed += d.pay; } }
+    if (ef < efTarget) ef += give('ef', Math.min(avail, efTarget - ef));
+    for (const d of D) if (!d.done && mid(d)) { d.bal -= give('debt:' + d.id, Math.min(avail, d.bal)); if (d.bal <= 0.01) { d.done = key; freed += d.pay; } }
+    for (const g of G) if (!g.done) g.bal += give('goal:' + g.id, Math.min(avail, g.target - g.bal));
+    give('free', avail);
+    for (const g of G) if (!g.done && g.bal >= g.target - 0.01) g.done = key;
+    if (!efStarterAt && ef >= starter - 0.01) efStarterAt = key;
+    if (!efFullAt && ef >= efTarget - 0.01) efFullAt = key;
+    if (m === 0) Object.assign(firstMonth, alloc);
+    series.push({ key, alloc });
+    if (!allDoneAt && settled()) { allDoneAt = key; if (m >= 23) { m++; break; } }
+    if (allDoneAt && m >= 23) { m++; break; }
+  }
+  const goals = G.map(g => ({ id: g.id, name: g.name, target: g.target, due: g.due, done: g.done, onTime: !!g.done && (g.done === 'now' || g.done <= g.due), monthsLate: g.done && g.done !== 'now' && g.done > g.due ? monthDiff(g.due, g.done) : (g.done ? 0 : null) }));
+  return { essential, pool: pool0, domShare, liquid, cardsPIF, goalSaved, freeCash, efTarget, starter, efStart, efStarterAt, efFullAt, lumps, firstMonth, series, goals, debts: D.map(d => ({ id: d.id, name: d.name, apr: d.apr, done: d.done, hi: hi(d), mid: mid(d) })), allDoneAt, months: m };
+}
+function extraNeededForGoals(plan, accounts, debts, opts) {
+  const ok = x => gamePlan(plan, accounts, debts, Object.assign({}, opts, { extra: x })).goals.every(g => g.onTime);
+  if (ok(0)) return 0;
+  if (!ok(20000)) return Infinity;
+  let lo = 0, hi = 20000;
+  while (hi - lo > 5) { const mid = (lo + hi) / 2; if (ok(mid)) hi = mid; else lo = mid; }
+  return Math.ceil(hi / 5) * 5;
+}
+
 function money(n, dp) { const neg = n < 0; const v = Math.abs(n); const s = v.toLocaleString('en-US', { minimumFractionDigits: dp ?? (v % 1 && v < 10000 ? 2 : 0), maximumFractionDigits: dp ?? (v < 10000 ? 2 : 0) }); return (neg ? '−$' : '$') + s; }
 
-if (typeof module !== 'undefined') module.exports = { FREQ, CATS, defaultPlan, summarize, forecast, compare, goalStatus, goalRequiredMonthly, paydaysInMonth, effectivePlan, defaultLevers, proportionalDomPct, addMonths, monthDiff, money, clone };
+if (typeof module !== 'undefined') module.exports = { gamePlan, extraNeededForGoals, FREQ, CATS, defaultPlan, summarize, forecast, compare, goalStatus, goalRequiredMonthly, paydaysInMonth, effectivePlan, defaultLevers, proportionalDomPct, addMonths, monthDiff, money, clone };
