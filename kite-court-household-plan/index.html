@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kite Court household plan</title>
-<meta name="theme-color" content="#2F5BEA">
+<meta name="theme-color" content="#121519">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,650;12..96,700&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
 <style>:root{
@@ -65,7 +65,7 @@ button,input,select{font:inherit;color:inherit}
 .main{min-width:0;padding:22px clamp(14px,3vw,36px) 80px}
 .topbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:18px}
 .ws{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.ws select{padding:7px 10px;border-radius:var(--radius-s);border:1px solid var(--line);background:var(--surface);max-width:260px}
+.ws select,#lookSel{padding:7px 10px;border-radius:var(--radius-s);border:1px solid var(--line);background:var(--surface);max-width:260px}
 .banner{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:10px 14px;border-radius:var(--radius-m);background:var(--sid-soft);border:1px solid color-mix(in srgb,var(--sid) 40%,transparent);margin-bottom:18px}
 .saved{font-size:.8rem;color:var(--muted);transition:opacity .4s}
 
@@ -236,12 +236,75 @@ textarea{width:100%;min-height:120px;font-family:ui-monospace,Menlo,monospace;fo
 .bucket{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1.2fr) 30px;gap:8px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--line)}
 @media (max-width:420px){.bucket{grid-template-columns:1fr 1fr 30px}.bucket select{grid-column:1/3;grid-row:2}}
 .btn[disabled]{opacity:.45;cursor:not-allowed}
+
+
+/* ===== Wes palette theme ===== */
+:root{--font-head:'Cormorant Garamond','Cormorant',Garamond,Georgia,serif;--font-body:'Jost',Futura,'Century Gothic','Avenir Next',sans-serif;--radius-l:6px;--radius-m:4px;--radius-s:3px}
+:root[data-pal="french"]{--p-bg:#121519;--p-surface:#1B1F25;--p-surface2:#232830;--p-line:#333944;--p-dom:#6FA8BF;--p-sid:#E5C46B;--p-accent:#E5C46B}
+:root[data-pal="budapest"]{--p-bg:#1A1219;--p-surface:#241A23;--p-surface2:#2E212C;--p-line:#43303F;--p-dom:#E79AAE;--p-sid:#A88BC9;--p-accent:#E79AAE}
+:root[data-pal="moonrise"]{--p-bg:#16170F;--p-surface:#20211A;--p-surface2:#2A2B21;--p-line:#3D3E30;--p-dom:#E2B444;--p-sid:#9AAE6A;--p-accent:#E2B444}
+:root[data-pal="tenenbaums"]{--p-bg:#1A1310;--p-surface:#241B17;--p-surface2:#2E231E;--p-line:#44342C;--p-dom:#D9574A;--p-sid:#CDA77F;--p-accent:#D9574A}
+:root[data-pal="aquatic"]{--p-bg:#0F1820;--p-surface:#16222C;--p-surface2:#1E2C38;--p-line:#2E4050;--p-dom:#6DB3D6;--p-sid:#E1574A;--p-accent:#E1574A}
+:root[data-pal="fox"]{--p-bg:#1A140D;--p-surface:#251C13;--p-surface2:#30251A;--p-line:#473727;--p-dom:#E08A32;--p-sid:#E8C75A;--p-accent:#E08A32}
+:root[data-pal="asteroid"]{--p-bg:#121A1A;--p-surface:#1A2525;--p-surface2:#223030;--p-line:#324444;--p-dom:#6CC1B5;--p-sid:#EE9A5C;--p-accent:#EE9A5C}
+:root[data-pal="darjeeling"]{--p-bg:#10151C;--p-surface:#171E28;--p-surface2:#1F2834;--p-line:#2F3B4B;--p-dom:#5B93C7;--p-sid:#E8A53F;--p-accent:#E8A53F}
+:root{--bg:#F3ECDF;--surface:#FBF7EF;--surface2:#EDE4D4;--line:#D8CCB8;--ink:#2A231D;--muted:#6E6253;
+  --dom:color-mix(in srgb,var(--p-dom) 75%,#000);--sid:color-mix(in srgb,var(--p-sid) 72%,#000);--accent:color-mix(in srgb,var(--p-accent) 75%,#000);
+  --dom-soft:color-mix(in srgb,var(--p-dom) 18%,#FBF7EF);--sid-soft:color-mix(in srgb,var(--p-sid) 20%,#FBF7EF);
+  --good:#3F7A4C;--good-soft:#E1EBDD;--bad:#A9483A;--bad-soft:#F3DDD6;--warn:#8A6A1E;
+  --c-housing:#7E6AA8;--c-utilities:#4F8984;--c-living:#9C774E;--c-debt:#A9505A;--c-savings:#5E8F69;--c-investment:#4F7F9C;--c-goals:#A86E90;--c-free:#D3C8B6;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:var(--p-bg);--surface:var(--p-surface);--surface2:var(--p-surface2);--line:var(--p-line);--ink:#EFE6D6;--muted:#A69C8C;
+  --dom:var(--p-dom);--sid:var(--p-sid);--accent:var(--p-accent);--dom-soft:color-mix(in srgb,var(--p-dom) 16%,var(--p-surface));--sid-soft:color-mix(in srgb,var(--p-sid) 16%,var(--p-surface));
+  --good:#8FC79A;--good-soft:#1E2B22;--bad:#E07A6A;--bad-soft:#3A201C;--warn:#E5C46B;
+  --c-housing:#A08BC4;--c-utilities:#6FA9A4;--c-living:#B8936A;--c-debt:#C8676F;--c-savings:#7FB08A;--c-investment:#6C9BB8;--c-goals:#C98FB0;--c-free:#4A4640;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:var(--p-bg);--surface:var(--p-surface);--surface2:var(--p-surface2);--line:var(--p-line);--ink:#EFE6D6;--muted:#A69C8C;
+  --dom:var(--p-dom);--sid:var(--p-sid);--accent:var(--p-accent);--dom-soft:color-mix(in srgb,var(--p-dom) 16%,var(--p-surface));--sid-soft:color-mix(in srgb,var(--p-sid) 16%,var(--p-surface));
+  --good:#8FC79A;--good-soft:#1E2B22;--bad:#E07A6A;--bad-soft:#3A201C;--warn:#E5C46B;
+  --c-housing:#A08BC4;--c-utilities:#6FA9A4;--c-living:#B8936A;--c-debt:#C8676F;--c-savings:#7FB08A;--c-investment:#6C9BB8;--c-goals:#C98FB0;--c-free:#4A4640;color-scheme:dark}
+:root[data-theme="light"]{--bg:#F3ECDF;--surface:#FBF7EF;--surface2:#EDE4D4;--line:#D8CCB8;--ink:#2A231D;--muted:#6E6253;
+  --dom:color-mix(in srgb,var(--p-dom) 75%,#000);--sid:color-mix(in srgb,var(--p-sid) 72%,#000);--accent:color-mix(in srgb,var(--p-accent) 75%,#000);
+  --dom-soft:color-mix(in srgb,var(--p-dom) 18%,#FBF7EF);--sid-soft:color-mix(in srgb,var(--p-sid) 20%,#FBF7EF);
+  --good:#3F7A4C;--good-soft:#E1EBDD;--bad:#A9483A;--bad-soft:#F3DDD6;--warn:#8A6A1E;
+  --c-housing:#7E6AA8;--c-utilities:#4F8984;--c-living:#9C774E;--c-debt:#A9505A;--c-savings:#5E8F69;--c-investment:#4F7F9C;--c-goals:#A86E90;--c-free:#D3C8B6;color-scheme:light}
+
+body{font-size:15.5px;letter-spacing:.005em}
+h1,h2,h3{font-family:var(--font-head);font-weight:600;letter-spacing:.01em}
+h1{font-size:clamp(1.9rem,1.4rem + 2vw,2.8rem);font-style:italic;font-weight:500}
+h2{font-size:1.45rem;font-variant:small-caps;letter-spacing:.06em;font-weight:600}
+h3{font-size:1.15rem}
+.topbar{padding-bottom:14px;border-bottom:3px double var(--line)}
+.brand b{font-family:var(--font-head);font-variant:small-caps;letter-spacing:.12em;font-size:1.45rem;font-weight:600}
+.brand span{font-style:italic;font-family:var(--font-head);font-size:.95rem}
+.side{background:var(--bg)}
+.nav button{font-weight:400;letter-spacing:.03em;border-left:2px solid transparent;border-radius:0}
+.nav button:hover{background:transparent;color:var(--ink);border-left-color:var(--line)}
+.nav button[aria-current="page"]{background:transparent;color:var(--accent);border-left-color:var(--accent);font-weight:500}
+.bnav button[aria-current="page"]{color:var(--accent)}
+.panel{box-shadow:none;border-color:var(--line)}
+.hero-lead{font-family:var(--font-head);font-size:clamp(1.6rem,1.2rem + 1.4vw,2.3rem);font-weight:500;line-height:1.25}
+.hero-lead b{font-family:var(--font-body);font-weight:500;font-size:.82em;color:var(--accent)}
+.hero-lead b.neg{color:var(--bad)}
+.stat b,.diff b{font-weight:500;letter-spacing:.01em}
+.btn{font-weight:400;letter-spacing:.03em;background:transparent}
+.btn.primary{background:var(--accent);color:var(--bg);border-color:var(--accent);font-weight:500}
+.seg button[aria-pressed="true"],.nav-pill{background:var(--accent);color:var(--bg)}
+.goal-head input,.scen-name b{font-family:var(--font-head)}
+.goal-head input{font-size:1.3rem;font-weight:600}
+.alloc{height:22px;border-radius:2px}
+.progress{border-radius:2px}
+input[type=range].split::-webkit-slider-thumb{background:var(--bg);border-color:var(--ink)}
+input[type=range].split::-moz-range-thumb{background:var(--bg);border-color:var(--ink)}
+.person{background:var(--surface)}
+.toast{background:var(--accent);color:var(--bg)}
+.scen[aria-selected="true"]{box-shadow:inset 3px 0 0 var(--accent)}
+.kv.total{border-top-color:var(--muted)}
+.chips button{border-radius:3px}
 </style>
 </head>
 <body>
 <div class="app">
   <aside class="side">
-    <div class="brand"><svg class="brand-mark" viewBox="0 0 34 34" aria-hidden="true"><path d="M17 2 31 17 17 32 3 17z" fill="var(--dom)"/><path d="M17 2 31 17 17 32z" fill="var(--sid)"/><path d="M17 32v-30" stroke="var(--surface)" stroke-width="1.5"/></svg><div><b>Kite Court</b><span>Dom & Sidney’s plan</span></div></div>
+    <div class="brand"><svg class="brand-mark" viewBox="0 0 34 34" aria-hidden="true"><path d="M17 2 31 17 17 32 3 17z" fill="var(--dom)"/><path d="M17 2 31 17 17 32z" fill="var(--sid)"/><path d="M17 32v-30" stroke="var(--surface)" stroke-width="1.5"/></svg><div><b>Kite Court</b><span>A household ledger, est. 2026</span></div></div>
     <nav class="nav" id="nav" aria-label="Sections"></nav>
     <div class="side-foot"><span id="saved" class="saved">Saved on this device</span></div>
   </aside>
@@ -550,10 +613,26 @@ let S = null;
 try { S = JSON.parse(localStorage.getItem(LS_KEY)); } catch (e) { S = null; }
 if (!S || !S.baseline) S = freshState();
 if (!Array.isArray(S.accounts)) S.accounts = defaultAccounts();
-function freshState() { return { baseline: defaultPlan(), scenarios: [], active: 'base', compareId: null, view: 'dashboard', horizon: 24, accounts: defaultAccounts() }; }
+if (!Array.isArray(S.debts)) S.debts = defaultDebts();
+if (!Array.isArray(S.snapshots)) S.snapshots = [];
+function freshState() { return { baseline: defaultPlan(), scenarios: [], active: 'base', compareId: null, view: 'dashboard', horizon: 24, accounts: defaultAccounts(), debts: defaultDebts(), snapshots: [] }; }
 const ACCT_TYPES = { bank: 'Bank', stocks: 'Stocks', crypto: 'Crypto', retirement: 'Retirement', other: 'Other' };
 const BUCKET_KINDS = { checking: 'Checking', reserve: 'Reserve', savings: 'Savings', investment: 'Stocks & funds', crypto: 'Crypto', other: 'Other' };
 const MAX_BUCKETS = 6;
+const DEBT_TYPES = { credit: 'Credit card', student: 'Student loan', car: 'Car loan', personal: 'Personal loan', other: 'Other' };
+function defaultDebts() { return [
+  { id: uid(), name: 'Credit card', type: 'credit', owner: 'joint', balance: 0, limit: 0, apr: 0, payment: 0, dueDay: '', payInFull: true },
+  { id: uid(), name: 'Dom student loans', type: 'student', owner: 'dom', balance: 0, limit: 0, apr: 0, payment: 225, dueDay: '', payInFull: false },
+]; }
+function payoff(d) {
+  const B = +d.balance || 0, P = +d.payment || 0, r = (+d.apr || 0) / 1200;
+  if (B <= 0) return { months: 0, interest: 0 };
+  if (P <= 0 || P <= B * r) return { months: Infinity, interest: Infinity };
+  const n = r === 0 ? Math.ceil(B / P) : Math.ceil(-Math.log(1 - r * B / P) / Math.log(1 + r));
+  let bal = B, interest = 0; for (let i = 0; i < n && bal > 0; i++) { const it = bal * r; interest += it; bal = bal + it - P; }
+  return { months: n, interest };
+}
+function debtTotals() { const t = { all: 0, cards: 0, loans: 0, dom: 0, sid: 0, joint: 0, minPay: 0, limit: 0 }; for (const d of S.debts) { const v = +d.balance || 0; t.all += v; t[d.owner] += v; if (d.type === 'credit') { t.cards += v; t.limit += +d.limit || 0; } else t.loans += v; t.minPay += +d.payment || 0; } return t; }
 function defaultAccounts() {
   const b = (name, kind) => ({ id: uid(), name, kind, balance: 0 });
   return [
@@ -613,9 +692,9 @@ function renderShell() {
   $('#nav').innerHTML = VIEWS.map(([k, l]) => `<button data-act="nav" data-v="${k}" ${S.view === k ? 'aria-current="page"' : ''}>${IC[k]}<span>${l}</span></button>`).join('');
   $('#bnav').innerHTML = VIEWS.map(([k, l]) => `<button data-act="nav" data-v="${k}" ${S.view === k ? 'aria-current="page"' : ''}>${IC[k]}<span>${l.split(' ')[0]}</span></button>`).join('');
   const opts = `<option value="base" ${S.active === 'base' ? 'selected' : ''}>Baseline budget</option>` + S.scenarios.map(s => `<option value="${s.id}" ${S.active === s.id ? 'selected' : ''}>Scenario: ${esc(s.name)}</option>`).join('');
-  $('#topbar').innerHTML = `<h1>${{ dashboard: 'Household overview', accounts: 'Accounts & balances', budget: 'Budget & cost sharing', goals: 'Savings goals', scenarios: 'Scenario lab', forecast: 'Forecast', data: 'Save & export' }[S.view]}</h1>
+  $('#topbar').innerHTML = `<h1>${{ dashboard: 'Household overview', accounts: 'Accounts & debts', budget: 'Budget & cost sharing', goals: 'Savings goals', scenarios: 'Scenario lab', forecast: 'Forecast', data: 'Save & export' }[S.view]}</h1>
     <div class="ws"><label class="small muted" for="wsSel">Working on</label><select id="wsSel" data-act-change="ws">${opts}</select>
-    <button class="btn sm" data-act="theme" aria-label="Switch color theme">${themeLabel()}</button></div>`;
+    <select id="lookSel" aria-label="Color palette">${Object.entries(PALETTES).map(([k, l]) => `<option value="${k}" ${look === k ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="btn sm" data-act="theme" aria-label="Switch light or dark">${themeLabel()}</button></div>`;
   const w = W();
   $('#banner').innerHTML = w ? `<div class="banner"><span>You’re editing the scenario <b>${esc(w.name)}</b>. Changes here don’t touch your baseline budget.</span><span style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm" data-act="nav" data-v="scenarios">Compare with baseline</button><button class="btn sm" data-act="ws" data-v="base">Back to baseline</button></span></div>` : '';
 }
@@ -655,7 +734,13 @@ function update() {
 
 /* ---------- charts ---------- */
 let charts = {}, chartDefs = {};
-const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+let _probe;
+const cssv = n => { // resolve any CSS color (incl. color-mix) to rgb() so Chart.js can use it
+  if (!_probe) { _probe = document.createElement('span'); _probe.style.display = 'none'; document.body.appendChild(_probe); }
+  if (n === '--font-body') return getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  _probe.style.color = ''; _probe.style.color = `var(${n})`; return getComputedStyle(_probe).color;
+};
+const withAlpha = (c, a) => c.replace(/^rgb\(([^)]+)\)$/, `rgba($1, ${a})`).replace(/^color\(srgb ([^ ]+) ([^ ]+) ([^ )]+)\)$/, (m, r, g, b) => `rgba(${r * 255}, ${g * 255}, ${b * 255}, ${a})`);
 function chartBase() {
   if (!window.Chart) return null;
   Chart.defaults.font.family = cssv('--font-body') || 'sans-serif';
@@ -726,7 +811,7 @@ function vDash() {
         <div class="stat"><span>Saving & investing</span><b data-k="H.savingsTotal"></b><small>moved to accounts, not spent</small></div>
         <div class="stat"><span>Left over each year</span><b data-k="HA.remaining" data-sign></b><small>average month × 12</small></div>
         <div class="stat"><span>Yearly take-home</span><b data-k="H.annualIncome"></b><small>26 paychecks each</small></div>
-        <div class="stat"><span>Money on hand now</span><b id="onHand"></b><small><button class="btn sm" data-act="nav" data-v="accounts" style="margin-top:2px">See accounts</button></small></div>
+        <div class="stat"><span>Net worth now</span><b id="onHand"></b><small><button class="btn sm" data-act="nav" data-v="accounts" style="margin-top:2px">See accounts</button></small></div>
       </div>
     </div>
     <div class="panel stack">
@@ -757,7 +842,7 @@ function personCard(w) {
 }
 function horizonSeg() { return `<div class="seg" role="group" aria-label="Forecast length">${[12, 24, 36, 60].map(n => `<button data-act="horizon" data-v="${n}" aria-pressed="${S.horizon === n}">${n / 12 >= 1 && n % 12 === 0 ? n / 12 + ' yr' : n + ' mo'}</button>`).join('')}</div>`; }
 function cashChartCfg(rows) {
-  const line = (label, key, color, fill) => ({ label, data: rows.map(key), borderColor: color, backgroundColor: color + '22', borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: .25, fill });
+  const line = (label, key, color, fill) => ({ label, data: rows.map(key), borderColor: color, backgroundColor: withAlpha(color, .13), borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: .25, fill });
   return { type: 'line', data: { labels: rows.map(r => monthName(r.key)), datasets: [
     line('Total (checking + savings + investments)', r => r.total, cssv('--ink'), false),
     line(nm('dom') + ' checking', r => r.dom.cash, cssv('--dom')),
@@ -774,7 +859,7 @@ function goalBarsHTML(goals) {
     <div class="small ${st.onTrack ? 'muted' : 'neg'}">${st.eta ? `At ${M0(st.combined)}/mo: done ${monthName(st.eta)}` : 'No monthly contribution yet'}${st.onTrack ? '' : ` · needs ${M0(st.required)}/mo to finish by ${monthName(monthKey(parseD(g.targetDate)))}`}</div></div>`; }).join('');
 }
 function updDash() {
-  { const el = $('#onHand'); if (el) el.textContent = M(acctTotals().all); }
+  { const el = $('#onHand'); if (el) { const v = acctTotals().all - debtTotals().all; el.textContent = M(v); el.classList.toggle('neg', v < 0); } }
   const parts = allocParts(), tot = Math.max(C.hh.income, parts.reduce((s, p) => s + p[2], 0));
   $('#alloc').innerHTML = parts.map(([c, l, v]) => v > 0 ? `<div style="flex-grow:${v};background:var(--c-${c})" title="${l}: ${M(v)}"></div>` : '').join('');
   $('#allocLegend').innerHTML = parts.map(([c, l, v]) => `<div><i style="background:var(--c-${c})"></i>${l}<b>${M0(v)}</b></div>`).join('') + (C.hh.remaining < 0 ? `<div><i style="background:var(--bad)"></i>Overcommitted<b class="neg">${M0(C.hh.remaining)}</b></div>` : '');
@@ -817,7 +902,30 @@ function vAccounts() {
       <span class="small muted">${a.buckets.length} of ${MAX_BUCKETS} buckets</span>
       <span>Total <b data-acct-total="${a.id}"></b></span></div>
   </div>`;
+  defChart('chSnap', () => ({ type: 'line', data: { labels: S.snapshots.map(s => s.date), datasets: [
+      { label: 'Net worth', data: S.snapshots.map(s => s.net), borderColor: cssv('--ink'), borderWidth: 2, pointRadius: 3, tension: .2 },
+      { label: 'What you have', data: S.snapshots.map(s => s.assets), borderColor: cssv('--c-savings'), borderWidth: 2, pointRadius: 2, tension: .2 },
+      { label: 'What you owe', data: S.snapshots.map(s => s.debts), borderColor: cssv('--bad'), borderWidth: 2, pointRadius: 2, tension: .2 }] },
+    options: { maintainAspectRatio: false, plugins: { tooltip: ttMoney, legend: { position: 'bottom', labels: { boxWidth: 10 } } }, scales: { y: { ticks: { callback: moneyTick } } } } }));
+  const debtCard = d => { const card = d.type === 'credit'; return `<div class="panel stack debt" style="gap:12px">
+    <div class="goal-head"><input type="text" aria-label="Debt name" data-bind="D.${d.id}.name" value="${esc(d.name)}"><button class="icon-btn" data-act="delDebt" data-id="${d.id}" aria-label="Remove ${esc(d.name)}">${IC.x}</button></div>
+    <div class="fields">
+      <label class="field">Type<select data-bind="D.${d.id}.type" data-rr="1">${Object.entries(DEBT_TYPES).map(([k, l]) => `<option value="${k}" ${d.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="field">Whose<select data-bind="D.${d.id}.owner">${ownerOpts(d.owner)}</select></label>
+      <label class="field">Amount owed<span class="money-in"><span>$</span><input type="number" step="0.01" inputmode="decimal" data-bind="D.${d.id}.balance" data-t="num" value="${d.balance}"></span></label>
+      ${card ? `<label class="field">Credit limit<span class="money-in"><span>$</span><input type="number" step="1" data-bind="D.${d.id}.limit" data-t="num" value="${d.limit}"></span></label>` : ''}
+      <label class="field">Interest rate (APR %)<input type="number" step="0.01" data-bind="D.${d.id}.apr" data-t="num" value="${d.apr}"></label>
+      <label class="field">${card ? 'Planned payment' : 'Monthly payment'}<span class="money-in"><span>$</span><input type="number" step="1" data-bind="D.${d.id}.payment" data-t="num" value="${d.payment}"></span></label>
+      <label class="field">Due day of month<input type="number" min="1" max="31" data-bind="D.${d.id}.dueDay" value="${d.dueDay}"></label>
+    </div>
+    ${card ? `<label class="chk"><input type="checkbox" data-bind="D.${d.id}.payInFull" ${d.payInFull ? 'checked' : ''}>Paid in full every month (no interest)</label>` : ''}
+    <div class="eta" data-debt-out="${d.id}"></div></div>`; };
   return `<div class="stack">
+    <div class="panel"><div class="panel-head"><h2>Net worth</h2><button class="btn sm" data-act="snap">Save today’s snapshot</button></div>
+      <div class="stats" id="nwStats" style="margin-top:0"></div>
+      ${S.snapshots.length > 1 ? '<div class="chart-box" style="margin-top:14px"><canvas id="chSnap" aria-label="Net worth over time"></canvas></div>' : `<p class="small muted" style="margin-top:10px">Save a snapshot whenever you update balances (once a month works well). After two, you’ll see a chart of your net worth over time.</p>`}
+      ${S.snapshots.length ? `<details><summary>Saved snapshots (${S.snapshots.length})</summary><div class="tbl-wrap"><table><thead><tr><th>Date</th><th>Have</th><th>Owe</th><th>Net worth</th><th></th></tr></thead><tbody>${S.snapshots.slice().reverse().map(s => `<tr><td>${s.date}</td><td>${M(s.assets)}</td><td>${M(s.debts)}</td><td><b>${M(s.net)}</b></td><td><button class="btn sm danger" data-act="delSnap" data-v="${s.date}">Remove</button></td></tr>`).join('')}</tbody></table></div></details>` : ''}
+    </div>
     <div class="grid g2">
       <div class="panel"><div class="panel-head"><h2>What you have right now</h2><p>Type in today’s balances</p></div>
         <div class="stats" id="acctStats" style="margin-top:0"></div>
@@ -825,17 +933,38 @@ function vAccounts() {
       <div class="panel"><div class="panel-head"><h2>By account</h2></div><div class="chart-box"><canvas id="chAccts" aria-label="Balances by account"></canvas></div></div>
     </div>
     <div class="panel" style="display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap">
-      <p class="small" style="max-width:70ch">Start the forecast from these balances: checking goes to each owner’s checking (joint checking split evenly), reserve and savings go to savings, and stocks and crypto go to investments. Crypto gets no assumed growth.</p>
+      <p class="small" style="max-width:70ch">Start the forecast from these balances: checking goes to each owner’s checking (joint checking split evenly), minus credit cards you pay in full, reserve and savings go to savings, and stocks and crypto go to investments. Crypto gets no assumed growth.</p>
       <button class="btn primary" data-act="useBalances">Use as forecast starting balances</button></div>
     <div class="grid g2">${S.accounts.map(card).join('')}
       <button class="panel empty" data-act="addAcct" style="cursor:pointer;font:inherit">+ Add an account</button></div>
+    <div class="panel"><div class="panel-head"><div><h2>What you owe</h2><p>Payments here are for payoff estimates. Your monthly budget still uses the debt lines on the Budget page, so nothing is counted twice.</p></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm" data-act="addDebt" data-v="credit">+ Credit card</button><button class="btn sm" data-act="addDebt" data-v="student">+ Loan</button></div></div>
+      <div class="stats" id="debtStats" style="margin-top:0"></div></div>
+    <div class="grid g2">${S.debts.map(debtCard).join('') || '<div class="empty">Nothing owed. Add a card or loan if that changes.</div>'}</div>
   </div>`;
 }
 function updAccounts() {
-  const t = acctTotals();
+  const t = acctTotals(), dt = debtTotals();
+  const bills = C.hh.spend;
+  const cushion = t.checking + t.saved;
+  const nw = t.all - dt.all;
+  $('#nwStats').innerHTML = `<div class="stat"><span>What you have</span><b>${M(t.all)}</b></div><div class="stat"><span>What you owe</span><b class="${dt.all > 0 ? 'neg' : ''}">${M(dt.all)}</b></div><div class="stat"><span>Net worth</span><b class="${nw < 0 ? 'neg' : 'pos'}">${M(nw)}</b></div><div class="stat"><span>Cash cushion</span><b>${bills > 0 ? (Math.floor(cushion / bills * 10) / 10) + ' months' : '—'}</b><small>checking + savings ÷ monthly bills (${M0(bills)})</small></div>`;
+  const util = dt.limit > 0 ? dt.cards / dt.limit * 100 : null;
+  $('#debtStats').innerHTML = `<div class="stat"><span>Credit cards</span><b>${M(dt.cards)}</b>${util !== null ? `<small class="${util > 30 ? 'neg' : ''}">${pct(util)} of limits used${util > 30 ? ' (over 30% can lower credit scores)' : ''}</small>` : ''}</div><div class="stat"><span>Loans</span><b>${M(dt.loans)}</b></div><div class="stat"><span>Monthly payments</span><b>${M(dt.minPay)}</b></div>`;
+  for (const d of S.debts) {
+    const el = document.querySelector(`[data-debt-out="${d.id}"]`); if (!el) continue;
+    const B = +d.balance || 0, card = d.type === 'credit';
+    let html = '';
+    if (card && +d.limit > 0) { const u = B / d.limit * 100; html += `<div><span>Limit used</span><b class="${u > 30 ? 'neg' : ''}">${pct(u)}</b></div>`; }
+    if (B <= 0) html += `<div><span>Status</span><b class="pos">Nothing owed</b></div>`;
+    else if (card && d.payInFull) html += `<div><span>Pay this statement</span><b>${M(B)}</b></div><div><span>Interest</span><b class="pos">None if paid in full</b></div>`;
+    else { const p = payoff(d); html += p.months === Infinity ? `<div><span>Payoff</span><b class="neg">${+d.payment > 0 ? 'Payment doesn’t cover interest' : 'Add a payment'}</b></div>` : `<div><span>Paid off</span><b>${monthName(addMonths(monthKey(new Date()), p.months))}</b></div><div><span>Months</span><b>${p.months}</b></div><div><span>Interest you’ll pay</span><b class="${p.interest > 0 ? 'neg' : ''}">${M(p.interest)}</b></div>`; }
+    if (d.dueDay) html += `<div><span>Due</span><b>Day ${esc(d.dueDay)}</b></div>`;
+    el.innerHTML = html;
+  }
   const st = (l, v, s) => `<div class="stat"><span>${l}</span><b>${M(v)}</b>${s ? `<small>${s}</small>` : ''}</div>`;
   $('#acctStats').innerHTML = st('Total', t.all, 'every account') + st('Checking', t.checking) + st('Reserve & savings', t.saved) + st('Stocks & funds', t.investment) + st('Crypto', t.crypto, 'value moves daily') + (t.other ? st('Other', t.other) : '');
-  $('#acctOwners').innerHTML = [['dom', nm('dom')], ['sid', nm('sid')], ['joint', 'Joint']].map(([k, l]) => `<div class="kv"><span>${esc(l)}</span><b>${M(t[k])}</b></div>`).join('');
+  $('#acctOwners').innerHTML = [['dom', nm('dom')], ['sid', nm('sid')], ['joint', 'Joint']].map(([k, l]) => `<div class="kv"><span>${esc(l)}</span><b>${M(t[k])}${dt[k] ? ` <span class="small neg">− ${M(dt[k])} owed</span>` : ''}</b></div>`).join('');
   for (const a of S.accounts) { const el = document.querySelector(`[data-acct-total="${a.id}"]`); if (el) el.textContent = M(a.buckets.reduce((s, b) => s + (+b.balance || 0), 0)); }
 }
 
@@ -1165,7 +1294,9 @@ function buildSheets() {
   for (const r of f.rows) fc.push([r.key, r.dom.checks, r2(r.dom.income + r.dom.extra), r2(r.dom.out), r2(r.dom.cash), r.sid.checks, r2(r.sid.income + r.sid.extra), r2(r.sid.out), r2(r.sid.cash), r2(r.savings + r.goalFund), r2(r.invest), r2(r.total), r.events.join('; ')]);
   const accts = [['Account', 'Type', 'Owner', 'Bucket', 'Kind', 'Balance', 'As of']];
   for (const a of S.accounts) for (const b of a.buckets) accts.push([a.name, ACCT_TYPES[a.type], a.owner === 'joint' ? 'Joint' : nm(a.owner), b.name, BUCKET_KINDS[b.kind], +b.balance || 0, a.asOf || '']);
-  const sheets = [['Accounts', accts], ['Budget', budget], ['Summary', sum], ['Goals', goals], ['Forecast', fc]];
+  const debts = [['Debt', 'Type', 'Owner', 'Owed', 'Limit', 'APR %', 'Payment', 'Due day', 'Paid in full']];
+  for (const d of S.debts) debts.push([d.name, DEBT_TYPES[d.type], d.owner === 'joint' ? 'Joint' : nm(d.owner), +d.balance || 0, +d.limit || 0, +d.apr || 0, +d.payment || 0, d.dueDay || '', d.payInFull ? 'Yes' : 'No']);
+  const sheets = [['Accounts', accts], ['Debts', debts], ['Budget', budget], ['Summary', sum], ['Goals', goals], ['Forecast', fc]];
   for (const sc of S.scenarios) { const k = compare(S.baseline, sc); sheets.push([('Scen ' + sc.name).replace(/[\\/?*\[\]:]/g, '').slice(0, 31), [['Measure', 'Baseline', 'Scenario', 'Difference'], ['Household left over / mo', r2(k.A.hh.remaining), r2(k.B.hh.remaining), r2(k.monthlyDiff)], [nm('dom') + ' left over / mo', r2(k.A.P.dom.remaining), r2(k.B.P.dom.remaining), r2(k.domDiff)], [nm('sid') + ' left over / mo', r2(k.A.P.sid.remaining), r2(k.B.P.sid.remaining), r2(k.sidDiff)], ['Yearly cash flow', r2(k.A.hh.remaining * 12), r2(k.B.hh.remaining * 12), r2(k.annualDiff)], ...k.goals.map(g => ['Finish: ' + g.name, g.base || 'n/a', g.scen || 'n/a', g.diff ?? ''])]]); }
   return sheets;
 }
@@ -1192,6 +1323,7 @@ function target(path) {
   if (t === 'I') return [plan().incomeEvents.find(e => e.id === id0), parts];
   if (t === 'S') return [plan().settings, parts];
   if (t === 'L') return [S.scenarios.find(s => s.id === id0)?.levers, parts];
+  if (t === 'D') return [S.debts.find(x => x.id === id0), parts];
   if (t === 'A') return [S.accounts.find(a => a.id === id0), parts];
   if (t === 'B') { const aid = id0, bid = parts.shift(); const a = S.accounts.find(x => x.id === aid); return [a ? a.buckets.find(x => x.id === bid) : null, parts]; }
   if (t === 'N') return [S.scenarios.find(s => s.id === id0), ['name']];
@@ -1229,6 +1361,7 @@ document.addEventListener('input', ev => {
 document.addEventListener('change', ev => {
   const el = ev.target;
   if (el.id === 'wsSel') { setActive(el.value); return; }
+  if (el.id === 'lookSel') { look = el.value; try { localStorage.setItem('kitect-pal', look); } catch (e) {} applyLook(); render(); return; }
   if (el.id === 'impFile') { const f = el.files[0]; if (f) f.text().then(importText).catch(() => toast('Couldn’t read that file.')); return; }
   const b = el.dataset.bind; if (!b) return;
   if (el.tagName === 'SELECT' || el.type === 'checkbox') { setBind(b, readVal(el)); changed(el.dataset.rr === '1' || b.includes('Src') || b.endsWith('.who') ? true : false); return; }
@@ -1285,7 +1418,7 @@ document.addEventListener('click', async ev => {
     case 'resetScen': { const sc = S.scenarios.find(x => x.id === id); if (!await confirmAct(`Reset “${sc.name}” to match the baseline? Its changes will be lost.`)) return; sc.plan = clone(S.baseline); sc.levers = defaultLevers(); persist(); render(); toast('Scenario reset'); break; }
     case 'promoteScen': { const sc = S.scenarios.find(x => x.id === id); if (!await confirmAct(`Replace your baseline with “${sc.name}”? Quick-lever changes (pay %, cost %) are applied to the numbers; pay gaps aren’t carried over.`)) return; S.baseline = clone(effectivePlan(sc.plan, sc.levers)); S.active = 'base'; persist(); render(); toast('Baseline updated'); break; }
     case 'delScen': { const sc = S.scenarios.find(x => x.id === id); if (!await confirmAct(`Delete the scenario “${sc.name}”?`)) return; S.scenarios = S.scenarios.filter(x => x.id !== id); if (S.active === id) S.active = 'base'; S.compareId = null; persist(); render(); break; }
-    case 'exportCsv': offerFile(`household-budget-${stamp()}.csv`, csvOf(buildSheets()[1][1]), 'text/csv'); break;
+    case 'exportCsv': offerFile(`household-budget-${stamp()}.csv`, csvOf(buildSheets()[2][1]), 'text/csv'); break;
     case 'exportJson': offerFile(`household-plan-backup-${stamp()}.json`, JSON.stringify(S, null, 2), 'application/json'); break;
     case 'copyJson': try { await navigator.clipboard.writeText(JSON.stringify(S)); toast('Backup copied'); } catch (e) { const t = $('#impText'); t.value = JSON.stringify(S); t.select(); toast('Select-all and copy the text in the import box'); } break;
     case 'exportXlsx': {
@@ -1295,6 +1428,10 @@ document.addEventListener('click', async ev => {
       const buf = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
       offerFile(`household-plan-${stamp()}.xlsx`, new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); break;
     }
+    case 'addDebt': S.debts.push({ id: uid(), name: v === 'credit' ? 'New card' : 'New loan', type: v, owner: 'joint', balance: 0, limit: 0, apr: 0, payment: 0, dueDay: '', payInFull: v === 'credit' }); changed(true); break;
+    case 'delDebt': { const d = S.debts.find(x => x.id === id); if (!await confirmAct(`Remove “${d.name}”?`)) return; S.debts = S.debts.filter(x => x.id !== id); changed(true); break; }
+    case 'snap': { const a = acctTotals(), d = debtTotals(); const date = fmtISO(new Date()); S.snapshots = S.snapshots.filter(s => s.date !== date); S.snapshots.push({ date, assets: r2(a.all), debts: r2(d.all), net: r2(a.all - d.all) }); S.snapshots.sort((x, y) => x.date < y.date ? -1 : 1); changed(true); toast('Snapshot saved for today'); break; }
+    case 'delSnap': S.snapshots = S.snapshots.filter(s => s.date !== v); changed(true); break;
     case 'addAcct': S.accounts.push({ id: uid(), name: 'New account', type: 'bank', owner: 'joint', asOf: '', buckets: [{ id: uid(), name: 'Checking', kind: 'checking', balance: 0 }] }); changed(true); break;
     case 'delAcct': { const ac = S.accounts.find(x => x.id === id); if (!await confirmAct(`Remove the account “${ac.name}” and its buckets?`)) return; S.accounts = S.accounts.filter(x => x.id !== id); changed(true); break; }
     case 'addBucket': { const ac = S.accounts.find(x => x.id === id); if (ac.buckets.length >= MAX_BUCKETS) { toast(`Up to ${MAX_BUCKETS} buckets per account`); return; } const kind = ac.type === 'stocks' ? 'investment' : ac.type === 'crypto' ? 'crypto' : 'savings'; ac.buckets.push({ id: uid(), name: 'New bucket', kind, balance: 0 }); changed(true); break; }
@@ -1302,6 +1439,7 @@ document.addEventListener('click', async ev => {
     case 'useBalances': {
       const st = plan().settings, t = { dom: 0, sid: 0 }; let sav = 0, inv = 0;
       for (const ac of S.accounts) for (const b of ac.buckets) { const x = +b.balance || 0; if (b.kind === 'checking') { if (ac.owner === 'joint') { t.dom += x / 2; t.sid += x / 2; } else t[ac.owner] += x; } else if (b.kind === 'investment' || b.kind === 'crypto') inv += x; else sav += x; }
+      for (const d of S.debts) if (d.type === 'credit' && d.payInFull) { const x = +d.balance || 0; if (d.owner === 'joint') { t.dom -= x / 2; t.sid -= x / 2; } else t[d.owner] -= x; }
       st.cash.dom = r2(t.dom); st.cash.sid = r2(t.sid); st.savingsBal = r2(sav); st.investBal = r2(inv);
       changed(true); toast(`Forecast now starts from your balances${W() ? ' (this scenario)' : ''}`); break;
     }
@@ -1321,12 +1459,16 @@ async function importText(txt) {
 }
 
 /* ---------- theme ---------- */
-let theme = 'auto'; try { theme = localStorage.getItem(LS_THEME) || 'auto'; } catch (e) {}
+const PALETTES = { french: 'The French Dispatch', budapest: 'The Grand Budapest Hotel', moonrise: 'Moonrise Kingdom', tenenbaums: 'The Royal Tenenbaums', aquatic: 'The Life Aquatic', fox: 'Fantastic Mr. Fox', asteroid: 'Asteroid City', darjeeling: 'The Darjeeling Limited' };
+let look = 'french'; try { look = localStorage.getItem('kitect-pal') || 'french'; } catch (e) {} if (!PALETTES[look]) look = 'french';
+function applyLook() { document.documentElement.removeAttribute('data-look'); document.documentElement.setAttribute('data-pal', look); }
+let theme = 'dark'; try { theme = localStorage.getItem(LS_THEME) || 'dark'; } catch (e) {}
 function applyTheme() { if (theme === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', theme); }
-function themeLabel() { return { auto: 'Theme: system', light: 'Theme: light', dark: 'Theme: dark' }[theme]; }
+function themeLabel() { return { auto: 'Night & day: auto', light: 'Day', dark: 'Night' }[theme]; }
 function cycleTheme() { theme = { auto: 'light', light: 'dark', dark: 'auto' }[theme]; try { localStorage.setItem(LS_THEME, theme); } catch (e) {} applyTheme(); render(); }
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (theme === 'auto') render(); });
 
+applyLook();
 applyTheme();
 render();
 
