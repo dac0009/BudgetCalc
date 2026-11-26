@@ -1,1 +1,1 @@
-{"name":"kite-court-household-plan","version":"1.5.0","private":true,"scripts":{"build":"python3 build.py","test":"node tests/engine.test.js && node tests/gameplan.test.js"}}
+{"name":"budgetcalc","version":"3.0.0","private":true,"scripts":{"build":"python3 build.py pwa index.html","test":"node tests/engine.test.js && node tests/gameplan.test.js"}}
