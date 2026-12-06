@@ -271,9 +271,11 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .ded span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ded .money-in{color:var(--ink)}
 [data-ded-check]:empty{display:none}
-.ded-row{display:grid;grid-template-columns:minmax(0,1fr) 180px 32px;gap:8px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--line)}
+.ded-row{display:grid;grid-template-columns:minmax(0,1fr) 140px 170px 32px;gap:8px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--line)}
+.ded-head{font-family:var(--font-mono);font-size:.66rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);border-bottom:var(--border)}
+#usualTotal{margin-top:10px}
 .ded-row:last-child{border-bottom:0}
-@media (max-width:520px){.ded-row{grid-template-columns:minmax(0,1fr) 32px}.ded-row select{grid-column:1;grid-row:2}}
+@media (max-width:560px){.ded-row{grid-template-columns:minmax(0,1fr) 120px 32px}.ded-row select{grid-column:1/3;grid-row:2}.ded-head{display:none}}
 .gross-bar{display:flex;height:16px;border-radius:999px;overflow:hidden;margin-bottom:14px;background:var(--surface2)}
 .gross-bar div{min-width:3px}
 .seg-tax{background:var(--debt)}.seg-health{background:var(--bill)}.seg-retirement{background:var(--invest)}.seg-other{background:var(--muted)}.seg-net{background:var(--gold)}

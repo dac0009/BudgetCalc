@@ -195,4 +195,26 @@ test('deductions: your list is built in, and averages come from paychecks with d
   assert.equal(E.deductionSummary(st).byGroup.retirement, 0);
 });
 
+test('usual deductions come from the paystub and fill new paychecks', () => {
+  const st = E.defaultState(), u = E.usualDeds(st);
+  assert.equal(f(Object.values(u).reduce((a, b) => a + b, 0)), 820.90);
+  assert.equal(Object.keys(u).length, 11); // the two $0 pension lines are left out
+  // data saved before usual amounts existed picks them up by name; renamed/custom ones get 0
+  const old = E.load({ version: 2, pay: {}, spends: [], deductionTypes: [{ id: 'x', name: 'Federal W/T', group: 'tax' }, { id: 'y', name: 'Union dues', group: 'other' }] });
+  assert.deepEqual(old.deductionTypes.map(t => t.usual), [139.06, 0]);
+});
+
+test('pension deductions become a Pension investment', () => {
+  const st = E.defaultState(), u = E.usualDeds(st);
+  assert.equal(f(E.pensionOf(st, { deds: u })), 216.36);
+  E.applyPension(st, E.pensionOf(st, { deds: u }), E.pensionOf(st, { deds: u }));
+  E.applyPension(st, 216.36, 216.36);
+  const inv = st.investments.find(i => i.id === E.PENSION_ID);
+  assert.deepEqual([inv.name, inv.kind, inv.payroll, inv.balance, inv.contrib], ['Pension', 'pension', true, 432.72, 216.36]);
+  assert.equal(E.worth(st).invested, 432.72);
+  E.applyPension(st, -216.36); assert.equal(inv.balance, 216.36);        // deleting a paycheck takes it back out
+  assert.equal(E.budget(st, '2026-12-06').perCheck.invest, 0);             // payroll: doesn't come out of take-home again
+  assert.equal(E.applyPension(E.defaultState(), 0, 0), null);              // no pension, no entry
+});
+
 console.log(`\n${n} tests passed`);
