@@ -24,6 +24,8 @@
   --bar:var(--teal);
   --stack:3px 3px 0 var(--teal),6px 6px 0 var(--pink),9px 9px 0 var(--yellow);
   --stack-sm:2px 2px 0 var(--teal),4px 4px 0 var(--pink),6px 6px 0 var(--yellow);
+  --ring:0 0 0 3px color-mix(in srgb,var(--teal) 28%,transparent);
+  --lift:0 6px 18px rgba(0,0,0,.28);
   --radius-l:16px;--radius-m:10px;--radius-s:8px;
   --border:1px solid var(--line);
   color-scheme:dark;
@@ -66,7 +68,7 @@ input[type=number],.kv b,.stat b,.spend b,.big,.ev-amt,.bar-row b,.day-head b{fo
 .app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
 .side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:26px;padding:24px 16px;background:var(--bg2);border-right:var(--border)}
 .brand{display:flex;gap:12px;align-items:center;padding:0 6px}
-.brand-mark{width:42px;height:42px;flex:none;border-radius:11px;box-shadow:var(--stack-sm)}
+.brand-mark{width:42px;height:42px;flex:none;border-radius:11px}
 .brand b{display:block;font-family:var(--font-display);font-size:1.25rem;line-height:1.05;white-space:nowrap}
 .brand span{font-family:var(--font-mono);font-size:.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;line-height:1.3;display:block;margin-top:3px}
 .nav{display:flex;flex-direction:column;gap:4px}
@@ -74,7 +76,7 @@ input[type=number],.kv b,.stat b,.spend b,.big,.ev-amt,.bar-row b,.day-head b{fo
 .nav button{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:var(--radius-s);text-align:left;font-weight:500;transition:background .15s,color .15s,transform .15s}
 .nav button svg{width:19px;height:19px;flex:none}
 .nav button:hover{color:var(--ink);background:var(--surface2)}
-.nav button[aria-current="page"]{color:var(--on-accent);background:var(--accent);box-shadow:3px 3px 0 var(--teal);font-weight:600}
+.nav button[aria-current="page"]{color:var(--on-accent);background:var(--accent);font-weight:600}
 .nav button:last-child{margin-top:14px}
 .nav .short{display:none}
 .saved{margin-top:auto;padding:0 6px;font-family:var(--font-mono);font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
@@ -92,18 +94,17 @@ input[type=number],.kv b,.stat b,.spend b,.big,.ev-amt,.bar-row b,.day-head b{fo
   .bnav button svg{width:21px;height:21px}
   .bnav .long{display:none}
   .bnav button[aria-current="page"]{color:var(--ink)}
-  .bnav button[aria-current="page"] svg{color:var(--yellow);filter:drop-shadow(1.5px 1.5px 0 var(--pink))}
+  .bnav button[aria-current="page"] svg{color:var(--yellow)}
   .main{padding-bottom:130px}
   .topbar .btn.primary{position:fixed;right:16px;bottom:calc(78px + env(safe-area-inset-bottom,0px));z-index:25;border-radius:999px;padding:13px 20px}
 }
 
 /* ---------- controls ---------- */
-.btn{display:inline-flex;align-items:center;gap:7px;border:var(--border);background:var(--surface);padding:8px 14px;border-radius:var(--radius-s);cursor:pointer;font-size:.9rem;font-weight:600;white-space:nowrap;transition:transform .12s,box-shadow .12s}
-.btn:hover{transform:translate(-1px,-1px);box-shadow:3px 3px 0 var(--teal)}
-.btn:active{transform:translate(1px,1px);box-shadow:none}
-.btn.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent);box-shadow:var(--stack-sm)}
-.btn.primary:hover{transform:translate(-1px,-1px);box-shadow:var(--stack)}
-.btn.primary:active{transform:translate(2px,2px);box-shadow:2px 2px 0 var(--teal)}
+.btn{display:inline-flex;align-items:center;gap:7px;border:var(--border);background:var(--surface);padding:8px 14px;border-radius:var(--radius-s);cursor:pointer;font-size:.9rem;font-weight:600;white-space:nowrap;transition:background .15s,border-color .15s,filter .15s}
+.btn:hover{background:var(--surface2);border-color:var(--muted)}
+.btn:active{filter:brightness(.92)}
+.btn.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.btn.primary:hover{background:var(--accent);border-color:var(--accent);filter:brightness(1.08)}
 .btn.danger{color:var(--bad)}
 .btn.sm{padding:5px 10px;font-size:.8rem}
 .btn.add{margin-top:12px}
@@ -114,13 +115,13 @@ input[type=number],.kv b,.stat b,.spend b,.big,.ev-amt,.bar-row b,.day-head b{fo
 .icon-btn:hover{background:var(--surface2);color:var(--ink)}
 .icon-btn.danger:hover{background:var(--bad-soft);color:var(--bad)}
 input[type=text],input[type=number],input[type=date],select,textarea{background:var(--bg);border:var(--border);border-radius:var(--radius-s);padding:8px 10px;min-width:0;transition:border-color .15s,box-shadow .15s}
-input:focus,select:focus,textarea:focus{outline:none;border-color:var(--teal);box-shadow:3px 3px 0 var(--teal)}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--teal);box-shadow:var(--ring)}
 textarea{width:100%;min-height:80px;font-family:var(--font-mono);font-size:.78rem}
 .money-in{display:inline-flex;align-items:center;border:var(--border);border-radius:var(--radius-s);background:var(--bg);padding-left:10px;transition:border-color .15s,box-shadow .15s}
 .money-in span{color:var(--muted);font-family:var(--font-mono)}
 .money-in input{border:0;padding-left:4px;width:100%;background:transparent}
 .money-in input:focus{box-shadow:none}
-.money-in:focus-within{border-color:var(--teal);box-shadow:3px 3px 0 var(--teal)}
+.money-in:focus-within{border-color:var(--teal);box-shadow:var(--ring)}
 .field{display:flex;flex-direction:column;gap:5px;font-family:var(--font-mono);font-size:.7rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);min-width:0}
 .field > input,.field > select,.field > .money-in{color:var(--ink);font-family:var(--font-body);font-size:.95rem;text-transform:none;letter-spacing:0}
 .field.narrow{max-width:220px}
@@ -132,9 +133,9 @@ textarea{width:100%;min-height:80px;font-family:var(--font-mono);font-size:.78re
 .seg button:hover{color:var(--ink)}
 .seg button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);font-weight:600}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
-.chips button{border:var(--border);background:var(--surface);border-radius:999px;padding:6px 13px;font-size:.85rem;font-weight:500;cursor:pointer;color:var(--muted);transition:transform .12s,box-shadow .12s}
+.chips button{border:var(--border);background:var(--surface);border-radius:999px;padding:6px 13px;font-size:.85rem;font-weight:500;cursor:pointer;color:var(--muted);transition:background .15s,color .15s}
 .chips button:hover{color:var(--ink)}
-.chips button[aria-pressed="true"]{background:var(--teal);border-color:var(--teal);color:#0F1118;box-shadow:2px 2px 0 var(--pink)}
+.chips button[aria-pressed="true"]{background:var(--teal);border-color:var(--teal);color:#0F1118}
 
 /* ---------- layout ---------- */
 .panel{background:var(--surface);border:var(--border);border-radius:var(--radius-l);padding:20px 22px;min-width:0}
@@ -220,11 +221,11 @@ details[open] summary{margin-bottom:10px}
 .cal-head .btn{margin-left:auto}
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin:16px 0 12px}
 .cal-dow{font-family:var(--font-mono);font-size:.68rem;color:var(--muted);text-align:center;text-transform:uppercase;letter-spacing:.06em}
-.cal-day{display:flex;flex-direction:column;gap:3px;min-height:100px;padding:6px;text-align:left;border:var(--border);border-radius:var(--radius-m);background:var(--bg);cursor:pointer;min-width:0;overflow:hidden;transition:transform .12s,box-shadow .12s}
-.cal-day:hover{transform:translate(-1px,-1px);box-shadow:3px 3px 0 var(--teal)}
+.cal-day{display:flex;flex-direction:column;gap:3px;min-height:100px;padding:6px;text-align:left;border:var(--border);border-radius:var(--radius-m);background:var(--bg);cursor:pointer;min-width:0;overflow:hidden;transition:border-color .15s}
+.cal-day:hover{border-color:var(--muted)}
 .cal-day.out{opacity:.4}
-.cal-day.today .cal-num{background:var(--yellow);color:#14161F;border-radius:999px;padding:0 7px;box-shadow:2px 2px 0 var(--pink)}
-.cal-day.sel{border-color:var(--teal);box-shadow:3px 3px 0 var(--teal),6px 6px 0 var(--pink)}
+.cal-day.today .cal-num{background:var(--yellow);color:#14161F;border-radius:999px;padding:0 7px}
+.cal-day.sel{border-color:var(--teal);box-shadow:var(--ring)}
 .cal-day.low{background:var(--bad-soft)}
 .cal-num{font-family:var(--font-mono);font-size:.85rem;font-weight:700;align-self:flex-start}
 .cal-items{display:flex;flex-direction:column;gap:3px}
@@ -260,19 +261,31 @@ details[open] summary{margin-bottom:10px}
 .acct-upd:empty{display:none}
 @media (max-width:520px){.acct{grid-template-columns:1fr 1fr 32px}.acct > input[type=text]{grid-column:1/3}.acct .icon-btn{grid-row:1;grid-column:3}.acct .money-in{grid-column:2/4}}
 svg.nw{width:100%;height:auto;display:block;margin-bottom:8px;overflow:visible}
-svg.nw polyline{fill:none;stroke:var(--teal);stroke-width:3;stroke-linejoin:round;filter:drop-shadow(3px 3px 0 var(--pink))}
+svg.nw polyline{fill:none;stroke:var(--teal);stroke-width:3;stroke-linejoin:round}
 svg.nw circle{fill:var(--yellow)}
 svg.nw .zero{stroke:var(--muted);stroke-dasharray:4 5}
 
 /* ---------- overlays ---------- */
-.toast{position:fixed;left:50%;bottom:calc(140px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-weight:600;font-size:.88rem;z-index:50;opacity:0;pointer-events:none;transition:opacity .2s;box-shadow:3px 3px 0 var(--teal)}
+.toast{position:fixed;left:50%;bottom:calc(140px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-weight:600;font-size:.88rem;z-index:50;opacity:0;pointer-events:none;transition:opacity .2s;box-shadow:var(--lift)}
 @media (min-width:861px){.toast{bottom:28px}}
 .toast.show{opacity:1}
 .modal-bg{position:fixed;inset:0;background:rgba(8,9,14,.6);backdrop-filter:blur(3px);display:grid;place-items:center;z-index:60;padding:20px}
-.modal{background:var(--surface);border:var(--border);border-radius:var(--radius-l);padding:22px;max-width:520px;width:100%;box-shadow:var(--stack)}
+.modal{background:var(--surface);border:var(--border);border-radius:var(--radius-l);padding:22px;max-width:520px;width:100%;box-shadow:var(--lift)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 input[type=number]{-moz-appearance:textfield;appearance:textfield}
 input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+
+/* ---------- income ---------- */
+.paycheck-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end}
+.paycheck-form .field:nth-child(3),.paycheck-form .btn{grid-column:1/-1}
+.paycheck-form .btn{justify-content:center;padding:10px 14px}
+.pay-row{display:grid;grid-template-columns:160px 150px minmax(0,1fr) 32px;gap:8px;align-items:center;padding:8px 0;border-bottom:1px dashed var(--line)}
+.pay-row:last-child{border-bottom:0}
+@media (max-width:560px){.pay-row{grid-template-columns:1fr 1fr 32px}.pay-row input[type=text]{grid-column:1/3}}
+.pay-chart{height:170px}
+.pay-chart .day .col div{background:linear-gradient(180deg,var(--yellow),var(--teal))}
+.cap::first-letter{text-transform:uppercase}
+#payNote{margin-top:12px}
 </style>
 </head>
 <body>
@@ -363,7 +376,10 @@ function defaultState() {
     version: 2,
     view: 'spending',
     name: '',
-    pay: { amount: 0, freq: 'biweekly', anchor: '' },
+    paychecks: [],        // { id, date, amount, note }: what actually landed in your account
+    payFreq: 'auto',      // 'auto' works it out from paycheck dates
+    avgOver: 6,           // how many recent paychecks the average uses ('all' for every one)
+    pay: { amount: 0, freq: 'biweekly', anchor: '' }, // older fixed estimate, used only until a paycheck is logged
     started: '',          // first day used: the pay period you start in only counts from here
     buffer: 200,          // keep at least this in checking
     bills: [],            // { id, name, amount, freq, due, cat }
@@ -396,12 +412,49 @@ function load(raw) {
     st.view = 'spending';
     st.version = 2;
   }
-  for (const k of ['bills', 'debts', 'investments', 'accounts', 'goals', 'spends', 'snapshots']) if (!Array.isArray(st[k])) st[k] = [];
+  for (const k of ['paychecks', 'bills', 'debts', 'investments', 'accounts', 'goals', 'spends', 'snapshots']) if (!Array.isArray(st[k])) st[k] = [];
+  if (!st.payFreq) st.payFreq = 'auto';
+  if (!st.avgOver) st.avgOver = 6;
   if (!st.limits || typeof st.limits !== 'object') st.limits = {};
   if (!PAY_FREQ[st.pay.freq]) st.pay.freq = 'biweekly';
   return st;
 }
-const isSetUp = st => num(st.pay.amount) > 0 && validDate(st.pay.anchor);
+/* ---------- pay, from the paychecks you log ---------- */
+const SEMI_ANCHOR = '2026-01-15'; // twice-monthly pay is always the 15th and the last day
+/** How often you're paid, read from paycheck dates. Needs two paychecks; null until then. */
+function detectFreq(dates) {
+  const ds = [...new Set(dates)].sort().slice(-9);
+  if (ds.length < 2) return null;
+  const gaps = ds.slice(1).map((d, i) => daysBetween(ds[i], d)).sort((a, b) => a - b);
+  const g = gaps[Math.floor(gaps.length / 2)];
+  if (g <= 10) return 'weekly';
+  if (g <= 20) {
+    const onSemiDays = ds.every(d => { const x = parse(d), day = x.getDate(), last = lastDay(x.getFullYear(), x.getMonth()); return (day >= 13 && day <= 17) || day >= last - 3 || day <= 2; });
+    return onSemiDays && !gaps.every(x => x === 14) ? 'semimonthly' : 'biweekly';
+  }
+  if (g <= 45) return 'monthly';
+  return null;
+}
+/**
+ * Everything about your pay: the average of your recent paychecks, how often you're paid
+ * (detected, or chosen), and the schedule anchored on your latest paycheck.
+ */
+function payInfo(st) {
+  const list = (st.paychecks || []).filter(p => validDate(p.date) && num(p.amount) > 0).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+  if (list.length) {
+    const recent = st.avgOver === 'all' ? list : list.slice(-Math.max(1, +st.avgOver || 6));
+    const amounts = recent.map(p => num(p.amount));
+    const detected = detectFreq(list.map(p => p.date));
+    const freq = st.payFreq && st.payFreq !== 'auto' && PAY_FREQ[st.payFreq] ? st.payFreq : detected;
+    const last = list[list.length - 1].date;
+    return { source: 'paychecks', amount: sum(amounts) / amounts.length, freq, detected, anchor: freq === 'semimonthly' ? SEMI_ANCHOR : last,
+      last, list, used: recent.length, min: Math.min(...amounts), max: Math.max(...amounts) };
+  }
+  if (num(st.pay?.amount) > 0 && validDate(st.pay.anchor) && PAY_FREQ[st.pay.freq])
+    return { source: 'estimate', amount: num(st.pay.amount), freq: st.pay.freq, detected: null, anchor: st.pay.anchor, last: null, list: [], used: 0, min: num(st.pay.amount), max: num(st.pay.amount) };
+  return { source: 'none', amount: 0, freq: null, detected: null, anchor: '', last: null, list: [], used: 0, min: 0, max: 0 };
+}
+const isSetUp = st => { const p = payInfo(st); return p.amount > 0 && !!p.freq && validDate(p.anchor); };
 
 /* ---------- money that leaves checking on a schedule ---------- */
 /** Bills, debt payments and investment contributions (not ones taken from your paycheck before payday). */
@@ -423,15 +476,19 @@ const goalDone = g => num(g.target) > 0 && num(g.saved) >= num(g.target);
  * Averaging keeps the daily number steady between a rent-heavy paycheck and a light one.
  */
 function budget(st, today) {
-  const pay = num(st.pay.amount), checks = PAY_FREQ[st.pay.freq]?.perYear || 26;
+  const info = payInfo(st), pay = info.amount, checks = PAY_FREQ[info.freq]?.perYear || 26;
   const items = scheduled(st);
   const perCheck = type => sum(items.filter(i => i.type === type), perYear) / checks;
   const bills = perCheck('bill'), debt = perCheck('debt'), invest = perCheck('invest');
   const goals = sum(st.goals.filter(g => !goalDone(g)), g => num(g.perCheck));
-  const spendable = pay - bills - debt - invest - goals;
-  const period = payPeriod(st.pay, today);
+  const spendable = pay - bills - debt - invest - goals;          // an average pay period
+  const period = payPeriod(info, today);
+  // This pay period uses the paycheck you actually got for it, if it's logged (overtime and all).
+  const actual = info.list.filter(p => p.date >= addDays(period.start, -3) && p.date < period.next).pop();
+  const payNow = actual ? num(actual.amount) : pay;
+  const spendableNow = payNow - bills - debt - invest - goals;
   const partial = Math.min(1, validDate(st.started) && st.started > period.start ? daysBetween(st.started, period.next) / period.days : 1);
-  const thisPeriod = spendable * partial;
+  const thisPeriod = spendableNow * partial;
   const counted = partial < 1 ? st.started : period.start;       // purchases before you started aren't in this budget
   const spent = sum(st.spends.filter(s => s.date >= counted && s.date < period.next), s => num(s.amount));
   const spentToday = sum(st.spends.filter(s => s.date === today), s => num(s.amount));
@@ -439,7 +496,7 @@ function budget(st, today) {
   const allowanceToday = (left + spentToday) / Math.max(1, period.daysLeft);
   const m = x => x * checks / 12;
   return {
-    pay, checks, perCheck: { bills, debt, invest, goals }, spendable, thisPeriod, partial, period, spent, spentToday, left,
+    pay, payNow, payIsActual: !!actual, info, checks, perCheck: { bills, debt, invest, goals }, spendable, spendableNow, thisPeriod, partial, period, spent, spentToday, left,
     allowanceToday, safeToday: allowanceToday - spentToday, perDay: spendable / Math.max(1, period.days),
     monthly: { income: m(pay), bills: m(bills), debt: m(debt), invest: m(invest), goals: m(goals), spending: m(spendable),
       payrollInvest: sum(st.investments.filter(i => i.payroll), i => monthlyOf({ amount: i.contrib, freq: i.freq || 'monthly' })) },
@@ -478,10 +535,9 @@ function forecast(st, today, horizon = 60) {
 function events(st, from, to, b = null) {
   const out = {}, add = (d, e) => (out[d] = out[d] || []).push(e);
   const goals = b ? b.perCheck.goals : sum(st.goals.filter(g => !goalDone(g)), g => num(g.perCheck));
-  if (isSetUp(st)) for (const d of paydays(st.pay, from, to)) {
-    add(d, { type: 'pay', name: 'Payday', amount: num(st.pay.amount) });
-    if (goals > 0) add(d, { type: 'goal', name: 'To goals', amount: -goals });
-  }
+  const info = payInfo(st), payday = (d, e) => { add(d, e); if (goals > 0) add(d, { type: 'goal', name: 'To goals', amount: -goals }); };
+  for (const p of info.list) if (p.date >= from && p.date < to) payday(p.date, { type: 'pay', name: p.note ? `Paycheck · ${p.note}` : 'Paycheck', amount: num(p.amount), actual: true });
+  if (isSetUp(st)) for (const d of paydays(info, from, to)) if (!info.last || d > info.last) payday(d, { type: 'pay', name: 'Expected paycheck', amount: info.amount, expected: true });
   for (const item of scheduled(st)) for (const d of repeats(item.freq, item.due, from, to)) add(d, { type: item.type, name: item.name, amount: -item.amount, id: item.id });
   return out;
 }
@@ -568,7 +624,7 @@ function worth(st) {
 
 function money(n, dp) { const neg = n < 0; const v = Math.abs(n); const s = v.toLocaleString('en-US', { minimumFractionDigits: dp ?? (v % 1 && v < 10000 ? 2 : 0), maximumFractionDigits: dp ?? (v < 10000 ? 2 : 0) }); return (neg ? '−$' : '$') + s; }
 
-if (typeof module !== 'undefined') module.exports = { PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
+if (typeof module !== 'undefined') module.exports = { payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
 
 </script>
 <script>
@@ -605,6 +661,7 @@ function snapshot() {
 const svg = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">${d}</svg>`;
 const IC = {
   spending: svg('<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>'),
+  income: svg('<path d="M12 2v20M5 9l7-7 7 7"/><path d="M4 22h16"/>'),
   calendar: svg('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/>'),
   bills: svg('<path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>'),
   debt: svg('<path d="M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>'),
@@ -616,10 +673,10 @@ const IC = {
   warn: svg('<path d="M12 9v4M12 17h.01M10.3 3.9 2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>'),
   x: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
 };
-const NAV = { spending: 'Spending', calendar: 'Calendar', bills: 'Bills', debt: 'Debt', invest: 'Investing', goals: 'Goals', accounts: 'Accounts' };
-const SHORT = { invest: 'Invest' };
-const TITLES = { spending: 'Spending', calendar: 'Calendar', bills: 'Bills', debt: 'Debt', invest: 'Investing', goals: 'Savings goals', accounts: 'Accounts & net worth', settings: 'Settings' };
-const TYPE_LABEL = { pay: 'Payday', bill: 'Bill', debt: 'Debt payment', invest: 'Investing', goal: 'To goals' };
+const NAV = { spending: 'Spending', income: 'Income', calendar: 'Calendar', bills: 'Bills', debt: 'Debt', invest: 'Investing', goals: 'Goals', accounts: 'Accounts' };
+const SHORT = { spending: 'Spend', invest: 'Invest' };
+const TITLES = { spending: 'Spending', income: 'Income', calendar: 'Calendar', bills: 'Bills', debt: 'Debt', invest: 'Investing', goals: 'Savings goals', accounts: 'Accounts & net worth', settings: 'Settings' };
+const TYPE_LABEL = { pay: 'Paycheck', bill: 'Bill', debt: 'Debt payment', invest: 'Investing', goal: 'To goals' };
 const opts = (o, cur) => Object.entries(o).map(([k, l]) => `<option value="${k}" ${cur === k ? 'selected' : ''}>${esc(typeof l === 'object' ? l.label : l)}</option>`).join('');
 const moneyIn = (bind, v, label = '') => `<span class="money-in"><span>$</span><input type="number" step="0.01" inputmode="decimal" ${label ? `aria-label="${esc(label)}"` : ''} data-bind="${bind}" data-num value="${v ?? 0}"></span>`;
 const field = (label, inner, cls = '') => `<label class="field ${cls}">${label}${inner}</label>`;
@@ -627,8 +684,8 @@ const dateIn = (bind, v, label) => `<input type="date" data-bind="${bind}" value
 const del = (act, id, name) => `<button class="icon-btn danger" data-act="${act}" data-id="${id}" aria-label="Delete ${esc(name)}">${IC.x}</button>`;
 
 /* ---------- rendering ---------- */
-const VIEWS = { spending: vSpending, calendar: vCalendar, bills: vBills, debt: vDebt, invest: vInvest, goals: vGoals, accounts: vAccounts, settings: vSettings };
-const UPDATES = { spending: updSpending, calendar: updCalendar, bills: updBills, debt: updDebt, invest: updInvest, goals: updGoals, accounts: updAccounts };
+const VIEWS = { spending: vSpending, income: vIncome, calendar: vCalendar, bills: vBills, debt: vDebt, invest: vInvest, goals: vGoals, accounts: vAccounts, settings: vSettings };
+const UPDATES = { spending: updSpending, income: updIncome, calendar: updCalendar, bills: updBills, debt: updDebt, invest: updInvest, goals: updGoals, accounts: updAccounts };
 function render() {
   T = todayISO();
   if (!VIEWS[S.view]) S.view = 'spending';
@@ -642,12 +699,14 @@ function render() {
 function update() { (UPDATES[S.view] || (() => {}))(); }
 
 /* ---------- shared pieces ---------- */
-function payFields() {
-  return `<div class="fields">
-    ${field('Take-home per paycheck', moneyIn('pay.amount', S.pay.amount || ''))}
-    ${field('How often', `<select data-bind="pay.freq" data-rr>${opts(PAY_FREQ, S.pay.freq)}</select>`)}
-    ${S.pay.freq === 'semimonthly' ? '' : field('A recent or next payday', dateIn('pay.anchor', S.pay.anchor))}</div>`;
+function paycheckForm() {
+  return `<form class="paycheck-form" id="payAdd" autocomplete="off">
+    ${field('What landed in your account', `<span class="money-in"><span>$</span><input name="amount" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0.00"></span>`)}
+    ${field('Date', `<input name="date" type="date" value="${T}">`)}
+    ${field('Note (optional)', '<input name="note" type="text" placeholder="e.g. overtime">')}
+    <button class="btn primary" type="submit">Add paycheck</button></form>`;
 }
+const freqWord = f => ({ weekly: 'every week', biweekly: 'every 2 weeks', semimonthly: 'twice a month (15th & last day)', monthly: 'once a month' }[f] || '');
 function purchaseForm(id, inModal) {
   return `<form class="quick" id="${id}" autocomplete="off">
     <div class="quick-row">
@@ -675,7 +734,7 @@ function spendRow(s) {
 const RANGES = { month: 'This month', last: 'Last month', period: 'This pay period', d90: 'Last 90 days' };
 function rangeDates() {
   if (S.range === 'last') return [monthStart(T, -1), monthStart(T)];
-  if (S.range === 'period') { const p = payPeriod(S.pay, T); return [p.start, p.next]; }
+  if (S.range === 'period') { const p = payPeriod(payInfo(S), T); return [p.start, p.next]; }
   if (S.range === 'd90') return [addDays(T, -89), addDays(T, 1)];
   return [monthStart(T), monthStart(T, 1)];
 }
@@ -687,8 +746,8 @@ function vSpending() {
       <p class="small muted" id="meterTxt"></p>
       <details><summary class="small">How this is worked out</summary><div id="how"></div></details></section>`
     : `<section class="panel stack"><h2>What’s safe to spend each day</h2>
-      <p class="muted">Add your take-home pay and you’ll see this every day. You can log purchases below either way.</p>
-      ${payFields()}<div><button class="btn primary" data-act="finishSetup">Save my pay</button></div></section>`;
+      <p class="muted">${payInfo(S).list.length === 1 ? 'Got it. Add one more paycheck so the app can tell how often you’re paid, or pick it on the Income page.' : 'Add your recent paychecks, exactly what landed in your account, and the app works out your average and how often you’re paid. You can log purchases below either way.'}</p>
+      ${paycheckForm()}<p class="small"><button class="link" data-act="nav" data-v="income">See all paychecks</button></p></section>`;
   return `${hero}
     <section class="panel"><div class="panel-head"><h2>Add a purchase</h2></div>${purchaseForm('quickAdd')}</section>
     <div class="seg" role="group" aria-label="Time range">${Object.entries(RANGES).map(([k, l]) => `<button data-act="range" data-v="${k}" aria-pressed="${S.range === k}">${l}</button>`).join('')}</div>
@@ -703,18 +762,18 @@ function updSpending() {
   if (isSetUp(S) && $('#safe')) {
     const b = budget(S, T0), p = b.period;
     const safe = $('#safe'); safe.textContent = M(b.safeToday); safe.classList.toggle('neg', b.safeToday < -0.005);
-    $('#safeSub').innerHTML = b.spendable <= 0 ? `<span class="neg">Bills, debt, investing and goals take your whole paycheck.</span>`
+    $('#safeSub').innerHTML = b.spendableNow <= 0 ? `<span class="neg">Bills, debt, investing and goals take your whole paycheck.</span>`
       : b.left >= 0 ? `<b>${M(b.left)}</b> left until payday on ${dayName(p.next)} · ${plural(p.daysLeft, 'day')}`
       : `<span class="neg">You’re ${M(-b.left)} over for this pay period.</span> Payday is ${dayName(p.next)}.`;
     $('#meterFill').style.width = (b.thisPeriod > 0 ? Math.min(100, b.spent / b.thisPeriod * 100) : 100) + '%';
     $('#meterFill').classList.toggle('over', b.left < 0);
     $('#meterNow').style.left = ((p.days - p.daysLeft) / p.days * 100) + '%';
     $('#meterTxt').textContent = `Spent ${M(b.spent)} of ${M(Math.max(0, b.thisPeriod))} this pay period. The mark shows how far into it you are.`;
-    $('#how').innerHTML = [['Each paycheck', b.pay], ['Bills', -b.perCheck.bills], ['Debt payments', -b.perCheck.debt], ['Investing (from checking)', -b.perCheck.invest], ['Goals', -b.perCheck.goals]]
+    $('#how').innerHTML = [[b.payIsActual ? 'This pay period’s paycheck (actual)' : 'Your average paycheck', b.payNow], ['Bills', -b.perCheck.bills], ['Debt payments', -b.perCheck.debt], ['Investing (from checking)', -b.perCheck.invest], ['Goals', -b.perCheck.goals]]
       .map(([l, v]) => `<div class="kv"><span>${l}</span><b>${v < 0 ? '−' + M(-v) : M(v)}</b></div>`).join('')
-      + `<div class="kv total"><span>To spend each pay period</span><b>${M(b.spendable)}</b></div>`
+      + `<div class="kv total"><span>To spend this pay period</span><b>${M(b.spendableNow)}</b></div>`
       + (b.partial < 1 ? `<div class="kv"><span>You started partway through this one, so it counts ${plural(Math.round(b.partial * p.days), 'day')} of ${p.days}</span><b>${M(b.thisPeriod)}</b></div>` : '')
-      + `<div class="kv"><span>Spent before today</span><b>−${M(b.spent - b.spentToday)}</b></div>
+      + `<div class="kv"><span>Spent before today</span><b>${b.spent - b.spentToday > 0.005 ? '−' + M(b.spent - b.spentToday) : M(0)}</b></div>
          <div class="kv"><span>Split over ${plural(p.daysLeft, 'day')} left, minus today’s purchases</span><b>${M(b.safeToday)}</b></div>
          <p class="small muted">Bills, debt and investing are averaged per paycheck so the daily number stays steady. The Calendar shows the real dates.</p>`;
   }
@@ -739,6 +798,42 @@ function updSpending() {
   for (const s of sp.list.slice().sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : b.at - a.at)) (byDay[s.date] = byDay[s.date] || []).push(s);
   $('#spList').innerHTML = Object.entries(byDay).map(([d, list]) => `<div class="day-group"><div class="day-head"><span>${d === T0 ? 'Today' : dayName(d)}</span><b>${M(list.reduce((t, s) => t + +s.amount, 0))}</b></div>${list.map(spendRow).join('')}</div>`).join('')
     || '<p class="empty">Nothing logged in this range. Use “Add a purchase” above.</p>';
+}
+
+/* ---------- Income ---------- */
+function vIncome() {
+  const info = payInfo(S), list = info.list.slice().reverse();
+  const autoLabel = `Automatic${info.detected ? `: ${freqWord(info.detected)}` : ' (needs 2 paychecks)'}`;
+  return `<section class="panel"><div class="stats" id="payStats"></div><p class="small" id="payNote"></p></section>
+    <div class="grid g2">
+      <section class="panel"><div class="panel-head"><h2>Add a paycheck</h2></div>${paycheckForm()}
+        <div class="fields" style="margin-top:18px">
+          ${field('How often you’re paid', `<select data-bind="payFreq" data-rr>${opts({ auto: autoLabel, weekly: 'Every week', biweekly: 'Every 2 weeks', semimonthly: 'Twice a month (15th & last day)', monthly: 'Once a month' }, S.payFreq || 'auto')}</select>`)}
+          ${field('Average uses', `<select data-bind="avgOver" data-rr>${opts({ 3: 'Last 3 paychecks', 6: 'Last 6 paychecks', 12: 'Last 12 paychecks', all: 'Every paycheck' }, String(S.avgOver || 6))}</select>`)}</div></section>
+      <section class="panel"><div class="panel-head"><h2>Recent paychecks</h2><p>Dashed line: your average</p></div><div class="days pay-chart" id="payChart"></div></section></div>
+    <section class="panel"><div class="panel-head"><h2>All paychecks</h2><p>${plural(list.length, 'paycheck')}</p></div>
+      ${list.map(p => `<div class="pay-row">
+        <input type="date" aria-label="Paycheck date" data-bind="pc.${p.id}.date" value="${p.date}">
+        ${moneyIn(`pc.${p.id}.amount`, p.amount, 'Paycheck amount')}
+        <input type="text" aria-label="Note" placeholder="Note" data-bind="pc.${p.id}.note" value="${esc(p.note)}">
+        ${del('delPc', p.id, 'paycheck')}</div>`).join('') || '<p class="empty">No paychecks yet. Add your last few above: the more you add, the better the average.</p>'}</section>`;
+}
+function updIncome() {
+  const info = payInfo(S), ok = isSetUp(S);
+  const next = ok ? paydays(info, addDays(T, 1), addDays(T, 40)).find(d => !info.last || d > info.last) : null;
+  const perYear = PAY_FREQ[info.freq]?.perYear || 0;
+  $('#payStats').innerHTML = `<div class="stat"><span>Average paycheck</span><b>${info.amount ? M(info.amount) : '—'}</b><small>${info.source === 'paychecks' ? `from your last ${plural(info.used, 'paycheck')}` : info.source === 'estimate' ? 'your earlier estimate' : 'add a paycheck'}</small></div>
+    <div class="stat"><span>Lowest – highest</span><b>${info.used > 1 ? `${M0(info.min)} – ${M0(info.max)}` : '—'}</b></div>
+    <div class="stat"><span>How often</span><b class="cap">${info.freq ? freqWord(info.freq) : '—'}</b><small>${info.freq && S.payFreq === 'auto' ? 'worked out from your dates' : info.freq ? 'you chose this' : 'needs 2 paychecks'}</small></div>
+    <div class="stat"><span>Next paycheck</span><b>${next ? dayName(next) : '—'}</b><small>${next ? `about ${M0(info.amount)}` : ''}</small></div>
+    <div class="stat"><span>About per month</span><b>${perYear ? M0(info.amount * perYear / 12) : '—'}</b></div>`;
+  $('#payNote').innerHTML = info.source === 'estimate' ? `You set ${M(info.amount)} per paycheck earlier. Add your real paychecks and their average takes over.`
+    : info.list.length === 1 && !info.freq ? 'Add one more paycheck so the app can tell how often you’re paid, or choose it below.'
+    : info.source === 'paychecks' ? 'Your daily spending amount uses the real paycheck for the pay period you’re in, and this average for paychecks that haven’t come yet.' : '';
+  const recent = info.list.slice(-12), top = Math.max(1, ...recent.map(p => +p.amount)) * 1.1;
+  $('#payChart').style.gridTemplateColumns = `repeat(${Math.max(recent.length, 1)},1fr)`;
+  $('#payChart').innerHTML = recent.length ? recent.map(p => `<div class="day" title="${dayName(p.date)}: ${M(+p.amount)}${p.note ? ' · ' + esc(p.note) : ''}"><div class="col"><div style="height:${p.amount / top * 100}%"></div></div><span>${fmt(p.date, { month: 'numeric', day: 'numeric' })}</span></div>`).join('')
+    + `<i class="line" style="bottom:calc(18px + ${info.amount / top} * (100% - 18px))"></i>` : '<p class="small muted">Your paychecks will show here.</p>';
 }
 
 /* ---------- Calendar ---------- */
@@ -861,7 +956,7 @@ function updGoals() {
   const b = budget(S, T);
   $('#goalSummary').innerHTML = b.perCheck.goals ? `Goals take <b>${M(b.perCheck.goals)}</b> from each paycheck, about ${M(b.monthly.goals)} a month.` : 'Nothing goes to goals yet. Set an amount per paycheck on a goal.';
   for (const g of S.goals) {
-    const st = goalStatus(g, T, S.pay), el = $(`[data-gstatus="${g.id}"]`); if (!el) continue;
+    const st = goalStatus(g, T, payInfo(S)), el = $(`[data-gstatus="${g.id}"]`); if (!el) continue;
     $(`[data-gbar="${g.id}"]`).style.width = st.pct + '%';
     const fix = st.needed > 0 && !st.onTrack ? `<button class="btn sm" data-act="fundGoal" data-id="${g.id}">Use ${M0(Math.ceil(st.needed))} per paycheck</button>` : '';
     const add = st.per > 0 && !st.done ? `<button class="btn sm" data-act="creditGoal" data-id="${g.id}">I moved this paycheck’s ${M0(st.per)}</button>` : '';
@@ -920,7 +1015,7 @@ function applyLook() {
 matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', () => theme === 'auto' && applyLook());
 function vSettings() {
   return `<div class="grid g2">
-    <section class="panel stack"><h2>Your pay</h2>${payFields()}
+    <section class="panel stack"><h2>Checking</h2>
       ${field('Always keep in checking', moneyIn('buffer', S.buffer), 'narrow')}
       <p class="small muted">The calendar marks days when checking is headed below this.</p></section>
     <section class="panel stack"><h2>Look</h2><div class="fields">
@@ -977,12 +1072,13 @@ async function editSpend(id) {
 }
 
 /* ---------- editing ---------- */
-const LISTS = { bill: () => S.bills, debt: () => S.debts, inv: () => S.investments, acct: () => S.accounts, goal: () => S.goals };
+const LISTS = { pc: () => S.paychecks, bill: () => S.bills, debt: () => S.debts, inv: () => S.investments, acct: () => S.accounts, goal: () => S.goals };
 function bindTarget(path) {
   const p = path.split('.');
   if (p[0] === 'pay') return [S.pay, p[1]];
   if (p[0] === 'limit') return [S.limits, p[1]];
   if (p.length === 1) return [S, p[0]];
+  if (p[0] === 'pc') return [S.paychecks.find(x => x.id === p[1]), p[2]];
   return [LISTS[p[0]] && LISTS[p[0]]().find(x => x.id === p[1]), p[2]];
 }
 function setBind(el) {
@@ -1002,11 +1098,21 @@ document.addEventListener('change', ev => {
   if (el.id === 'impFile') { const f = el.files[0]; if (f) f.text().then(importText); return; }
   if (!el.dataset.bind || !(el.tagName === 'SELECT' || el.type === 'checkbox')) return;
   setBind(el);
-  if (el.dataset.bind === 'pay.freq') S.pay.anchor = el.value === 'semimonthly' ? '2026-01-15' : S.pay.anchor === '2026-01-15' ? '' : S.pay.anchor; // 15th & last day need no date
   persist();
   if (el.hasAttribute('data-rr') || el.type === 'checkbox') render(); else update();
 });
 document.addEventListener('submit', ev => {
+  if (ev.target.id === 'payAdd') {
+    ev.preventDefault();
+    const f = ev.target, amt = parseFloat(f.amount.value);
+    if (!(amt > 0)) { toast('Type the amount first'); f.amount.focus(); return; }
+    const was = isSetUp(S);
+    S.paychecks.push({ id: uid(), date: validDate(f.date.value) ? f.date.value : T, amount: r2(amt), note: f.note.value.trim() });
+    if (!was && isSetUp(S)) S.started = S.started || T;
+    persist(); render(); toast(`Added ${M(amt)} paycheck`);
+    const again = $('#payAdd'); if (again) again.amount.focus();
+    return;
+  }
   if (ev.target.id !== 'quickAdd') return;
   ev.preventDefault();
   const f = ev.target;
@@ -1021,10 +1127,10 @@ document.addEventListener('click', async ev => {
     case 'nav': S.view = v; persist(); render(); window.scrollTo(0, 0); return;
     case 'addSpend': addSpendModal(); return;
     case 'qcat': { qCat = v; const scope = el.closest('form'); $$('[data-act="qcat"]', scope).forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); scope.amount.focus(); return; }
-    case 'finishSetup': if (!isSetUp(S)) { toast('Add your take-home pay and a payday'); return; } S.started = S.started || T; break;
     case 'range': S.range = v; break;
     case 'toggleLimits': S.editLimits = !S.editLimits; break;
     case 'editSpend': editSpend(id); return;
+    case 'delPc': { const p = S.paychecks.find(x => x.id === id); if (!p || !await confirmAct(`Delete the ${M(+p.amount)} paycheck from ${dayName(p.date)}?`)) return; S.paychecks = S.paychecks.filter(x => x !== p); break; }
     case 'delSpend': S.spends = S.spends.filter(x => x.id !== id); toast('Deleted'); break;
     case 'calMove': S.calMonth = monthStart(S.calMonth, +v); break;
     case 'calToday': S.calMonth = monthStart(T); S.calDay = T; break;
@@ -1039,7 +1145,7 @@ document.addEventListener('click', async ev => {
     case 'delInv': if (!await confirmDel('inv')) return; break;
     case 'delAcct': if (!await confirmDel('acct')) return; break;
     case 'delGoal': if (!await confirmDel('goal')) return; break;
-    case 'fundGoal': { const g = S.goals.find(x => x.id === id); g.perCheck = Math.ceil(goalStatus(g, T, S.pay).needed); break; }
+    case 'fundGoal': { const g = S.goals.find(x => x.id === id); g.perCheck = Math.ceil(goalStatus(g, T, payInfo(S)).needed); break; }
     case 'creditGoal': { const g = S.goals.find(x => x.id === id); g.saved = r2(Math.min(+g.target || Infinity, (+g.saved || 0) + (+g.perCheck || 0))); toast(`${g.name}: ${M0(g.saved)} saved`); break; }
     case 'exportJson': download(`my-money-backup-${T}.json`, JSON.stringify(S, null, 2), 'application/json'); return;
     case 'exportCsv': download(`my-money-purchases-${T}.csv`, csv([['Date', 'Category', 'Note', 'Amount'], ...S.spends.slice().sort((a, b) => a.date < b.date ? -1 : 1).map(s => [s.date, SPEND_CATS[s.cat] || 'Other', s.note || '', s.amount])]), 'text/csv'); return;
