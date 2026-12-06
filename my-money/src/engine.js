@@ -1,0 +1,282 @@
+/* ===== My Money engine: pure functions, no DOM. Dates are local 'YYYY-MM-DD' strings. ===== */
+const PAY_FREQ = {
+  weekly:      { label: 'Weekly',                          perYear: 52 },
+  biweekly:    { label: 'Every 2 weeks',                   perYear: 26 },
+  semimonthly: { label: 'Twice a month (15th & last day)', perYear: 24 },
+  monthly:     { label: 'Monthly',                         perYear: 12 },
+};
+const FREQ = {
+  monthly:   { label: 'Monthly',       perYear: 12 },
+  weekly:    { label: 'Weekly',        perYear: 52 },
+  biweekly:  { label: 'Every 2 weeks', perYear: 26 },
+  quarterly: { label: 'Quarterly',     perYear: 4 },
+  yearly:    { label: 'Yearly',        perYear: 1 },
+};
+const BILL_CATS = { housing: 'Housing', utilities: 'Utilities', phone: 'Phone & internet', insurance: 'Insurance', subscriptions: 'Subscriptions', transport: 'Car & transport', other: 'Other' };
+const DEBT_KINDS = { card: 'Credit card', student: 'Student loan', car: 'Car loan', personal: 'Personal loan', mortgage: 'Mortgage', other: 'Other' };
+const INVEST_KINDS = { '401k': '401(k) / 403(b)', ira: 'IRA / Roth IRA', brokerage: 'Brokerage', hsa: 'HSA', crypto: 'Crypto', other: 'Other' };
+const CASH_KINDS = { checking: 'Checking', savings: 'Savings' };
+const SPEND_CATS = { groceries: 'Groceries', eating: 'Eating out', transport: 'Gas & transport', shopping: 'Shopping', fun: 'Fun', health: 'Health', home: 'Home', other: 'Other' };
+
+const num = v => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
+const r2 = n => Math.round(n * 100) / 100;
+const uid = () => Math.random().toString(36).slice(2, 9);
+const clone = o => JSON.parse(JSON.stringify(o));
+const sum = (list, f = x => x) => list.reduce((t, x) => t + f(x), 0);
+
+/* ---------- dates ---------- */
+const pad = n => String(n).padStart(2, '0');
+const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const parse = s => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, (m || 1) - 1, d || 1); };
+const validDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
+const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
+const daysBetween = (a, b) => Math.round((parse(b) - parse(a)) / 864e5);
+const lastDay = (y, m) => new Date(y, m + 1, 0).getDate();               // m is 0-based and may overflow
+const dayInMonth = (y, m, day) => iso(new Date(y, m, Math.min(day, lastDay(y, m))));
+const monthStart = (s, n = 0) => { const d = parse(s); return iso(new Date(d.getFullYear(), d.getMonth() + n, 1)); };
+
+/** Dates of a repeating schedule in [from, to). Weekly/biweekly step from the anchor; monthly-type keep the anchor's day. */
+function repeats(freq, anchor, from, to) {
+  const out = [];
+  if (!validDate(anchor) || from >= to) return out;
+  if (freq === 'weekly' || freq === 'biweekly') {
+    const step = freq === 'weekly' ? 7 : 14;
+    for (let d = addDays(anchor, Math.ceil(daysBetween(anchor, from) / step) * step); d < to; d = addDays(d, step)) out.push(d);
+    return out;
+  }
+  const a = parse(anchor), f = parse(from);
+  if (freq === 'semimonthly') {
+    for (let m = f.getMonth(), y = f.getFullYear(); ; m++) {
+      for (const day of [15, 31]) { const d = dayInMonth(y, m, day); if (d >= to) return out; if (d >= from) out.push(d); }
+    }
+  }
+  const step = { monthly: 1, quarterly: 3, yearly: 12 }[freq] || 1;
+  const k = Math.floor(((f.getFullYear() - a.getFullYear()) * 12 + f.getMonth() - a.getMonth()) / step) - 1;
+  for (let i = k; ; i++) {
+    const d = dayInMonth(a.getFullYear(), a.getMonth() + i * step, a.getDate());
+    if (d >= to) return out;
+    if (d >= from) out.push(d);
+  }
+}
+const paydays = (pay, from, to) => repeats(pay.freq, pay.anchor, from, to);
+
+/** The pay period containing `today`: from the last payday (inclusive) to the next one (exclusive). */
+function payPeriod(pay, today) {
+  const before = paydays(pay, addDays(today, -40), addDays(today, 1));
+  const next = paydays(pay, addDays(today, 1), addDays(today, 40))[0] || addDays(today, 14);
+  const start = before.length ? before[before.length - 1] : addDays(next, -14);
+  return { start, next, days: daysBetween(start, next), daysLeft: daysBetween(today, next) };
+}
+
+/* ---------- data ---------- */
+function defaultState() {
+  return {
+    version: 2,
+    view: 'spending',
+    name: '',
+    pay: { amount: 0, freq: 'biweekly', anchor: '' },
+    started: '',          // first day used: the pay period you start in only counts from here
+    buffer: 200,          // keep at least this in checking
+    bills: [],            // { id, name, amount, freq, due, cat }
+    debts: [],            // { id, name, kind, owed, apr, payment, freq, due }
+    investments: [],      // { id, name, kind, balance, contrib, freq, due, payroll }
+    accounts: [
+      { id: uid(), name: 'Checking', kind: 'checking', balance: 0, updatedAt: 0 },
+      { id: uid(), name: 'Savings', kind: 'savings', balance: 0, updatedAt: 0 },
+    ],
+    goals: [],            // { id, name, target, saved, date, perCheck }
+    spends: [],           // { id, date, amount, cat, note, at }
+    limits: {},           // spending category -> monthly limit
+    snapshots: [],        // { date, cash, invested, owe, net }
+  };
+}
+
+/** Accept a saved state (this version, or the earlier Daybook format). */
+function load(raw) {
+  if (!raw || typeof raw !== 'object' || !raw.pay || !Array.isArray(raw.spends)) return null;
+  const st = { ...defaultState(), ...raw };
+  if (raw.version !== 2) {
+    // Daybook v1: debts were bills in the 'debt' category; investment accounts sat with cash accounts.
+    const oldBills = Array.isArray(raw.bills) ? raw.bills : [];
+    st.bills = oldBills.filter(b => b.cat !== 'debt').map(b => ({ ...b, cat: BILL_CATS[b.cat] ? b.cat : 'other' }));
+    st.debts = oldBills.filter(b => b.cat === 'debt').map(b => ({ id: b.id, name: b.name, kind: 'other', owed: num(b.owed), apr: num(b.apr), payment: num(b.amount), freq: b.freq, due: b.due }));
+    const accts = Array.isArray(raw.accounts) ? raw.accounts : [];
+    st.accounts = accts.filter(a => a.kind === 'checking' || a.kind === 'savings');
+    st.investments = accts.filter(a => !(a.kind === 'checking' || a.kind === 'savings')).map(a => ({ id: a.id, name: a.name, kind: 'other', balance: num(a.balance), contrib: 0, freq: 'monthly', due: '', payroll: false, updatedAt: a.updatedAt || 0 }));
+    st.snapshots = (raw.snapshots || []).map(s => ({ date: s.date, cash: num(s.have), invested: 0, owe: num(s.owe), net: num(s.net) }));
+    st.view = 'spending';
+    st.version = 2;
+  }
+  for (const k of ['bills', 'debts', 'investments', 'accounts', 'goals', 'spends', 'snapshots']) if (!Array.isArray(st[k])) st[k] = [];
+  if (!st.limits || typeof st.limits !== 'object') st.limits = {};
+  if (!PAY_FREQ[st.pay.freq]) st.pay.freq = 'biweekly';
+  return st;
+}
+const isSetUp = st => num(st.pay.amount) > 0 && validDate(st.pay.anchor);
+
+/* ---------- money that leaves checking on a schedule ---------- */
+/** Bills, debt payments and investment contributions (not ones taken from your paycheck before payday). */
+function scheduled(st) {
+  return [
+    ...st.bills.map(b => ({ id: b.id, type: 'bill', name: b.name, amount: num(b.amount), freq: b.freq, due: b.due })),
+    ...st.debts.map(d => ({ id: d.id, type: 'debt', name: d.name, amount: num(d.payment), freq: d.freq || 'monthly', due: d.due })),
+    ...st.investments.filter(i => !i.payroll && num(i.contrib) > 0).map(i => ({ id: i.id, type: 'invest', name: i.name, amount: num(i.contrib), freq: i.freq || 'monthly', due: i.due })),
+  ];
+}
+const perYear = item => num(item.amount) * (FREQ[item.freq]?.perYear || 0);
+const monthlyOf = item => perYear(item) / 12;
+const nextDate = (item, today) => repeats(item.freq, item.due, today, addDays(today, 400))[0] || null;
+const goalDone = g => num(g.target) > 0 && num(g.saved) >= num(g.target);
+
+/* ---------- the day-to-day number ---------- */
+/**
+ * Each paycheck: pay − bills − debt payments − investing − goals (all averaged per paycheck) = money to spend that period.
+ * Averaging keeps the daily number steady between a rent-heavy paycheck and a light one.
+ */
+function budget(st, today) {
+  const pay = num(st.pay.amount), checks = PAY_FREQ[st.pay.freq]?.perYear || 26;
+  const items = scheduled(st);
+  const perCheck = type => sum(items.filter(i => i.type === type), perYear) / checks;
+  const bills = perCheck('bill'), debt = perCheck('debt'), invest = perCheck('invest');
+  const goals = sum(st.goals.filter(g => !goalDone(g)), g => num(g.perCheck));
+  const spendable = pay - bills - debt - invest - goals;
+  const period = payPeriod(st.pay, today);
+  const partial = Math.min(1, validDate(st.started) && st.started > period.start ? daysBetween(st.started, period.next) / period.days : 1);
+  const thisPeriod = spendable * partial;
+  const counted = partial < 1 ? st.started : period.start;       // purchases before you started aren't in this budget
+  const spent = sum(st.spends.filter(s => s.date >= counted && s.date < period.next), s => num(s.amount));
+  const spentToday = sum(st.spends.filter(s => s.date === today), s => num(s.amount));
+  const left = thisPeriod - spent;
+  const allowanceToday = (left + spentToday) / Math.max(1, period.daysLeft);
+  const m = x => x * checks / 12;
+  return {
+    pay, checks, perCheck: { bills, debt, invest, goals }, spendable, thisPeriod, partial, period, spent, spentToday, left,
+    allowanceToday, safeToday: allowanceToday - spentToday, perDay: spendable / Math.max(1, period.days),
+    monthly: { income: m(pay), bills: m(bills), debt: m(debt), invest: m(invest), goals: m(goals), spending: m(spendable),
+      payrollInvest: sum(st.investments.filter(i => i.payroll), i => monthlyOf({ amount: i.contrib, freq: i.freq || 'monthly' })) },
+  };
+}
+
+/* ---------- checking, day by day ---------- */
+/**
+ * From when checking was last updated: paychecks in; bills, debt payments, investing and goal transfers out;
+ * purchases logged since the update; and your daily amount from today on.
+ * Returns the balance at the end of each day from today to today + horizon.
+ */
+function forecast(st, today, horizon = 60) {
+  const b = budget(st, today);
+  const checking = st.accounts.filter(a => a.kind === 'checking');
+  const updatedAt = Math.max(0, ...checking.map(a => num(a.updatedAt)));
+  const asOf = updatedAt ? iso(new Date(updatedAt)) : today;
+  const start = asOf < today ? asOf : today;
+  let bal = sum(checking, a => num(a.balance));
+  if (updatedAt) bal -= sum(st.spends.filter(s => num(s.at) > updatedAt && s.date <= today), s => num(s.amount));
+  const end = addDays(today, horizon);
+  const ev = events(st, addDays(start, 1), end, b);
+  const restPerDay = b.period.daysLeft > 1 ? Math.max(0, b.left - Math.max(0, b.safeToday)) / (b.period.daysLeft - 1) : 0;
+  const byDay = {};
+  let low = null;
+  for (let d = start; d < end; d = addDays(d, 1)) {
+    if (d > start) for (const e of ev[d] || []) bal += e.amount;
+    if (d === today) bal -= Math.max(0, b.safeToday);
+    else if (d > today) bal -= d < b.period.next ? restPerDay : Math.max(0, b.perDay);
+    if (d >= today) { byDay[d] = bal; if (!low || bal < low.bal) low = { bal, date: d }; }
+  }
+  return { byDay, low, asOf: start, updated: !!updatedAt, events: ev };
+}
+
+/** Everything scheduled per day in [from, to): paydays (+), goal transfers, bills, debt payments, investing (−). */
+function events(st, from, to, b = null) {
+  const out = {}, add = (d, e) => (out[d] = out[d] || []).push(e);
+  const goals = b ? b.perCheck.goals : sum(st.goals.filter(g => !goalDone(g)), g => num(g.perCheck));
+  if (isSetUp(st)) for (const d of paydays(st.pay, from, to)) {
+    add(d, { type: 'pay', name: 'Payday', amount: num(st.pay.amount) });
+    if (goals > 0) add(d, { type: 'goal', name: 'To goals', amount: -goals });
+  }
+  for (const item of scheduled(st)) for (const d of repeats(item.freq, item.due, from, to)) add(d, { type: item.type, name: item.name, amount: -item.amount, id: item.id });
+  return out;
+}
+
+/** A calendar month: 6 weeks of days starting on Sunday, each with its scheduled items and logged spending. */
+function calendarMonth(st, monthISO, today) {
+  const first = monthStart(monthISO), d0 = parse(first);
+  const gridStart = addDays(first, -d0.getDay());
+  const gridEnd = addDays(gridStart, 42);
+  const ev = events(st, gridStart, gridEnd);
+  const days = [];
+  for (let d = gridStart; d < gridEnd; d = addDays(d, 1)) {
+    const spent = sum(st.spends.filter(s => s.date === d), s => num(s.amount));
+    days.push({ date: d, inMonth: d.slice(0, 7) === first.slice(0, 7), isToday: d === today, events: ev[d] || [], spent });
+  }
+  const inMonth = days.filter(x => x.inMonth);
+  const total = type => -sum(inMonth.flatMap(x => x.events.filter(e => e.type === type)), e => e.amount);
+  return { first, days, totals: { pay: -total('pay'), bill: total('bill'), debt: total('debt'), invest: total('invest'), spent: sum(inMonth, x => x.spent) } };
+}
+
+/* ---------- spending ---------- */
+function spendingBetween(st, from, to) {
+  const list = st.spends.filter(s => s.date >= from && s.date < to);
+  const byCat = {};
+  for (const s of list) byCat[s.cat] = (byCat[s.cat] || 0) + num(s.amount);
+  const total = sum(list, s => num(s.amount));
+  return { list, byCat, total, perDay: total / Math.max(1, daysBetween(from, to)) };
+}
+function dailyTotals(st, today, days) {
+  const out = [];
+  for (let i = days - 1; i >= 0; i--) { const d = addDays(today, -i); out.push({ date: d, total: sum(st.spends.filter(s => s.date === d), s => num(s.amount)) }); }
+  return out;
+}
+
+/* ---------- goals ---------- */
+function goalStatus(g, today, pay) {
+  const target = num(g.target), saved = num(g.saved), per = num(g.perCheck);
+  const remaining = Math.max(0, target - saved);
+  const due = validDate(g.date) ? g.date : null;
+  const checksLeft = due ? paydays(pay, addDays(today, 1), addDays(due, 1)).length : null;
+  const needed = remaining <= 0 || !due ? 0 : checksLeft > 0 ? remaining / checksLeft : remaining;
+  let eta = null;
+  if (remaining <= 0) eta = today;
+  else if (per > 0 && validDate(pay.anchor)) { const n = Math.ceil(remaining / per - 1e-9); eta = paydays(pay, addDays(today, 1), addDays(today, n * 32 + 32))[n - 1] || null; }
+  return {
+    remaining, per, due, checksLeft, needed, eta,
+    pct: target > 0 ? Math.min(100, saved / target * 100) : 0,
+    done: target > 0 && remaining <= 0,
+    onTrack: remaining <= 0 || (!!eta && (!due || eta <= due)),
+  };
+}
+
+/* ---------- debt ---------- */
+/** Months to pay off a balance with a monthly payment, and the interest paid on the way. */
+function payoff(owed, aprPct, monthly) {
+  const B = num(owed), P = num(monthly), r = num(aprPct) / 1200;
+  if (B <= 0) return { months: 0, interest: 0 };
+  if (P <= 0 || P <= B * r) return { months: Infinity, interest: Infinity };
+  let bal = B, interest = 0, n = 0;
+  while (bal > 0.005 && n < 1200) { const i = bal * r; interest += i; bal += i - P; n++; }
+  return n >= 1200 ? { months: Infinity, interest: Infinity } : { months: n, interest };
+}
+const debtPayoff = d => payoff(d.owed, d.apr, monthlyOf({ amount: d.payment, freq: d.freq || 'monthly' }));
+function debtSummary(st) {
+  const open = st.debts.filter(d => num(d.owed) > 0);
+  const plans = open.map(d => ({ d, p: debtPayoff(d) }));
+  const months = plans.length ? Math.max(...plans.map(x => x.p.months)) : 0;
+  return {
+    owed: sum(open, d => num(d.owed)),
+    monthly: sum(st.debts, d => monthlyOf({ amount: d.payment, freq: d.freq || 'monthly' })),
+    interest: sum(plans, x => x.p.interest),
+    months,                                   // until the last one is paid off (Infinity if one never is)
+    highest: open.slice().sort((a, b) => num(b.apr) - num(a.apr))[0] || null,
+  };
+}
+
+/* ---------- net worth ---------- */
+function worth(st) {
+  const cash = sum(st.accounts, a => num(a.balance));
+  const invested = sum(st.investments, i => num(i.balance));
+  const owe = sum(st.debts, d => num(d.owed));
+  return { cash, invested, owe, have: cash + invested, net: cash + invested - owe };
+}
+
+function money(n, dp) { const neg = n < 0; const v = Math.abs(n); const s = v.toLocaleString('en-US', { minimumFractionDigits: dp ?? (v % 1 && v < 10000 ? 2 : 0), maximumFractionDigits: dp ?? (v < 10000 ? 2 : 0) }); return (neg ? '−$' : '$') + s; }
+
+if (typeof module !== 'undefined') module.exports = { PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
