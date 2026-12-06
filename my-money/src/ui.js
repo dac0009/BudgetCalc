@@ -48,7 +48,7 @@ const IC = {
 const NAV = { spending: 'Spending', income: 'Income', calendar: 'Calendar', bills: 'Bills', debt: 'Debt', invest: 'Investing', goals: 'Goals', accounts: 'Accounts' };
 const SHORT = { spending: 'Spend', invest: 'Invest' };
 const TITLES = { spending: 'Spending', income: 'Income', calendar: 'Calendar', bills: 'Bills', debt: 'Debt', invest: 'Investing', goals: 'Savings goals', accounts: 'Accounts & net worth', settings: 'Settings' };
-const TYPE_LABEL = { pay: 'Paycheck', bill: 'Bill', debt: 'Debt payment', invest: 'Investing', goal: 'To goals' };
+const TYPE_LABEL = { pay: 'Paycheck', bill: 'Bill', debt: 'Loan payment', card: 'Card due', invest: 'Investing', goal: 'To goals' };
 const opts = (o, cur) => Object.entries(o).map(([k, l]) => `<option value="${k}" ${cur === k ? 'selected' : ''}>${esc(typeof l === 'object' ? l.label : l)}</option>`).join('');
 const moneyIn = (bind, v, label = '') => `<span class="money-in"><span>$</span><input type="number" step="0.01" inputmode="decimal" ${label ? `aria-label="${esc(label)}"` : ''} data-bind="${bind}" data-num value="${v ?? 0}"></span>`;
 const field = (label, inner, cls = '') => `<label class="field ${cls}">${label}${inner}</label>`;
@@ -270,7 +270,7 @@ function vCalendar() {
   S.calDay = validDate(S.calDay) ? S.calDay : T;
   return `<section class="panel">
       <div class="cal-head"><button class="icon-btn" data-act="calMove" data-v="-1" aria-label="Previous month">‹</button><h2>${monthYear(S.calMonth)}</h2><button class="icon-btn" data-act="calMove" data-v="1" aria-label="Next month">›</button><button class="btn sm" data-act="calToday">Today</button></div>
-      <div class="legend">${['pay', 'bill', 'debt', 'invest'].map(t => `<span><i class="dot ${t}"></i>${TYPE_LABEL[t]}</span>`).join('')}<span><i class="dot spent"></i>Spent</span></div>
+      <div class="legend">${['pay', 'bill', 'debt', 'card', 'invest'].map(t => `<span><i class="dot ${t}"></i>${TYPE_LABEL[t]}</span>`).join('')}<span><i class="dot spent"></i>Spent</span></div>
       <div class="stats" id="calTotals"></div>
       <div class="cal" id="cal" role="grid"></div>
       <p class="small" id="calLow"></p></section>
@@ -279,7 +279,7 @@ function vCalendar() {
 function updCalendar() {
   const cal = calendarMonth(S, S.calMonth, T), fc = isSetUp(S) ? forecast(S, T, 90) : null, buf = +S.buffer || 0;
   const t = cal.totals;
-  $('#calTotals').innerHTML = [['Paychecks', t.pay, 'pos'], ['Bills', t.bill], ['Debt payments', t.debt], ['Investing', t.invest], ['Spent', t.spent]].map(([l, v, c]) => `<div class="stat"><span>${l}</span><b class="${c || ''}">${M0(v)}</b></div>`).join('');
+  $('#calTotals').innerHTML = [['Paychecks', t.pay, 'pos'], ['Bills', t.bill], ['Loans', t.debt], ['Cards due', t.card], ['Investing', t.invest], ['Spent', t.spent]].filter(([l, v]) => v || ['Paychecks', 'Bills', 'Spent'].includes(l)).map(([l, v, c]) => `<div class="stat"><span>${l}</span><b class="${c || ''}">${M0(v)}</b></div>`).join('');
   $('#cal').innerHTML = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => `<div class="cal-dow">${d}</div>`).join('') + cal.days.map(d => {
     const bal = fc ? fc.byDay[d.date] : undefined;
     return `<button class="cal-day${d.inMonth ? '' : ' out'}${d.isToday ? ' today' : ''}${d.date === S.calDay ? ' sel' : ''}${bal !== undefined && bal < buf ? ' low' : ''}" data-act="calPick" data-v="${d.date}" aria-label="${dayName(d.date)}">
@@ -322,14 +322,20 @@ function updBills() {
 }
 
 /* ---------- Debt ---------- */
+const LOAN_KINDS = Object.fromEntries(Object.entries(DEBT_KINDS).filter(([k]) => k !== 'card'));
 function vDebt() {
   return `<section class="panel"><div class="stats" id="debtStats"></div><p class="small" id="debtTip"></p></section>
-    <section class="panel"><div class="panel-head"><h2>What you owe</h2><button class="btn sm" data-act="addDebt">+ Add debt</button></div>
-      ${byNext(S.debts.map(d => ({ ...d, freq: d.freq || 'monthly' }))).map(d => `<div class="item">
-        <div class="item-top"><input type="text" class="item-name" aria-label="Debt name" data-bind="debt.${d.id}.name" value="${esc(d.name)}"><select aria-label="Kind" data-bind="debt.${d.id}.kind">${opts(DEBT_KINDS, d.kind)}</select>${del('delDebt', d.id, d.name)}</div>
+    <section class="panel"><div class="panel-head"><h2>Credit cards</h2><button class="btn sm" data-act="addCard">+ Card</button></div>
+      ${cards(S).map(c => `<div class="card-row">
+        <input type="text" aria-label="Card name" data-bind="debt.${c.id}.name" value="${esc(c.name)}">
+        ${field('Owed now', moneyIn(`debt.${c.id}.owed`, c.owed))}${field('Due', dateIn(`debt.${c.id}.due`, c.due))}
+        ${del('delDebt', c.id, c.name)}<span class="small muted" data-card="${c.id}"></span></div>`).join('') || '<p class="empty">No cards.</p>'}</section>
+    <section class="panel"><div class="panel-head"><h2>Loans</h2><button class="btn sm" data-act="addDebt">+ Loan</button></div>
+      ${byNext(loans(S).map(d => ({ ...d, freq: d.freq || 'monthly' }))).map(d => `<div class="item">
+        <div class="item-top"><input type="text" class="item-name" aria-label="Loan name" data-bind="debt.${d.id}.name" value="${esc(d.name)}"><select aria-label="Kind" data-bind="debt.${d.id}.kind" data-rr>${opts(LOAN_KINDS, d.kind)}</select>${del('delDebt', d.id, d.name)}</div>
         <div class="fields">${field('Still owe', moneyIn(`debt.${d.id}.owed`, d.owed))}${field('Interest rate %', `<input type="number" step="0.01" data-bind="debt.${d.id}.apr" data-num value="${d.apr ?? 0}">`)}
           ${field('Payment', moneyIn(`debt.${d.id}.payment`, d.payment))}${field('How often', `<select data-bind="debt.${d.id}.freq">${opts(FREQ, d.freq)}</select>`)}${field('Next due', dateIn(`debt.${d.id}.due`, d.due))}</div>
-        <p class="small" data-payoff="${d.id}"></p></div>`).join('') || '<p class="empty">No debts.</p>'}</section>`;
+        <p class="small" data-payoff="${d.id}"></p></div>`).join('') || '<p class="empty">No loans.</p>'}</section>`;
 }
 function payoffText(d) {
   if (!(+d.owed > 0)) return '<span class="pos">Paid off</span>';
@@ -338,12 +344,14 @@ function payoffText(d) {
   return `Paid off <b>${monthYear(addDays(T, Math.round(p.months * 30.44)))}</b> (${plural(p.months, 'month')})${p.interest > 0.5 ? ` · <span class="neg">${M0(p.interest)}</span> in interest` : ''}`;
 }
 function updDebt() {
-  const s = debtSummary(S);
-  $('#debtStats').innerHTML = `<div class="stat"><span>Total owed</span><b class="${s.owed ? 'neg' : ''}">${M(s.owed)}</b></div><div class="stat"><span>Payments a month</span><b>${M(s.monthly)}</b></div>
-    <div class="stat"><span>Interest still to pay</span><b>${isFinite(s.interest) ? M0(s.interest) : '—'}</b></div>
-    <div class="stat"><span>Debt-free</span><b>${!s.owed ? 'Now' : isFinite(s.months) ? monthYear(addDays(T, Math.round(s.months * 30.44))) : 'Never'}</b></div>`;
-  $('#debtTip').innerHTML = s.highest && +s.highest.apr > 0 && S.debts.filter(d => +d.owed > 0).length > 1 ? `Pay extra on <b>${esc(s.highest.name)}</b> first (${s.highest.apr}%).` : '';
-  for (const d of S.debts) { const el = $(`[data-payoff="${d.id}"]`); if (el) el.innerHTML = payoffText(d) + `<span class="muted"> · ${nextNote(d, d.payment, d.freq || 'monthly')}</span>`; }
+  const s = debtSummary(S, T), hasLoans = loans(S).length;
+  $('#debtStats').innerHTML = `<div class="stat"><span>Cards owed</span><b>${M(s.cardsOwed)}</b><small>${s.nextCard ? `${esc(s.nextCard.c.name)} due ${shortDate(s.nextCard.d)}` : 'paid in full'}</small></div>`
+    + (hasLoans ? `<div class="stat"><span>Loans owed</span><b class="${s.owed ? 'neg' : ''}">${M(s.owed)}</b></div><div class="stat"><span>Loan payments</span><b>${M(s.monthly)}</b><small>a month</small></div>
+    <div class="stat"><span>Interest left</span><b>${isFinite(s.interest) ? M0(s.interest) : '—'}</b></div>
+    <div class="stat"><span>Loans paid off</span><b>${!s.owed ? 'Now' : isFinite(s.months) ? monthYear(addDays(T, Math.round(s.months * 30.44))) : 'Never'}</b></div>` : '');
+  for (const c of cards(S)) { const el = $(`[data-card="${c.id}"]`); if (el) { const d = +c.owed > 0 && validDate(c.due) ? nextDate({ freq: 'monthly', due: c.due }, T) : null; el.textContent = d ? `Pay ${M(+c.owed)} by ${dayName(d)}` : +c.owed > 0 ? 'Add the due date' : 'Nothing owed'; } }
+  $('#debtTip').innerHTML = s.highest && +s.highest.apr > 0 && loans(S).filter(d => +d.owed > 0).length > 1 ? `Pay extra on <b>${esc(s.highest.name)}</b> first (${s.highest.apr}%).` : '';
+  for (const d of loans(S)) { const el = $(`[data-payoff="${d.id}"]`); if (el) el.innerHTML = payoffText(d) + `<span class="muted"> · ${nextNote(d, d.payment, d.freq || 'monthly')}</span>`; }
 }
 
 /* ---------- Investing ---------- */
@@ -596,7 +604,8 @@ document.addEventListener('click', async ev => {
     case 'calToday': S.calMonth = monthStart(T); S.calDay = T; persist(false); render(); return;
     case 'calPick': S.calDay = v; if (v.slice(0, 7) !== S.calMonth.slice(0, 7)) S.calMonth = monthStart(v); persist(false); render(); return;
     case 'addBill': S.bills.push({ id: uid(), name: 'New bill', amount: 0, freq: 'monthly', due: addDays(T, 7), cat: 'other' }); break;
-    case 'addDebt': S.debts.push({ id: uid(), name: 'New debt', kind: 'card', owed: 0, apr: 0, payment: 0, freq: 'monthly', due: addDays(T, 14) }); break;
+    case 'addDebt': S.debts.push({ id: uid(), name: 'New loan', kind: 'student', owed: 0, apr: 0, payment: 0, freq: 'monthly', due: addDays(T, 14) }); break;
+    case 'addCard': S.debts.push({ id: uid(), name: 'New card', kind: 'card', owed: 0, due: addDays(T, 20) }); break;
     case 'addInv': S.investments.push({ id: uid(), name: 'New investment', kind: 'brokerage', balance: 0, contrib: 0, freq: 'monthly', due: addDays(T, 14), payroll: false, updatedAt: 0 }); break;
     case 'addAcct': S.accounts.push({ id: uid(), name: 'New account', kind: 'savings', balance: 0, updatedAt: 0 }); break;
     case 'addGoal': S.goals.push({ id: uid(), name: S.goals.length ? 'New goal' : 'Emergency fund', target: 1000, saved: 0, date: addDays(T, 365), perCheck: 0 }); break;
