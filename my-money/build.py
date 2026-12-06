@@ -1,6 +1,7 @@
 """Bundle src/ into index.html. Run: python3 build.py"""
 css = open('src/style.css').read()
 engine = open('src/engine.js').read()
+sync = open('src/sync.js').read()
 ui = open('src/ui.js').read()
 
 html = f'''<!DOCTYPE html>
@@ -32,6 +33,9 @@ html = f'''<!DOCTYPE html>
 </script>
 <script>
 {ui}
+</script>
+<script>
+{sync}
 </script>
 <script>if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {{}});</script>
 </body>

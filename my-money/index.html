@@ -169,10 +169,12 @@ details[open] summary{margin-bottom:10px}
 .meter i{position:absolute;top:-5px;bottom:-5px;width:3px;border-radius:2px;background:var(--ink);transform:translateX(-1.5px)}
 .hero details{margin-top:8px;border-top:1px dashed var(--line);padding-top:10px}
 .quick{display:flex;flex-direction:column;gap:12px}
-.quick-row{display:grid;grid-template-columns:190px minmax(0,1fr) 165px auto;gap:10px;align-items:stretch}
+.quick-row{display:grid;grid-template-columns:180px minmax(0,1fr) 150px 160px auto;gap:10px;align-items:stretch}
+.back-in span{font-size:.85rem}
+.spend b small.back{font-weight:400;color:var(--muted);font-size:.78rem}
 .big-in{font-size:1.4rem;padding-left:14px}
 .big-in input{padding:9px 6px;font-weight:700}
-@media (max-width:620px){.quick-row{grid-template-columns:1fr 1fr}.quick-row .big-in,.quick-row [name=note]{grid-column:1/-1}}
+@media (max-width:620px){.quick-row{grid-template-columns:1fr 1fr}.quick-row .big-in,.quick-row [name=note]{grid-column:1/-1}.quick-row .btn{grid-column:1/-1}}
 .spend{display:grid;grid-template-columns:auto minmax(0,1fr) auto 32px 32px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px dashed var(--line)}
 .spend:last-child{border-bottom:0}
 .spend b{font-weight:700}
@@ -441,7 +443,7 @@ function defaultState() {
     pay: { amount: 0, freq: 'biweekly', anchor: '' }, // older fixed estimate, used only until a paycheck is logged
     started: '',          // first day used: the pay period you start in only counts from here
     buffer: 200,          // keep at least this in checking
-    bills: [],            // { id, name, amount, freq, due, cat }
+    bills: [],            // { id, name, amount, back, freq, due, cat }
     debts: [],            // { id, name, kind, owed, apr, payment, freq, due }
     investments: [],      // { id, name, kind, balance, contrib, freq, due, payroll }
     accounts: [
@@ -449,7 +451,8 @@ function defaultState() {
       { id: uid(), name: 'Savings', kind: 'savings', balance: 0, updatedAt: 0 },
     ],
     goals: [],            // { id, name, target, saved, date, perCheck }
-    spends: [],           // { id, date, amount, cat, note, at }
+    spends: [],           // { id, date, amount, back (paid back to you), cat, note, at }
+    payer: 'Sidney',      // who usually pays you back
     limits: {},           // spending category -> monthly limit
     snapshots: [],        // { date, cash, invested, owe, net }
   };
@@ -542,7 +545,7 @@ function deductionSummary(st) {
 /** Bills, debt payments and investment contributions (not ones taken from your paycheck before payday). */
 function scheduled(st) {
   return [
-    ...st.bills.map(b => ({ id: b.id, type: 'bill', name: b.name, amount: num(b.amount), freq: b.freq, due: b.due })),
+    ...st.bills.map(b => ({ id: b.id, type: 'bill', name: b.name, amount: yourShare(b), freq: b.freq, due: b.due })),
     ...st.debts.map(d => ({ id: d.id, type: 'debt', name: d.name, amount: num(d.payment), freq: d.freq || 'monthly', due: d.due })),
     ...st.investments.filter(i => !i.payroll && num(i.contrib) > 0).map(i => ({ id: i.id, type: 'invest', name: i.name, amount: num(i.contrib), freq: i.freq || 'monthly', due: i.due })),
   ];
@@ -550,6 +553,8 @@ function scheduled(st) {
 const perYear = item => num(item.amount) * (FREQ[item.freq]?.perYear || 0);
 const monthlyOf = item => perYear(item) / 12;
 const nextDate = (item, today) => repeats(item.freq, item.due, today, addDays(today, 400))[0] || null;
+/** What a purchase or bill really costs you: the amount minus what someone paid you back. */
+const yourShare = x => Math.max(0, num(x.amount) - num(x.back));
 const goalDone = g => num(g.target) > 0 && num(g.saved) >= num(g.target);
 
 /* ---------- the day-to-day number ---------- */
@@ -572,8 +577,8 @@ function budget(st, today) {
   const partial = Math.min(1, validDate(st.started) && st.started > period.start ? daysBetween(st.started, period.next) / period.days : 1);
   const thisPeriod = spendableNow * partial;
   const counted = partial < 1 ? st.started : period.start;       // purchases before you started aren't in this budget
-  const spent = sum(st.spends.filter(s => s.date >= counted && s.date < period.next), s => num(s.amount));
-  const spentToday = sum(st.spends.filter(s => s.date === today), s => num(s.amount));
+  const spent = sum(st.spends.filter(s => s.date >= counted && s.date < period.next), yourShare);
+  const spentToday = sum(st.spends.filter(s => s.date === today), yourShare);
   const left = thisPeriod - spent;
   const allowanceToday = (left + spentToday) / Math.max(1, period.daysLeft);
   const m = x => x * checks / 12;
@@ -598,7 +603,7 @@ function forecast(st, today, horizon = 60) {
   const asOf = updatedAt ? iso(new Date(updatedAt)) : today;
   const start = asOf < today ? asOf : today;
   let bal = sum(checking, a => num(a.balance));
-  if (updatedAt) bal -= sum(st.spends.filter(s => num(s.at) > updatedAt && s.date <= today), s => num(s.amount));
+  if (updatedAt) bal -= sum(st.spends.filter(s => num(s.at) > updatedAt && s.date <= today), yourShare);
   const end = addDays(today, horizon);
   const ev = events(st, addDays(start, 1), end, b);
   const restPerDay = b.period.daysLeft > 1 ? Math.max(0, b.left - Math.max(0, b.safeToday)) / (b.period.daysLeft - 1) : 0;
@@ -632,7 +637,7 @@ function calendarMonth(st, monthISO, today) {
   const ev = events(st, gridStart, gridEnd);
   const days = [];
   for (let d = gridStart; d < gridEnd; d = addDays(d, 1)) {
-    const spent = sum(st.spends.filter(s => s.date === d), s => num(s.amount));
+    const spent = sum(st.spends.filter(s => s.date === d), yourShare);
     days.push({ date: d, inMonth: d.slice(0, 7) === first.slice(0, 7), isToday: d === today, events: ev[d] || [], spent });
   }
   const inMonth = days.filter(x => x.inMonth);
@@ -644,13 +649,13 @@ function calendarMonth(st, monthISO, today) {
 function spendingBetween(st, from, to) {
   const list = st.spends.filter(s => s.date >= from && s.date < to);
   const byCat = {};
-  for (const s of list) byCat[s.cat] = (byCat[s.cat] || 0) + num(s.amount);
-  const total = sum(list, s => num(s.amount));
+  for (const s of list) byCat[s.cat] = (byCat[s.cat] || 0) + yourShare(s);
+  const total = sum(list, yourShare);
   return { list, byCat, total, perDay: total / Math.max(1, daysBetween(from, to)) };
 }
 function dailyTotals(st, today, days) {
   const out = [];
-  for (let i = days - 1; i >= 0; i--) { const d = addDays(today, -i); out.push({ date: d, total: sum(st.spends.filter(s => s.date === d), s => num(s.amount)) }); }
+  for (let i = days - 1; i >= 0; i--) { const d = addDays(today, -i); out.push({ date: d, total: sum(st.spends.filter(s => s.date === d), yourShare) }); }
   return out;
 }
 
@@ -706,7 +711,7 @@ function worth(st) {
 
 function money(n, dp) { const neg = n < 0; const v = Math.abs(n); const s = v.toLocaleString('en-US', { minimumFractionDigits: dp ?? (v % 1 && v < 10000 ? 2 : 0), maximumFractionDigits: dp ?? (v < 10000 ? 2 : 0) }); return (neg ? '−$' : '$') + s; }
 
-if (typeof module !== 'undefined') module.exports = { usualDeds, pensionOf, applyPension, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
+if (typeof module !== 'undefined') module.exports = { yourShare, usualDeds, pensionOf, applyPension, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
 
 </script>
 <script>
@@ -728,7 +733,9 @@ const ls = { get: k => { try { return localStorage.getItem(k); } catch (e) { ret
 const readJSON = k => { try { return JSON.parse(ls.get(k)); } catch (e) { return null; } };
 let S = load(readJSON(KEY)) || load(readJSON(OLD_KEY)) || defaultState();
 let T = todayISO(), saveTimer, qCat = S.lastCat || 'groceries';
-function persist() {
+/** Save locally. `edit` = false for view-only changes (page, tab, month) so they never overwrite newer data from another device. */
+function persist(edit = true) {
+  if (edit) { S.updatedAt = Date.now(); if (typeof Sync !== 'undefined') Sync.later(); }
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => { $('#saved').textContent = ls.set(KEY, JSON.stringify(S)) ? 'Saved on this device' : 'Not saved: this browser blocks storage. Download a backup.'; }, 200);
 }
@@ -824,22 +831,26 @@ function purchaseForm(id, inModal) {
     <div class="quick-row">
       <span class="money-in big-in"><span>$</span><input name="amount" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0.00" aria-label="Amount spent"></span>
       <input name="note" type="text" placeholder="What was it?" aria-label="What was it">
+      <span class="money-in back-in" title="Paid back to you"><span>↩$</span><input name="back" type="number" step="0.01" min="0" inputmode="decimal" placeholder="${esc(payer())} paid" aria-label="Paid back by ${esc(payer())}"></span>
       <input name="date" type="date" value="${T}" aria-label="Date">
       ${inModal ? '' : '<button class="btn primary" type="submit">Add</button>'}</div>
     <div class="chips" role="group" aria-label="Category">${Object.entries(SPEND_CATS).map(([k, l]) => `<button type="button" data-act="qcat" data-v="${k}" aria-pressed="${qCat === k}">${l}</button>`).join('')}</div>
     ${inModal ? '<div class="btn-row end"><button type="button" class="btn" data-m="0">Cancel</button><button type="submit" class="btn primary">Add</button></div>' : ''}</form>`;
 }
+const payer = () => S.payer || 'Sidney';
+const backOf = (form, amt) => Math.min(amt, Math.max(0, parseFloat(form.back?.value) || 0));
 function addPurchase(form) {
   const amt = parseFloat(form.amount.value), date = form.date.value;
   if (!(amt > 0)) { toast('Type an amount first'); form.amount.focus(); return false; }
-  S.spends.push({ id: uid(), date: validDate(date) ? date : T, amount: r2(amt), cat: qCat, note: form.note.value.trim(), at: Date.now() });
+  const back = backOf(form, amt);
+  S.spends.push({ id: uid(), date: validDate(date) ? date : T, amount: r2(amt), ...(back ? { back: r2(back) } : {}), cat: qCat, note: form.note.value.trim(), at: Date.now() });
   S.lastCat = qCat; persist();
-  toast(`Added ${M(amt)} · ${SPEND_CATS[qCat]}`);
+  toast(`Added ${M(amt - back)}${back ? ` (${M(amt)} − ${M(back)} from ${payer()})` : ''} · ${SPEND_CATS[qCat]}`);
   return true;
 }
 function spendRow(s) {
-  return `<div class="spend"><span class="tag">${SPEND_CATS[s.cat] || 'Other'}</span><span class="spend-note">${esc(s.note) || '<span class="muted">—</span>'}</span>
-    <b>${M(+s.amount)}</b><button class="icon-btn" data-act="editSpend" data-id="${s.id}" aria-label="Edit">✎</button>${del('delSpend', s.id, 'purchase')}</div>`;
+  return `<div class="spend"><span class="tag">${SPEND_CATS[s.cat] || 'Other'}</span><span class="spend-note">${esc(s.note) || '<span class="muted">—</span>'}${+s.back ? ` <span class="small pos">↩ ${M(+s.back)} ${esc(payer())}</span>` : ''}</span>
+    <b>${M(yourShare(s))}${+s.back ? `<small class="back"> of ${M(+s.amount)}</small>` : ''}</b><button class="icon-btn" data-act="editSpend" data-id="${s.id}" aria-label="Edit">✎</button>${del('delSpend', s.id, 'purchase')}</div>`;
 }
 
 /* ---------- Spending ---------- */
@@ -1011,7 +1022,7 @@ function vBills() {
     <section class="panel"><div class="panel-head"><h2>Your bills</h2><button class="btn sm" data-act="addBill">+ Add bill</button></div>
       ${byNext(S.bills).map(b => `<div class="item">
         <div class="item-top"><input type="text" class="item-name" aria-label="Bill name" data-bind="bill.${b.id}.name" value="${esc(b.name)}">${del('delBill', b.id, b.name)}</div>
-        <div class="fields">${field('Amount', moneyIn(`bill.${b.id}.amount`, b.amount))}${field('How often', `<select data-bind="bill.${b.id}.freq">${opts(FREQ, b.freq)}</select>`)}
+        <div class="fields">${field('Amount', moneyIn(`bill.${b.id}.amount`, b.amount))}${field(`${esc(payer())} pays back`, moneyIn(`bill.${b.id}.back`, b.back || 0))}${field('How often', `<select data-bind="bill.${b.id}.freq">${opts(FREQ, b.freq)}</select>`)}
           ${field('Next due', dateIn(`bill.${b.id}.due`, b.due))}${field('Category', `<select data-bind="bill.${b.id}.cat">${opts(BILL_CATS, b.cat)}</select>`)}</div>
         <p class="small muted" data-next="${b.id}"></p></div>`).join('') || '<p class="empty">No bills yet.</p>'}</section>`;
 }
@@ -1021,10 +1032,10 @@ function nextNote(item, amount, freq) {
 }
 function updBills() {
   const b = budget(S, T), byCat = {};
-  for (const x of S.bills) byCat[x.cat] = (byCat[x.cat] || 0) + monthlyOf(x);
+  for (const x of S.bills) byCat[x.cat] = (byCat[x.cat] || 0) + monthlyOf({ amount: yourShare(x), freq: x.freq });
   $('#billSummary').innerHTML = S.bills.length ? `<b>${M(b.monthly.bills)}</b> a month${isSetUp(S) ? ` · <b>${M(b.perCheck.bills)}</b> per paycheck` : ''}
     <span class="muted">${Object.entries(byCat).sort((a, c) => c[1] - a[1]).map(([c, v]) => `${BILL_CATS[c] || 'Other'} ${M0(v)}`).join(' · ')}</span>` : 'No bills yet.';
-  for (const x of S.bills) { const el = $(`[data-next="${x.id}"]`); if (el) el.textContent = nextNote(x, x.amount, x.freq); }
+  for (const x of S.bills) { const el = $(`[data-next="${x.id}"]`); if (el) el.textContent = nextNote(x, x.amount, x.freq) + (+x.back ? ` · your share ${M(yourShare(x))}` : ''); }
 }
 
 /* ---------- Debt ---------- */
@@ -1150,12 +1161,14 @@ function applyLook() {
 matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', () => theme === 'auto' && applyLook());
 function vSettings() {
   return `<div class="grid g2">
+    <section class="panel stack" id="syncPanel">${typeof Sync !== 'undefined' ? Sync.panel() : ''}</section>
+    <section class="panel stack"><h2>Paid back by</h2>${field('Name', `<input type="text" data-bind="payer" value="${esc(S.payer || 'Sidney')}">`, 'narrow')}</section>
     <section class="panel stack"><h2>Checking</h2>
       ${field('Always keep in checking', moneyIn('buffer', S.buffer), 'narrow')}</section>
     <section class="panel stack"><h2>Look</h2><div class="fields">
       ${field('Day or night', `<select id="themeSel">${opts({ dark: 'Night', light: 'Day', auto: 'Match this device' }, theme)}</select>`)}</div></section>
     <section class="panel stack"><h2>Backup</h2>
-      <p class="small muted">Saved only on this device. Use a backup to move it.</p>
+      <p class="small muted">A file copy of all your data.</p>
       <div class="btn-row"><button class="btn primary" data-act="exportJson">Download backup</button><button class="btn" data-act="copyJson">Copy backup</button><button class="btn" data-act="exportCsv">Purchases as CSV</button></div>
       ${field('Import a backup', '<input type="file" id="impFile" accept=".json,application/json">')}
       <textarea id="impText" placeholder="Or paste backup text here"></textarea>
@@ -1210,12 +1223,14 @@ async function editSpend(id) {
   const s = S.spends.find(x => x.id === id); if (!s) return;
   const r = await modal(`<form class="stack"><h2>Edit purchase</h2><div class="fields">
       ${field('Amount', `<span class="money-in"><span>$</span><input name="amount" type="number" step="0.01" inputmode="decimal" value="${s.amount}"></span>`)}
+      ${field(`${esc(payer())} paid back`, `<span class="money-in"><span>$</span><input name="back" type="number" step="0.01" min="0" inputmode="decimal" value="${+s.back || ''}" placeholder="0.00"></span>`)}
       ${field('Category', `<select name="cat">${opts(SPEND_CATS, s.cat)}</select>`)}${field('Date', `<input name="date" type="date" value="${s.date}">`)}</div>
+      <div><button type="button" class="btn sm" data-half>Half paid back</button></div>
       ${field('Note', `<input name="note" type="text" value="${esc(s.note)}">`)}
       <div class="btn-row end"><button type="button" class="btn danger" data-m="del">Delete</button><button type="button" class="btn" data-m="0">Cancel</button><button type="submit" class="btn primary">Save</button></div></form>`,
     o => o.querySelector('[name=amount]').focus());
   if (r === 'del') S.spends = S.spends.filter(x => x !== s);
-  else if (r) { const f = r.querySelector('form'), a = parseFloat(f.amount.value); if (a > 0) s.amount = r2(a); s.cat = f.cat.value; s.note = f.note.value.trim(); if (validDate(f.date.value)) s.date = f.date.value; }
+  else if (r) { const f = r.querySelector('form'), a = parseFloat(f.amount.value); if (a > 0) s.amount = r2(a); const bk = backOf(f, s.amount); if (bk) s.back = r2(bk); else delete s.back; s.cat = f.cat.value; s.note = f.note.value.trim(); if (validDate(f.date.value)) s.date = f.date.value; }
   else return;
   persist(); render();
 }
@@ -1274,25 +1289,29 @@ document.addEventListener('submit', ev => {
   if (addPurchase(f)) { f.amount.value = ''; f.note.value = ''; f.date.value = T; update(); f.amount.focus(); }
 });
 
+document.addEventListener('click', ev => {
+  const h = ev.target.closest('[data-half]'); if (!h) return;
+  const f = h.closest('form'); f.back.value = (Math.round((parseFloat(f.amount.value) || 0) * 50) / 100).toFixed(2);
+});
 document.addEventListener('click', async ev => {
   const el = ev.target.closest('[data-act]'); if (!el) return;
   const { act, v, id } = el.dataset;
   const confirmDel = async (list, name) => { const x = LISTS[list]().find(y => y.id === id); if (!x || !await confirmAct(`Delete “${x.name}”?`)) return false; const arr = LISTS[list](); arr.splice(arr.indexOf(x), 1); snapshot(); return true; };
   switch (act) {
-    case 'nav': S.view = v; persist(); render(); window.scrollTo(0, 0); return;
+    case 'nav': S.view = v; persist(false); render(); window.scrollTo(0, 0); return;
     case 'addSpend': addSpendModal(); return;
     case 'qcat': { qCat = v; const scope = el.closest('form'); $$('[data-act="qcat"]', scope).forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); scope.amount.focus(); return; }
-    case 'range': S.range = v; break;
-    case 'toggleLimits': S.editLimits = !S.editLimits; break;
+    case 'range': S.range = v; persist(false); render(); return;
+    case 'toggleLimits': S.editLimits = !S.editLimits; persist(false); render(); return;
     case 'editSpend': editSpend(id); return;
     case 'delPc': { const p = S.paychecks.find(x => x.id === id); if (!p || !await confirmAct(`Delete the ${M(+p.amount)} paycheck from ${dayName(p.date)}?`)) return; S.paychecks = S.paychecks.filter(x => x !== p); { const pen = pensionOf(S, p); if (pen) applyPension(S, -pen); } break; }
     case 'editPc': editPaycheck(id); return;
     case 'addDed': S.deductionTypes.push({ id: uid(), name: 'New deduction', group: 'other', usual: 0 }); break;
     case 'delDed': if (!await confirmDel('ded')) return; break;
     case 'delSpend': S.spends = S.spends.filter(x => x.id !== id); toast('Deleted'); break;
-    case 'calMove': S.calMonth = monthStart(S.calMonth, +v); break;
-    case 'calToday': S.calMonth = monthStart(T); S.calDay = T; break;
-    case 'calPick': S.calDay = v; if (v.slice(0, 7) !== S.calMonth.slice(0, 7)) S.calMonth = monthStart(v); break;
+    case 'calMove': S.calMonth = monthStart(S.calMonth, +v); persist(false); render(); return;
+    case 'calToday': S.calMonth = monthStart(T); S.calDay = T; persist(false); render(); return;
+    case 'calPick': S.calDay = v; if (v.slice(0, 7) !== S.calMonth.slice(0, 7)) S.calMonth = monthStart(v); persist(false); render(); return;
     case 'addBill': S.bills.push({ id: uid(), name: 'New bill', amount: 0, freq: 'monthly', due: addDays(T, 7), cat: 'other' }); break;
     case 'addDebt': S.debts.push({ id: uid(), name: 'New debt', kind: 'card', owed: 0, apr: 0, payment: 0, freq: 'monthly', due: addDays(T, 14) }); break;
     case 'addInv': S.investments.push({ id: uid(), name: 'New investment', kind: 'brokerage', balance: 0, contrib: 0, freq: 'monthly', due: addDays(T, 14), payroll: false, updatedAt: 0 }); break;
@@ -1306,7 +1325,7 @@ document.addEventListener('click', async ev => {
     case 'fundGoal': { const g = S.goals.find(x => x.id === id); g.perCheck = Math.ceil(goalStatus(g, T, payInfo(S)).needed); break; }
     case 'creditGoal': { const g = S.goals.find(x => x.id === id); g.saved = r2(Math.min(+g.target || Infinity, (+g.saved || 0) + (+g.perCheck || 0))); toast(`${g.name}: ${M0(g.saved)} saved`); break; }
     case 'exportJson': download(`my-money-backup-${T}.json`, JSON.stringify(S, null, 2), 'application/json'); return;
-    case 'exportCsv': download(`my-money-purchases-${T}.csv`, csv([['Date', 'Category', 'Note', 'Amount'], ...S.spends.slice().sort((a, b) => a.date < b.date ? -1 : 1).map(s => [s.date, SPEND_CATS[s.cat] || 'Other', s.note || '', s.amount])]), 'text/csv'); return;
+    case 'exportCsv': download(`my-money-purchases-${T}.csv`, csv([['Date', 'Category', 'Note', 'Amount', 'Paid back', 'Your share'], ...S.spends.slice().sort((a, b) => a.date < b.date ? -1 : 1).map(s => [s.date, SPEND_CATS[s.cat] || 'Other', s.note || '', s.amount, +s.back || 0, yourShare(s)])]), 'text/csv'); return;
     case 'copyJson': try { await navigator.clipboard.writeText(JSON.stringify(S)); toast('Backup copied'); } catch (e) { const t = $('#impText'); t.value = JSON.stringify(S); t.select(); toast('Copy the selected text'); } return;
     case 'importText': importText($('#impText').value); return;
     case 'reset': if (!await confirmAct('Erase everything on this device?')) return; S = defaultState(); toast('Started over'); break;
@@ -1318,8 +1337,142 @@ document.addEventListener('click', async ev => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden && todayISO() !== T) render(); });
 
 applyLook();
-if (!readJSON(KEY)?.deductionTypes) persist(); // save the new name and the deduction list right away, so their IDs stay fixed
+if (!readJSON(KEY)?.deductionTypes) persist(false); // save the new name and the deduction list right away, so their IDs stay fixed
 render();
+
+</script>
+<script>
+/* ===== Sync between devices =====
+   Your data is encrypted on the device with a key made from your passphrase (PBKDF2 → AES-GCM),
+   then saved as a secret gist on your GitHub account. GitHub only ever sees scrambled text.
+   Each device needs the same GitHub key (gist scope only) and passphrase once. Newest change wins. */
+const SYNC_KEY = 'mymoney-sync', GIST_FILE = 'my-money.json', GIST_DESC = 'My Money sync (encrypted)';
+const Sync = (() => {
+  let cfg = readJSON(SYNC_KEY);   // { token, login, gistId, salt, key (raw, base64), lastSynced }
+  let busy = false, again = false, timer = null, status = '';
+  const save = () => cfg ? ls.set(SYNC_KEY, JSON.stringify(cfg)) : localStorage.removeItem(SYNC_KEY);
+  const b64 = buf => { const a = new Uint8Array(buf); let s = ''; for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode(...a.subarray(i, i + 0x8000)); return btoa(s); };
+  const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  const enc = new TextEncoder(), dec = new TextDecoder();
+
+  async function deriveKey(pass, salt) {
+    const base = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: unb64(salt), iterations: 310000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+  }
+  const storedKey = () => crypto.subtle.importKey('raw', unb64(cfg.key), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  async function encrypt(key, obj) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    return { iv: b64(iv), data: b64(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(JSON.stringify(obj)))) };
+  }
+  async function decrypt(key, box) { return JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(box.iv) }, key, unb64(box.data)))); }
+
+  async function gh(path, token, opts = {}) {
+    const r = await fetch('https://api.github.com' + path, { ...opts, cache: 'no-store', headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', ...(opts.body ? { 'Content-Type': 'application/json' } : {}) } });
+    if (!r.ok) { const e = new Error('GitHub ' + r.status); e.status = r.status; throw e; }
+    return r.json();
+  }
+  async function readGist(token, id) {
+    const f = (await gh('/gists/' + id, token)).files[GIST_FILE];
+    if (!f) return null;
+    return JSON.parse(f.truncated ? await (await fetch(f.raw_url, { cache: 'no-store' })).text() : f.content);
+  }
+  async function findGist(token) {
+    for (let page = 1; page <= 10; page++) {
+      const list = await gh(`/gists?per_page=100&page=${page}`, token);
+      const g = list.find(x => x.description === GIST_DESC && x.files && x.files[GIST_FILE]);
+      if (g) return g.id;
+      if (list.length < 100) return null;
+    }
+    return null;
+  }
+  async function upload(key) {
+    const box = await encrypt(key, S);
+    const files = { [GIST_FILE]: { content: JSON.stringify({ app: 'my-money', v: 1, salt: cfg.salt, ...box, updatedAt: S.updatedAt || 0 }) } };
+    if (cfg.gistId) await gh('/gists/' + cfg.gistId, cfg.token, { method: 'PATCH', body: JSON.stringify({ files }) });
+    else cfg.gistId = (await gh('/gists', cfg.token, { method: 'POST', body: JSON.stringify({ description: GIST_DESC, public: false, files }) })).id;
+    cfg.lastSynced = S.updatedAt || 0; save();
+  }
+  function setStatus(t) { status = t; const el = $('#saved'); if (el) el.textContent = t; const p = $('#syncStatus'); if (p) p.textContent = t; }
+  const clock = () => new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+
+  /** Pull if the other device changed something since we last synced; push if this one did. Newest wins. */
+  async function now() {
+    if (!cfg) return;
+    if (busy) { again = true; return; }
+    busy = true; setStatus('Syncing…');
+    try {
+      const key = await storedKey();
+      const remote = cfg.gistId ? await readGist(cfg.token, cfg.gistId) : null;
+      const rU = remote ? +remote.updatedAt || 0 : 0, lU = +S.updatedAt || 0, base = +cfg.lastSynced || 0;
+      if (remote && rU > base && rU >= lU) {
+        const st = load(await decrypt(key, remote));
+        if (st) { st.view = S.view; S = st; ls.set(KEY, JSON.stringify(S)); cfg.lastSynced = rU; save(); render(); }
+      } else if (!remote || lU > base) await upload(key);
+      setStatus('Synced ' + clock());
+    } catch (e) {
+      setStatus(e.status === 401 ? 'Sync stopped: GitHub key expired' : e.status === 404 ? 'Sync file missing: reconnect' : 'Sync paused (offline?)');
+    }
+    busy = false;
+    if (again) { again = false; now(); }
+  }
+  const later = () => { if (!cfg) return; clearTimeout(timer); timer = setTimeout(now, 2500); };
+
+  /** First time on a device: check the key, find or create the sync file, and settle which data to keep. */
+  async function connect(token, pass) {
+    const user = await gh('/user', token).catch(e => { throw new Error(e.status === 401 ? 'That GitHub key didn’t work.' : 'Couldn’t reach GitHub.'); });
+    const gistId = await findGist(token);
+    const remote = gistId ? await readGist(token, gistId) : null;
+    const salt = remote ? remote.salt : b64(crypto.getRandomValues(new Uint8Array(16)));
+    const key = await deriveKey(pass, salt);
+    let remoteState = null;
+    if (remote) { try { remoteState = load(await decrypt(key, remote)); } catch (e) { throw new Error('Wrong passphrase for your synced data.'); } }
+    const hasLocal = S.spends.length || S.paychecks.length || S.bills.length || S.debts.length || S.goals.length;
+    let useRemote = !!remoteState;
+    if (remoteState && hasLocal) useRemote = await modal(`<h2>Which data should this device use?</h2>
+        <p style="margin:10px 0">Your synced data was last changed ${new Date(+remote.updatedAt || 0).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. This device has its own data too.</p>
+        <div class="btn-row end"><button class="btn" data-m="0">Keep this device’s</button><button class="btn primary" data-m="1">Use synced data</button></div>`) !== null;
+    cfg = { token, login: user.login, gistId, salt, key: b64(await crypto.subtle.exportKey('raw', key)), lastSynced: 0 };
+    if (useRemote) { remoteState.view = 'settings'; S = remoteState; S.updatedAt = +remote.updatedAt || Date.now(); ls.set(KEY, JSON.stringify(S)); cfg.lastSynced = S.updatedAt; save(); }
+    else { S.updatedAt = Date.now(); ls.set(KEY, JSON.stringify(S)); save(); await upload(await storedKey()); }
+    setStatus('Synced ' + clock());
+    render();
+  }
+  function disconnect() { cfg = null; save(); setStatus('Saved on this device'); render(); }
+
+  function panel() {
+    if (cfg) return `<h2>Sync devices</h2>
+      <p class="small">On as <b>@${esc(cfg.login)}</b> · <span id="syncStatus">${esc(status || 'Connected')}</span></p>
+      <div class="btn-row"><button class="btn" data-act="syncNow">Sync now</button><button class="btn danger" data-act="syncOff">Turn off on this device</button></div>`;
+    return `<h2>Sync devices</h2>
+      <p class="small muted">Edit on your phone and computer. Your data is encrypted with your passphrase and kept in a private file on your GitHub. Use the same key and passphrase on each device.</p>
+      <p class="small"><a class="link" href="https://github.com/settings/tokens/new?scopes=gist&description=My%20Money%20sync" target="_blank" rel="noopener">Make a GitHub key</a> (only “gist” checked; pick “No expiration” or a long one)</p>
+      <form id="syncForm" class="stack" autocomplete="off">
+        <div class="fields">${field('GitHub key', '<input name="token" type="password" placeholder="ghp_…" autocomplete="off">')}${field('Passphrase', '<input name="pass" type="password" placeholder="Make one up and remember it" autocomplete="new-password">')}</div>
+        <div><button class="btn primary" type="submit">Turn on sync</button></div>
+        <p class="small muted">If you forget the passphrase, synced data can’t be opened. This device keeps its own copy either way.</p></form>`;
+  }
+
+  document.addEventListener('submit', async ev => {
+    if (ev.target.id !== 'syncForm') return;
+    ev.preventDefault();
+    const f = ev.target, token = f.token.value.trim(), pass = f.pass.value;
+    if (!token || pass.length < 6) { toast(!token ? 'Paste your GitHub key' : 'Use a passphrase of 6+ characters'); return; }
+    const btn = f.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'Connecting…';
+    try { await connect(token, pass); toast('Sync is on'); }
+    catch (e) { toast(e.message); btn.disabled = false; btn.textContent = 'Turn on sync'; }
+  });
+  document.addEventListener('click', async ev => {
+    const el = ev.target.closest('[data-act]'); if (!el) return;
+    if (el.dataset.act === 'syncNow') now();
+    if (el.dataset.act === 'syncOff' && await confirmAct('Turn off sync on this device? Your data stays here, and the synced copy stays on GitHub.')) disconnect();
+  });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) now(); });
+  setInterval(() => { if (!document.hidden) now(); }, 60000);
+
+  return { now, later, panel, on: () => !!cfg, _cfg: () => cfg };
+})();
+Sync.now();
+if (S.view === 'settings') render();
 
 </script>
 <script>if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});</script>
