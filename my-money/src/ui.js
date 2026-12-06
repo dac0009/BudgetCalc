@@ -380,7 +380,7 @@ function applyLook() {
   const r = document.documentElement;
   if (theme === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', theme);
   const light = theme === 'light' || (theme === 'auto' && matchMedia('(prefers-color-scheme: light)').matches);
-  $('meta[name=theme-color]').setAttribute('content', light ? '#F4ECD8' : '#0F1118');
+  $('meta[name=theme-color]').setAttribute('content', light ? '#002855' : '#001830');
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', () => theme === 'auto' && applyLook());
 function vSettings() {
