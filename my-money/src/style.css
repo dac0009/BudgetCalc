@@ -16,20 +16,20 @@
   --bg:#F3ECDF;--surface:#FBF7EF;--surface2:#EDE4D4;--line:#D8CCB8;--ink:#2A231D;--muted:#6E6253;
   --accent:color-mix(in srgb,var(--p-a) 72%,#000);--second:color-mix(in srgb,var(--p-b) 75%,#000);
   --accent-soft:color-mix(in srgb,var(--p-a) 20%,#FBF7EF);
-  --good:#3F7A4C;--bad:#A9483A;--bad-soft:#F3DDD6;--warn:#8A6A1E;
+  --good:#3F7A4C;--bad:#A9483A;--bad-soft:#F3DDD6;--warn:#8A6A1E;--invest:#7E6AA8;
   color-scheme:light;
 }
 /* ===== night ===== */
 :root[data-theme="dark"]{
   --bg:var(--p-bg);--surface:var(--p-surface);--surface2:var(--p-surface2);--line:var(--p-line);--ink:#EFE6D6;--muted:#A69C8C;
   --accent:var(--p-a);--second:var(--p-b);--accent-soft:color-mix(in srgb,var(--p-a) 14%,var(--p-surface));
-  --good:#8FC79A;--bad:#E07A6A;--bad-soft:#3A201C;--warn:#E5C46B;
+  --good:#8FC79A;--bad:#E07A6A;--bad-soft:#3A201C;--warn:#E5C46B;--invest:#A08BC4;
   color-scheme:dark;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme]){
   --bg:var(--p-bg);--surface:var(--p-surface);--surface2:var(--p-surface2);--line:var(--p-line);--ink:#EFE6D6;--muted:#A69C8C;
   --accent:var(--p-a);--second:var(--p-b);--accent-soft:color-mix(in srgb,var(--p-a) 14%,var(--p-surface));
-  --good:#8FC79A;--bad:#E07A6A;--bad-soft:#3A201C;--warn:#E5C46B;
+  --good:#8FC79A;--bad:#E07A6A;--bad-soft:#3A201C;--warn:#E5C46B;--invest:#A08BC4;
   color-scheme:dark;
 }}
 
@@ -169,25 +169,6 @@ details[open] summary{margin-bottom:10px}
 .day-head{display:flex;justify-content:space-between;font-size:.82rem;color:var(--muted);border-bottom:1px solid var(--line);padding-bottom:4px}
 .day-head b{font-weight:500}
 
-/* ===== bills ===== */
-.bill{padding:12px 0;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
-.bill:last-child{border-bottom:0}
-.bill-top{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.bill-top .bill-name{flex:1 1 170px}
-.bill-top .money-in{flex:0 1 110px}
-.bill-top select{flex:0 1 150px}
-.bill-top .icon-btn{margin-left:auto}
-@media (max-width:560px){.bill-top .bill-name{flex-basis:100%}.bill-top select,.bill-top .money-in{flex:1 1 0;min-width:0}.bill-top .icon-btn{margin-left:0}}
-.bill-sub{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:center}
-.bill-sub select{flex:0 1 170px}
-.debt-row{display:grid;grid-template-columns:150px 120px 1fr;gap:12px;align-items:end}
-@media (max-width:560px){.debt-row{grid-template-columns:1fr 1fr}.debt-row > span{grid-column:1/-1}}
-.fc{display:flex;flex-direction:column}
-.fc-row{display:grid;grid-template-columns:92px minmax(0,1fr) auto;gap:10px;padding:7px 0;border-bottom:1px dashed var(--line);font-size:.86rem}
-.fc-date{color:var(--muted)}
-.fc-row b{font-weight:500;text-align:right}
-.fc-row.low{background:var(--accent-soft);margin:0 -8px;padding:7px 8px}
-
 /* ===== goals ===== */
 .goal{display:flex;flex-direction:column;gap:12px}
 .goal-head{display:flex;gap:8px;align-items:center}
@@ -213,3 +194,65 @@ svg.nw .zero{stroke:var(--line);stroke-dasharray:4 4}
 .modal-bg{position:fixed;inset:0;background:rgba(10,14,20,.5);display:grid;place-items:center;z-index:60;padding:20px}
 .modal{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-l);padding:20px;max-width:480px;width:100%}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* ===== My Money additions ===== */
+.topbar .btn-row{margin-top:0}
+.topbar .btn svg{width:16px;height:16px}
+.gear svg{width:20px;height:20px}
+.nav .short{display:none}
+.bnav .long{display:none}
+.nav button:last-child{margin-top:12px;border-top:1px solid var(--line)}
+.btn.primary svg{stroke:currentColor}
+.link{border:0;background:none;padding:0;color:var(--accent);cursor:pointer;text-decoration:underline;font-size:inherit}
+.field.narrow{max-width:220px}
+.check{display:flex;gap:8px;align-items:center;font-size:.9rem;cursor:pointer}
+.check input{width:18px;height:18px;accent-color:var(--accent)}
+.hero details{margin-top:8px;border-top:1px solid var(--line);padding-top:8px}
+.bar-row .money-in{max-width:140px}
+.bar-row b small{color:var(--muted);font-weight:400}
+.bar div.over{background:var(--bad)}
+
+/* lists of bills, debts, investments */
+.item{padding:14px 0;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:10px}
+.item:last-child{border-bottom:0}
+.item-top{display:flex;gap:8px;align-items:center}
+.item-top .item-name{flex:1;min-width:0;font-family:var(--font-head);font-weight:600;font-size:1.2rem;border-color:transparent;background:transparent;padding-left:0}
+.item-top .item-name:hover,.item-top .item-name:focus{border-color:var(--line);padding-left:9px}
+.item-top select{flex:0 1 170px}
+
+/* calendar */
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:middle;flex:none}
+.dot.pay{background:var(--good)}.dot.bill{background:var(--second)}.dot.debt{background:var(--bad)}.dot.invest{background:var(--invest)}.dot.spent{background:var(--muted)}.dot.goal{background:var(--accent)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:.85rem;color:var(--muted);margin:4px 0 6px}
+.cal-head{display:flex;align-items:center;gap:6px;margin-bottom:8px}
+.cal-head h2{min-width:11ch;text-align:center}
+.cal-head .icon-btn{font-size:1.5rem;line-height:1}
+.cal-head .btn{margin-left:auto}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0}
+.cal-dow{font-size:.75rem;color:var(--muted);text-align:center;font-variant:small-caps;letter-spacing:.06em}
+.cal-day{display:flex;flex-direction:column;gap:3px;min-height:96px;padding:5px;text-align:left;border:1px solid var(--line);border-radius:var(--radius-m);background:var(--surface);cursor:pointer;min-width:0;overflow:hidden}
+.cal-day:hover{border-color:var(--muted)}
+.cal-day.out{opacity:.45}
+.cal-day.today .cal-num{background:var(--accent);color:var(--bg);border-radius:999px;padding:0 6px}
+.cal-day.sel{outline:2px solid var(--accent);outline-offset:-1px}
+.cal-day.low{background:var(--bad-soft)}
+.cal-num{font-size:.85rem;font-weight:500;align-self:flex-start}
+.cal-items{display:flex;flex-direction:column;gap:2px}
+.ev{display:flex;justify-content:space-between;gap:4px;font-size:.7rem;line-height:1.3;padding:1px 4px;border-radius:2px;border-left:3px solid;background:var(--surface2)}
+.ev-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ev-amt{flex:none;font-variant-numeric:tabular-nums}
+.ev.pay{border-color:var(--good)}.ev.bill{border-color:var(--second)}.ev.debt{border-color:var(--bad)}.ev.invest{border-color:var(--invest)}
+.cal-dots{display:none}
+.cal-spent{font-size:.7rem;color:var(--muted);margin-top:auto}
+#calDay .kv span{display:flex;align-items:center}
+@media (max-width:700px){
+  .cal{gap:2px}
+  .cal-day{min-height:58px;padding:4px 3px;align-items:center}
+  .cal-num{align-self:center}
+  .cal-items,.cal-spent{display:none}
+  .cal-dots{display:flex;flex-wrap:wrap;justify-content:center;gap:2px}
+  .cal-dots .dot{width:6px;height:6px;margin:0}
+}
+@media (max-width:860px){.topbar .btn.primary{position:fixed;right:16px;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:25;border-radius:999px;padding:12px 18px;box-shadow:0 4px 14px rgba(0,0,0,.3)}}
+.brand b{white-space:nowrap;letter-spacing:.08em}
+@media (max-width:520px){.stats{grid-template-columns:repeat(auto-fit,minmax(100px,1fr))}.stat b{font-size:1.05rem}}

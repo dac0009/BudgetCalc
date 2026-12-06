@@ -1,0 +1,480 @@
+/* ===== My Money UI: pages, editing, storage. All math is in engine.js ===== */
+const KEY = 'mymoney-v1', OLD_KEY = 'daybook-v1', THEME_KEY = 'mymoney-theme', PAL_KEY = 'mymoney-pal';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const M = n => money(n), M0 = n => money(Math.round(n), 0);
+const todayISO = () => iso(new Date());
+const fmt = (s, o) => parse(s).toLocaleDateString('en-US', o);
+const dayName = s => fmt(s, { weekday: 'short', month: 'short', day: 'numeric' });
+const shortDate = s => fmt(s, { month: 'short', day: 'numeric' });
+const monthYear = s => fmt(s, { month: 'long', year: 'numeric' });
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const ls = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } } };
+
+/* ---------- state & storage ---------- */
+const readJSON = k => { try { return JSON.parse(ls.get(k)); } catch (e) { return null; } };
+let S = load(readJSON(KEY)) || load(readJSON(OLD_KEY)) || defaultState();
+let T = todayISO(), saveTimer, qCat = S.lastCat || 'groceries';
+function persist() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => { $('#saved').textContent = ls.set(KEY, JSON.stringify(S)) ? 'Saved on this device' : 'Not saved: this browser blocks storage. Download a backup.'; }, 200);
+}
+function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2200); }
+/** One net-worth point per day, refreshed whenever a balance or debt changes. */
+function snapshot() {
+  const w = worth(S); if (!w.have && !w.owe) return;
+  S.snapshots = S.snapshots.filter(s => s.date !== T).concat({ date: T, cash: r2(w.cash), invested: r2(w.invested), owe: r2(w.owe), net: r2(w.net) }).sort((a, b) => a.date < b.date ? -1 : 1);
+}
+
+/* ---------- icons & pages ---------- */
+const svg = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">${d}</svg>`;
+const IC = {
+  spending: svg('<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>'),
+  calendar: svg('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/>'),
+  bills: svg('<path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>'),
+  debt: svg('<path d="M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>'),
+  invest: svg('<path d="M3 17 9 11l4 4 8-8M15 7h6v6"/>'),
+  goals: svg('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8" fill="currentColor"/>'),
+  accounts: svg('<path d="M3 10 12 4l9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>'),
+  settings: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+  plus: svg('<path d="M12 5v14M5 12h14"/>'),
+  warn: svg('<path d="M12 9v4M12 17h.01M10.3 3.9 2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>'),
+  x: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+};
+const NAV = { spending: 'Spending', calendar: 'Calendar', bills: 'Bills', debt: 'Debt', invest: 'Investing', goals: 'Goals', accounts: 'Accounts' };
+const SHORT = { invest: 'Invest' };
+const TITLES = { spending: 'Spending', calendar: 'Calendar', bills: 'Bills', debt: 'Debt', invest: 'Investing', goals: 'Savings goals', accounts: 'Accounts & net worth', settings: 'Settings' };
+const TYPE_LABEL = { pay: 'Payday', bill: 'Bill', debt: 'Debt payment', invest: 'Investing', goal: 'To goals' };
+const opts = (o, cur) => Object.entries(o).map(([k, l]) => `<option value="${k}" ${cur === k ? 'selected' : ''}>${esc(typeof l === 'object' ? l.label : l)}</option>`).join('');
+const moneyIn = (bind, v, label = '') => `<span class="money-in"><span>$</span><input type="number" step="0.01" inputmode="decimal" ${label ? `aria-label="${esc(label)}"` : ''} data-bind="${bind}" data-num value="${v ?? 0}"></span>`;
+const field = (label, inner, cls = '') => `<label class="field ${cls}">${label}${inner}</label>`;
+const dateIn = (bind, v, label) => `<input type="date" data-bind="${bind}" value="${v || ''}" ${label ? `aria-label="${esc(label)}"` : ''}>`;
+const del = (act, id, name) => `<button class="icon-btn danger" data-act="${act}" data-id="${id}" aria-label="Delete ${esc(name)}">${IC.x}</button>`;
+
+/* ---------- rendering ---------- */
+const VIEWS = { spending: vSpending, calendar: vCalendar, bills: vBills, debt: vDebt, invest: vInvest, goals: vGoals, accounts: vAccounts, settings: vSettings };
+const UPDATES = { spending: updSpending, calendar: updCalendar, bills: updBills, debt: updDebt, invest: updInvest, goals: updGoals, accounts: updAccounts };
+function render() {
+  T = todayISO();
+  if (!VIEWS[S.view]) S.view = 'spending';
+  const nav = Object.entries(NAV).map(([k, l]) => `<button data-act="nav" data-v="${k}" ${S.view === k ? 'aria-current="page"' : ''}>${IC[k]}<span class="long">${l}</span><span class="short">${SHORT[k] || l}</span></button>`).join('');
+  $('#nav').innerHTML = nav + `<button data-act="nav" data-v="settings" ${S.view === 'settings' ? 'aria-current="page"' : ''}>${IC.settings}<span>Settings</span></button>`;
+  $('#bnav').innerHTML = nav;
+  $('#topbar').innerHTML = `<h1>${TITLES[S.view]}</h1><div class="btn-row"><button class="btn primary" data-act="addSpend">${IC.plus}Add purchase</button><button class="icon-btn gear" data-act="nav" data-v="settings" aria-label="Settings">${IC.settings}</button></div>`;
+  $('#view').innerHTML = VIEWS[S.view]();
+  update();
+}
+function update() { (UPDATES[S.view] || (() => {}))(); }
+
+/* ---------- shared pieces ---------- */
+function payFields() {
+  return `<div class="fields">
+    ${field('Take-home per paycheck', moneyIn('pay.amount', S.pay.amount || ''))}
+    ${field('How often', `<select data-bind="pay.freq" data-rr>${opts(PAY_FREQ, S.pay.freq)}</select>`)}
+    ${S.pay.freq === 'semimonthly' ? '' : field('A recent or next payday', dateIn('pay.anchor', S.pay.anchor))}</div>`;
+}
+function purchaseForm(id, inModal) {
+  return `<form class="quick" id="${id}" autocomplete="off">
+    <div class="quick-row">
+      <span class="money-in big-in"><span>$</span><input name="amount" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0.00" aria-label="Amount spent"></span>
+      <input name="note" type="text" placeholder="What was it?" aria-label="What was it">
+      <input name="date" type="date" value="${T}" aria-label="Date">
+      ${inModal ? '' : '<button class="btn primary" type="submit">Add</button>'}</div>
+    <div class="chips" role="group" aria-label="Category">${Object.entries(SPEND_CATS).map(([k, l]) => `<button type="button" data-act="qcat" data-v="${k}" aria-pressed="${qCat === k}">${l}</button>`).join('')}</div>
+    ${inModal ? '<div class="btn-row end"><button type="button" class="btn" data-m="0">Cancel</button><button type="submit" class="btn primary">Add</button></div>' : ''}</form>`;
+}
+function addPurchase(form) {
+  const amt = parseFloat(form.amount.value), date = form.date.value;
+  if (!(amt > 0)) { toast('Type an amount first'); form.amount.focus(); return false; }
+  S.spends.push({ id: uid(), date: validDate(date) ? date : T, amount: r2(amt), cat: qCat, note: form.note.value.trim(), at: Date.now() });
+  S.lastCat = qCat; persist();
+  toast(`Added ${M(amt)} · ${SPEND_CATS[qCat]}`);
+  return true;
+}
+function spendRow(s) {
+  return `<div class="spend"><span class="tag">${SPEND_CATS[s.cat] || 'Other'}</span><span class="spend-note">${esc(s.note) || '<span class="muted">—</span>'}</span>
+    <b>${M(+s.amount)}</b><button class="icon-btn" data-act="editSpend" data-id="${s.id}" aria-label="Edit">✎</button>${del('delSpend', s.id, 'purchase')}</div>`;
+}
+
+/* ---------- Spending ---------- */
+const RANGES = { month: 'This month', last: 'Last month', period: 'This pay period', d90: 'Last 90 days' };
+function rangeDates() {
+  if (S.range === 'last') return [monthStart(T, -1), monthStart(T)];
+  if (S.range === 'period') { const p = payPeriod(S.pay, T); return [p.start, p.next]; }
+  if (S.range === 'd90') return [addDays(T, -89), addDays(T, 1)];
+  return [monthStart(T), monthStart(T, 1)];
+}
+function vSpending() {
+  if (!RANGES[S.range]) S.range = 'month';
+  const hero = isSetUp(S) ? `<section class="panel hero">
+      <p class="eyebrow">Safe to spend today</p><p class="big" id="safe"></p><p class="sub" id="safeSub"></p>
+      <div class="meter" aria-hidden="true"><div id="meterFill"></div><i id="meterNow"></i></div>
+      <p class="small muted" id="meterTxt"></p>
+      <details><summary class="small">How this is worked out</summary><div id="how"></div></details></section>`
+    : `<section class="panel stack"><h2>What’s safe to spend each day</h2>
+      <p class="muted">Add your take-home pay and you’ll see this every day. You can log purchases below either way.</p>
+      ${payFields()}<div><button class="btn primary" data-act="finishSetup">Save my pay</button></div></section>`;
+  return `${hero}
+    <section class="panel"><div class="panel-head"><h2>Add a purchase</h2></div>${purchaseForm('quickAdd')}</section>
+    <div class="seg" role="group" aria-label="Time range">${Object.entries(RANGES).map(([k, l]) => `<button data-act="range" data-v="${k}" aria-pressed="${S.range === k}">${l}</button>`).join('')}</div>
+    <div class="grid g2">
+      <section class="panel"><div class="panel-head"><h2>By category</h2><button class="btn sm" data-act="toggleLimits">${S.editLimits ? 'Done' : 'Set monthly limits'}</button></div>
+        <div class="stats" id="spStats"></div><div class="bars" id="catBars"></div></section>
+      <section class="panel"><div class="panel-head"><h2>Last 14 days</h2><p>Dashed line: your daily amount</p></div><div class="days" id="days"></div></section></div>
+    <section class="panel"><div class="panel-head"><h2>Purchases</h2><button class="btn sm" data-act="exportCsv">Download CSV</button></div><div id="spList"></div></section>`;
+}
+function updSpending() {
+  const T0 = T;
+  if (isSetUp(S) && $('#safe')) {
+    const b = budget(S, T0), p = b.period;
+    const safe = $('#safe'); safe.textContent = M(b.safeToday); safe.classList.toggle('neg', b.safeToday < -0.005);
+    $('#safeSub').innerHTML = b.spendable <= 0 ? `<span class="neg">Bills, debt, investing and goals take your whole paycheck.</span>`
+      : b.left >= 0 ? `<b>${M(b.left)}</b> left until payday on ${dayName(p.next)} · ${plural(p.daysLeft, 'day')}`
+      : `<span class="neg">You’re ${M(-b.left)} over for this pay period.</span> Payday is ${dayName(p.next)}.`;
+    $('#meterFill').style.width = (b.thisPeriod > 0 ? Math.min(100, b.spent / b.thisPeriod * 100) : 100) + '%';
+    $('#meterFill').classList.toggle('over', b.left < 0);
+    $('#meterNow').style.left = ((p.days - p.daysLeft) / p.days * 100) + '%';
+    $('#meterTxt').textContent = `Spent ${M(b.spent)} of ${M(Math.max(0, b.thisPeriod))} this pay period. The mark shows how far into it you are.`;
+    $('#how').innerHTML = [['Each paycheck', b.pay], ['Bills', -b.perCheck.bills], ['Debt payments', -b.perCheck.debt], ['Investing (from checking)', -b.perCheck.invest], ['Goals', -b.perCheck.goals]]
+      .map(([l, v]) => `<div class="kv"><span>${l}</span><b>${v < 0 ? '−' + M(-v) : M(v)}</b></div>`).join('')
+      + `<div class="kv total"><span>To spend each pay period</span><b>${M(b.spendable)}</b></div>`
+      + (b.partial < 1 ? `<div class="kv"><span>You started partway through this one, so it counts ${plural(Math.round(b.partial * p.days), 'day')} of ${p.days}</span><b>${M(b.thisPeriod)}</b></div>` : '')
+      + `<div class="kv"><span>Spent before today</span><b>−${M(b.spent - b.spentToday)}</b></div>
+         <div class="kv"><span>Split over ${plural(p.daysLeft, 'day')} left, minus today’s purchases</span><b>${M(b.safeToday)}</b></div>
+         <p class="small muted">Bills, debt and investing are averaged per paycheck so the daily number stays steady. The Calendar shows the real dates.</p>`;
+  }
+  const [from, to] = rangeDates(), sp = spendingBetween(S, from, to), isMonth = S.range === 'month';
+  $('#spStats').innerHTML = `<div class="stat"><span>Spent</span><b>${M(sp.total)}</b><small>${shortDate(from)} – ${shortDate(addDays(to, -1))}</small></div>
+    <div class="stat"><span>Per day</span><b>${M(sp.perDay)}</b></div><div class="stat"><span>Purchases</span><b>${sp.list.length}</b></div>`;
+  if (S.editLimits) {
+    $('#catBars').innerHTML = `<p class="small muted">Leave at 0 for no limit. Limits are per calendar month.</p>` + Object.entries(SPEND_CATS).map(([c, l]) => `<div class="bar-row"><span>${l}</span>${moneyIn('limit.' + c, S.limits[c] || 0, l + ' monthly limit')}<span></span></div>`).join('');
+  } else {
+    const cats = Object.keys(SPEND_CATS).map(c => [c, sp.byCat[c] || 0, isMonth ? +S.limits[c] || 0 : 0]).filter(([, v, lim]) => v > 0 || lim > 0).sort((a, b) => b[1] - a[1]);
+    const max = Math.max(1, ...cats.map(([, v, lim]) => Math.max(v, lim)));
+    $('#catBars').innerHTML = cats.map(([c, v, lim]) => {
+      const over = lim > 0 && v > lim;
+      return `<div class="bar-row"><span>${SPEND_CATS[c]}</span><div class="bar" title="${lim ? `${M(v)} of ${M(lim)}` : M(v)}"><div class="${over ? 'over' : ''}" style="width:${(lim ? Math.min(v, lim) / lim * 100 : v / max * 100)}%"></div></div>
+        <b class="${over ? 'neg' : ''}">${M0(v)}${lim ? `<small> / ${M0(lim)}</small>` : ''}</b></div>`;
+    }).join('') || '<p class="small muted">No purchases in this range yet.</p>';
+  }
+  const days = dailyTotals(S, T0, 14), perDay = isSetUp(S) ? Math.max(0, budget(S, T0).perDay) : 0, top = Math.max(perDay * 1.4, ...days.map(d => d.total), 1);
+  $('#days').innerHTML = days.map(d => `<div class="day" title="${dayName(d.date)}: ${M(d.total)}"><div class="col"><div style="height:${d.total / top * 100}%" class="${perDay && d.total > perDay ? 'over' : ''}"></div></div><span>${fmt(d.date, { weekday: 'narrow' })}</span></div>`).join('')
+    + (perDay ? `<i class="line" style="bottom:calc(18px + ${perDay / top} * (100% - 18px))"></i>` : '');
+  const byDay = {};
+  for (const s of sp.list.slice().sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : b.at - a.at)) (byDay[s.date] = byDay[s.date] || []).push(s);
+  $('#spList').innerHTML = Object.entries(byDay).map(([d, list]) => `<div class="day-group"><div class="day-head"><span>${d === T0 ? 'Today' : dayName(d)}</span><b>${M(list.reduce((t, s) => t + +s.amount, 0))}</b></div>${list.map(spendRow).join('')}</div>`).join('')
+    || '<p class="empty">Nothing logged in this range. Use “Add a purchase” above.</p>';
+}
+
+/* ---------- Calendar ---------- */
+function vCalendar() {
+  S.calMonth = validDate(S.calMonth) ? S.calMonth : monthStart(T);
+  S.calDay = validDate(S.calDay) ? S.calDay : T;
+  return `<section class="panel">
+      <div class="cal-head"><button class="icon-btn" data-act="calMove" data-v="-1" aria-label="Previous month">‹</button><h2>${monthYear(S.calMonth)}</h2><button class="icon-btn" data-act="calMove" data-v="1" aria-label="Next month">›</button><button class="btn sm" data-act="calToday">Today</button></div>
+      <div class="legend">${['pay', 'bill', 'debt', 'invest'].map(t => `<span><i class="dot ${t}"></i>${TYPE_LABEL[t]}</span>`).join('')}<span><i class="dot spent"></i>Spent</span></div>
+      <div class="stats" id="calTotals"></div>
+      <div class="cal" id="cal" role="grid"></div>
+      <p class="small" id="calLow"></p></section>
+    <section class="panel" id="calDay"></section>`;
+}
+function updCalendar() {
+  const cal = calendarMonth(S, S.calMonth, T), fc = isSetUp(S) ? forecast(S, T, 90) : null, buf = +S.buffer || 0;
+  const t = cal.totals;
+  $('#calTotals').innerHTML = [['Paychecks', t.pay, 'pos'], ['Bills', t.bill], ['Debt payments', t.debt], ['Investing', t.invest], ['Spent', t.spent]].map(([l, v, c]) => `<div class="stat"><span>${l}</span><b class="${c || ''}">${M0(v)}</b></div>`).join('');
+  $('#cal').innerHTML = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => `<div class="cal-dow">${d}</div>`).join('') + cal.days.map(d => {
+    const bal = fc ? fc.byDay[d.date] : undefined;
+    return `<button class="cal-day${d.inMonth ? '' : ' out'}${d.isToday ? ' today' : ''}${d.date === S.calDay ? ' sel' : ''}${bal !== undefined && bal < buf ? ' low' : ''}" data-act="calPick" data-v="${d.date}" aria-label="${dayName(d.date)}">
+      <span class="cal-num">${+d.date.slice(8)}</span>
+      <span class="cal-items">${d.events.filter(e => e.type !== 'goal').map(e => `<span class="ev ${e.type}"><span class="ev-name">${esc(e.name)}</span> <span class="ev-amt">${M0(Math.abs(e.amount))}</span></span>`).join('')}</span>
+      <span class="cal-dots">${d.events.filter(e => e.type !== 'goal').map(e => `<i class="dot ${e.type}"></i>`).join('')}${d.spent ? '<i class="dot spent"></i>' : ''}</span>
+      ${d.spent ? `<span class="cal-spent">${M0(d.spent)} spent</span>` : ''}</button>`;
+  }).join('');
+  $('#calLow').innerHTML = !fc ? '<span class="muted">Add your pay on Spending to see paydays and your checking balance here.</span>'
+    : `${fc.updated ? '' : '<span class="muted">Add your checking balance on Accounts to see real balances. </span>'}Over the next 90 days, checking is lowest on <b>${dayName(fc.low.date)}</b> at <b class="${fc.low.bal < buf ? 'neg' : ''}">${M(fc.low.bal)}</b>${fc.low.bal < buf ? `, under the ${M0(buf)} you want to keep. Days like that are marked in red.` : '.'}`;
+  const day = cal.days.find(x => x.date === S.calDay) || { date: S.calDay, events: calendarMonth(S, S.calDay, T).days.find(x => x.date === S.calDay)?.events || [] };
+  const purchases = S.spends.filter(s => s.date === S.calDay), bal = fc ? fc.byDay[S.calDay] : undefined;
+  $('#calDay').innerHTML = `<div class="panel-head"><h2>${fmt(S.calDay, { weekday: 'long', month: 'long', day: 'numeric' })}</h2>${bal !== undefined ? `<p>Checking at the end of the day: <b class="${bal < buf ? 'neg' : ''}">${M(bal)}</b>${S.calDay > T ? ' (estimate)' : ''}</p>` : ''}</div>
+    ${day.events.map(e => `<div class="kv"><span><i class="dot ${e.type}"></i>${esc(e.name)} <span class="muted small">${TYPE_LABEL[e.type]}</span></span><b class="${e.amount > 0 ? 'pos' : ''}">${e.amount > 0 ? '+' : '−'}${M(Math.abs(e.amount))}</b></div>`).join('')}
+    ${purchases.map(spendRow).join('')}
+    ${!day.events.length && !purchases.length ? '<p class="small muted">Nothing scheduled or spent this day.</p>' : ''}`;
+}
+
+/* ---------- Bills ---------- */
+const byNext = list => list.slice().sort((a, b) => (nextDate(a, T) || '9') < (nextDate(b, T) || '9') ? -1 : 1);
+function vBills() {
+  return `<section class="panel"><p id="billSummary"></p></section>
+    <section class="panel"><div class="panel-head"><h2>Your bills</h2><button class="btn sm" data-act="addBill">+ Add bill</button></div>
+      <p class="small muted" style="margin-bottom:6px">Rent, utilities, phone, insurance, subscriptions. Loans and cards go on <button class="link" data-act="nav" data-v="debt">Debt</button>; 401(k), IRA and brokerage on <button class="link" data-act="nav" data-v="invest">Investing</button>.</p>
+      ${byNext(S.bills).map(b => `<div class="item">
+        <div class="item-top"><input type="text" class="item-name" aria-label="Bill name" data-bind="bill.${b.id}.name" value="${esc(b.name)}">${del('delBill', b.id, b.name)}</div>
+        <div class="fields">${field('Amount', moneyIn(`bill.${b.id}.amount`, b.amount))}${field('How often', `<select data-bind="bill.${b.id}.freq">${opts(FREQ, b.freq)}</select>`)}
+          ${field('Next due', dateIn(`bill.${b.id}.due`, b.due))}${field('Category', `<select data-bind="bill.${b.id}.cat">${opts(BILL_CATS, b.cat)}</select>`)}</div>
+        <p class="small muted" data-next="${b.id}"></p></div>`).join('') || '<p class="empty">No bills yet.</p>'}</section>`;
+}
+function nextNote(item, amount, freq) {
+  const nx = nextDate({ freq, due: item.due }, T);
+  return (nx ? `Next ${dayName(nx)}` : 'Add a date to put it on the calendar') + (freq !== 'monthly' && amount ? ` · about ${M(monthlyOf({ amount, freq }))} a month` : '');
+}
+function updBills() {
+  const b = budget(S, T), byCat = {};
+  for (const x of S.bills) byCat[x.cat] = (byCat[x.cat] || 0) + monthlyOf(x);
+  $('#billSummary').innerHTML = S.bills.length ? `Bills cost about <b>${M(b.monthly.bills)}</b> a month${isSetUp(S) ? `, or <b>${M(b.perCheck.bills)}</b> from each paycheck` : ''}.
+    <span class="muted">${Object.entries(byCat).sort((a, c) => c[1] - a[1]).map(([c, v]) => `${BILL_CATS[c] || 'Other'} ${M0(v)}`).join(' · ')}</span>` : 'Add your regular bills and they’re set aside from each paycheck before your daily spending amount.';
+  for (const x of S.bills) { const el = $(`[data-next="${x.id}"]`); if (el) el.textContent = nextNote(x, x.amount, x.freq); }
+}
+
+/* ---------- Debt ---------- */
+function vDebt() {
+  return `<section class="panel"><div class="stats" id="debtStats"></div><p class="small" id="debtTip"></p></section>
+    <section class="panel"><div class="panel-head"><h2>What you owe</h2><button class="btn sm" data-act="addDebt">+ Add debt</button></div>
+      ${byNext(S.debts.map(d => ({ ...d, freq: d.freq || 'monthly' }))).map(d => `<div class="item">
+        <div class="item-top"><input type="text" class="item-name" aria-label="Debt name" data-bind="debt.${d.id}.name" value="${esc(d.name)}"><select aria-label="Kind" data-bind="debt.${d.id}.kind">${opts(DEBT_KINDS, d.kind)}</select>${del('delDebt', d.id, d.name)}</div>
+        <div class="fields">${field('Still owe', moneyIn(`debt.${d.id}.owed`, d.owed))}${field('Interest rate %', `<input type="number" step="0.01" data-bind="debt.${d.id}.apr" data-num value="${d.apr ?? 0}">`)}
+          ${field('Payment', moneyIn(`debt.${d.id}.payment`, d.payment))}${field('How often', `<select data-bind="debt.${d.id}.freq">${opts(FREQ, d.freq)}</select>`)}${field('Next due', dateIn(`debt.${d.id}.due`, d.due))}</div>
+        <p class="small" data-payoff="${d.id}"></p></div>`).join('') || '<p class="empty">No debts. Add a credit card, student loan, car loan…</p>'}</section>`;
+}
+function payoffText(d) {
+  if (!(+d.owed > 0)) return '<span class="pos">Paid off</span>';
+  const p = debtPayoff(d), monthly = monthlyOf({ amount: d.payment, freq: d.freq || 'monthly' });
+  if (p.months === Infinity) return `<span class="neg">${monthly > 0 ? 'This payment doesn’t cover the interest, so the balance never goes down.' : 'Add a payment to see the payoff date.'}</span>`;
+  return `Paid off <b>${monthYear(addDays(T, Math.round(p.months * 30.44)))}</b> (${plural(p.months, 'month')})${p.interest > 0.5 ? ` · <span class="neg">${M0(p.interest)}</span> in interest` : ''}`;
+}
+function updDebt() {
+  const s = debtSummary(S);
+  $('#debtStats').innerHTML = `<div class="stat"><span>Total owed</span><b class="${s.owed ? 'neg' : ''}">${M(s.owed)}</b></div><div class="stat"><span>Payments a month</span><b>${M(s.monthly)}</b></div>
+    <div class="stat"><span>Interest still to pay</span><b>${isFinite(s.interest) ? M0(s.interest) : '—'}</b><small>at these payments</small></div>
+    <div class="stat"><span>Debt-free</span><b>${!s.owed ? 'Now' : isFinite(s.months) ? monthYear(addDays(T, Math.round(s.months * 30.44))) : 'Never at these payments'}</b></div>`;
+  $('#debtTip').innerHTML = s.highest && +s.highest.apr > 0 && S.debts.filter(d => +d.owed > 0).length > 1 ? `Any extra money does the most good on <b>${esc(s.highest.name)}</b>: it has the highest rate (${s.highest.apr}%).` : '';
+  for (const d of S.debts) { const el = $(`[data-payoff="${d.id}"]`); if (el) el.innerHTML = payoffText(d) + `<span class="muted"> · ${nextNote(d, d.payment, d.freq || 'monthly')}</span>`; }
+}
+
+/* ---------- Investing ---------- */
+function vInvest() {
+  return `<section class="panel"><div class="stats" id="invStats"></div></section>
+    <section class="panel"><div class="panel-head"><h2>Your investments</h2><button class="btn sm" data-act="addInv">+ Add investment</button></div>
+      ${S.investments.map(i => `<div class="item">
+        <div class="item-top"><input type="text" class="item-name" aria-label="Investment name" data-bind="inv.${i.id}.name" value="${esc(i.name)}"><select aria-label="Kind" data-bind="inv.${i.id}.kind">${opts(INVEST_KINDS, i.kind)}</select>${del('delInv', i.id, i.name)}</div>
+        <div class="fields">${field('Balance now', moneyIn(`inv.${i.id}.balance`, i.balance))}${field('You put in', moneyIn(`inv.${i.id}.contrib`, i.contrib))}
+          ${field('How often', `<select data-bind="inv.${i.id}.freq">${opts(FREQ, i.freq || 'monthly')}</select>`)}${i.payroll ? '' : field('Next contribution', dateIn(`inv.${i.id}.due`, i.due))}</div>
+        <label class="check"><input type="checkbox" data-bind="inv.${i.id}.payroll" ${i.payroll ? 'checked' : ''}>Taken out of my paycheck before payday (like a 401(k))</label>
+        <p class="small muted" data-inv="${i.id}"></p></div>`).join('') || '<p class="empty">No investments yet. Add a 401(k), IRA, brokerage or crypto account.</p>'}</section>`;
+}
+function updInvest() {
+  const b = budget(S, T), w = worth(S), fromChecking = b.monthly.invest, payroll = b.monthly.payrollInvest;
+  $('#invStats').innerHTML = `<div class="stat"><span>Invested now</span><b>${M(w.invested)}</b></div>
+    <div class="stat"><span>Putting in each month</span><b>${M(fromChecking + payroll)}</b><small>${M0(fromChecking)} from checking · ${M0(payroll)} from your paycheck</small></div>
+    <div class="stat"><span>Per year</span><b>${M0((fromChecking + payroll) * 12)}</b></div>`;
+  for (const i of S.investments) {
+    const el = $(`[data-inv="${i.id}"]`); if (!el) continue;
+    el.textContent = i.payroll ? 'Already out of your take-home pay, so it doesn’t change your daily amount.' + (i.updatedAt ? ` Balance updated ${shortDate(iso(new Date(i.updatedAt)))}.` : '')
+      : +i.contrib > 0 ? nextNote(i, i.contrib, i.freq || 'monthly') + ' · comes out of checking' : 'No regular contribution.';
+  }
+}
+
+/* ---------- Goals ---------- */
+function vGoals() {
+  return `<section class="panel row-between"><p id="goalSummary"></p><button class="btn primary" data-act="addGoal">+ Add goal</button></section>
+    <div class="grid g3">${S.goals.map(g => `<section class="panel goal">
+      <div class="goal-head"><input type="text" aria-label="Goal name" data-bind="goal.${g.id}.name" value="${esc(g.name)}">${del('delGoal', g.id, g.name)}</div>
+      <div class="fields">${field('Goal', moneyIn(`goal.${g.id}.target`, g.target))}${field('Saved so far', moneyIn(`goal.${g.id}.saved`, g.saved))}${field('Want it by', dateIn(`goal.${g.id}.date`, g.date))}</div>
+      <div class="progress"><div data-gbar="${g.id}"></div></div>
+      ${field('Put in each paycheck', moneyIn(`goal.${g.id}.perCheck`, g.perCheck), 'per')}
+      <p class="small" data-gstatus="${g.id}"></p></section>`).join('') || '<p class="empty">No goals yet. An emergency fund is a good first one.</p>'}</div>`;
+}
+function updGoals() {
+  const b = budget(S, T);
+  $('#goalSummary').innerHTML = b.perCheck.goals ? `Goals take <b>${M(b.perCheck.goals)}</b> from each paycheck, about ${M(b.monthly.goals)} a month.` : 'Nothing goes to goals yet. Set an amount per paycheck on a goal.';
+  for (const g of S.goals) {
+    const st = goalStatus(g, T, S.pay), el = $(`[data-gstatus="${g.id}"]`); if (!el) continue;
+    $(`[data-gbar="${g.id}"]`).style.width = st.pct + '%';
+    const fix = st.needed > 0 && !st.onTrack ? `<button class="btn sm" data-act="fundGoal" data-id="${g.id}">Use ${M0(Math.ceil(st.needed))} per paycheck</button>` : '';
+    const add = st.per > 0 && !st.done ? `<button class="btn sm" data-act="creditGoal" data-id="${g.id}">I moved this paycheck’s ${M0(st.per)}</button>` : '';
+    const txt = st.done ? '<b class="pos">Fully saved.</b>'
+      : !st.due ? (st.eta ? `Done around <b>${monthYear(st.eta)}</b>.` : 'Pick a date to see what it takes.')
+      : !st.per ? `Needs <b>${M(st.needed)}</b> a paycheck to reach it by ${monthYear(st.due)}.`
+      : st.onTrack ? `On track: done by <b>${monthYear(st.eta)}</b>.`
+      : `At this pace it’s done <b class="neg">${st.eta ? monthYear(st.eta) : 'too far out'}</b>, after your ${monthYear(st.due)} date.`;
+    el.innerHTML = `${txt}<span class="btn-row">${fix}${add}</span>`;
+  }
+}
+
+/* ---------- Accounts ---------- */
+function vAccounts() {
+  return `<section class="panel"><div class="stats" id="worthStats"></div></section>
+    <div class="grid g2">
+      <section class="panel"><div class="panel-head"><h2>Checking & savings</h2></div>
+        ${S.accounts.map(a => `<div class="acct">
+          <input type="text" aria-label="Account name" data-bind="acct.${a.id}.name" value="${esc(a.name)}">
+          <select aria-label="Kind" data-bind="acct.${a.id}.kind">${opts(CASH_KINDS, a.kind)}</select>
+          ${moneyIn(`acct.${a.id}.balance`, a.balance, a.name + ' balance')}${del('delAcct', a.id, a.name)}
+          <span class="small muted acct-upd" data-upd="${a.id}"></span></div>`).join('')}
+        <button class="btn sm add" data-act="addAcct">+ Add account</button>
+        <p class="small muted" style="margin-top:10px">Investments are on <button class="link" data-act="nav" data-v="invest">Investing</button> and loans on <button class="link" data-act="nav" data-v="debt">Debt</button>. They count toward net worth here.</p></section>
+      <section class="panel"><div class="panel-head"><h2>Net worth over time</h2></div><div id="nwChart"></div></section></div>`;
+}
+function updAccounts() {
+  const w = worth(S), b = isSetUp(S) ? budget(S, T) : null;
+  const monthlyOut = b ? b.monthly.bills + b.monthly.debt + Math.max(0, b.monthly.spending) : 0;
+  $('#worthStats').innerHTML = `<div class="stat"><span>Cash</span><b>${M(w.cash)}</b><small>checking and savings</small></div><div class="stat"><span>Investments</span><b>${M(w.invested)}</b></div>
+    <div class="stat"><span>Debt</span><b class="${w.owe ? 'neg' : ''}">${M(w.owe)}</b></div><div class="stat"><span>Net worth</span><b class="${w.net < 0 ? 'neg' : 'pos'}">${M(w.net)}</b></div>
+    <div class="stat"><span>Cash cushion</span><b>${monthlyOut > 0 ? (Math.floor(w.cash / monthlyOut * 10) / 10) + ' months' : '—'}</b><small>cash ÷ a month of bills, debt and spending</small></div>`;
+  for (const a of S.accounts) { const el = $(`[data-upd="${a.id}"]`); if (el) el.textContent = a.updatedAt ? 'Updated ' + shortDate(iso(new Date(a.updatedAt))) : ''; }
+  $('#nwChart').innerHTML = nwChart();
+}
+function nwChart() {
+  const pts = S.snapshots; if (pts.length < 2) return '<p class="small muted">Each day you update a balance, that day’s net worth is saved. The chart appears after two days.</p>';
+  const W = 600, H = 200, P = 8, t0 = parse(pts[0].date).getTime(), t1 = parse(pts[pts.length - 1].date).getTime();
+  const vals = pts.map(p => p.net), pad = (Math.max(...vals) - Math.min(...vals)) * .15 || 100, lo = Math.min(...vals) - pad, hi = Math.max(...vals) + pad;
+  const x = p => P + (parse(p.date).getTime() - t0) / (t1 - t0 || 1) * (W - 2 * P), y = v => P + (hi - v) / (hi - lo) * (H - 2 * P);
+  return `<svg class="nw" viewBox="0 0 ${W} ${H}" role="img" aria-label="Net worth from ${M0(vals[0])} to ${M0(vals[vals.length - 1])}">
+    ${lo < 0 && hi > 0 ? `<line x1="${P}" x2="${W - P}" y1="${y(0)}" y2="${y(0)}" class="zero"/>` : ''}<polyline points="${pts.map(p => `${x(p).toFixed(1)},${y(p.net).toFixed(1)}`).join(' ')}"/>
+    ${pts.map(p => `<circle cx="${x(p).toFixed(1)}" cy="${y(p.net).toFixed(1)}" r="3"><title>${shortDate(p.date)}: ${M0(p.net)}</title></circle>`).join('')}</svg>
+    <div class="row-between small muted"><span>${shortDate(pts[0].date)} · ${M0(vals[0])}</span><span>${shortDate(pts[pts.length - 1].date)} · <b class="${vals[vals.length - 1] < 0 ? 'neg' : 'pos'}">${M0(vals[vals.length - 1])}</b></span></div>`;
+}
+
+/* ---------- Settings ---------- */
+const PALETTES = { french: 'The French Dispatch', budapest: 'The Grand Budapest Hotel', moonrise: 'Moonrise Kingdom', tenenbaums: 'The Royal Tenenbaums', aquatic: 'The Life Aquatic', fox: 'Fantastic Mr. Fox', asteroid: 'Asteroid City', darjeeling: 'The Darjeeling Limited' };
+let look = ls.get(PAL_KEY) || ls.get('daybook-pal') || 'french', theme = ls.get(THEME_KEY) || ls.get('daybook-theme') || 'dark';
+if (!PALETTES[look]) look = 'french';
+function applyLook() { const r = document.documentElement; r.setAttribute('data-pal', look); if (theme === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', theme); }
+function vSettings() {
+  return `<div class="grid g2">
+    <section class="panel stack"><h2>Your pay</h2>${payFields()}
+      ${field('Always keep in checking', moneyIn('buffer', S.buffer), 'narrow')}
+      <p class="small muted">The calendar marks days when checking is headed below this.</p></section>
+    <section class="panel stack"><h2>Look</h2><div class="fields">
+      ${field('Colors', `<select id="palSel">${opts(PALETTES, look)}</select>`)}${field('Day or night', `<select id="themeSel">${opts({ auto: 'Match this device', light: 'Day', dark: 'Night' }, theme)}</select>`)}</div></section>
+    <section class="panel stack"><h2>Backup</h2>
+      <p class="small muted">Everything is saved in this browser only. To use it on another device, download a backup here and import it there.</p>
+      <div class="btn-row"><button class="btn primary" data-act="exportJson">Download backup</button><button class="btn" data-act="copyJson">Copy backup</button><button class="btn" data-act="exportCsv">Purchases as CSV</button></div>
+      ${field('Import a backup', '<input type="file" id="impFile" accept=".json,application/json">')}
+      <textarea id="impText" placeholder="Or paste backup text here"></textarea>
+      <div><button class="btn" data-act="importText">Import pasted backup</button></div></section>
+    <section class="panel stack"><h2>Start over</h2><p class="small muted">Deletes your pay, bills, debts, investments, goals, accounts and every purchase on this device.</p><div><button class="btn danger" data-act="reset">Start over</button></div></section></div>`;
+}
+function download(name, text, type) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+const csv = rows => rows.map(r => r.map(v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v).join(',')).join('\n');
+async function importText(txt) {
+  let st = null; try { st = load(JSON.parse(txt)); } catch (e) {}
+  if (!st) { toast('That isn’t a backup from this app.'); return; }
+  if (!await confirmAct('Replace everything on this device with this backup?')) return;
+  S = st; S.view = 'spending'; persist(); render(); toast('Backup imported');
+}
+
+/* ---------- dialogs ---------- */
+function modal(html, onOpen) {
+  return new Promise(res => {
+    const o = document.createElement('div'); o.className = 'modal-bg';
+    o.innerHTML = `<div class="modal" role="dialog" aria-modal="true">${html}</div>`;
+    const done = v => { o.remove(); document.removeEventListener('keydown', key); res(v); };
+    const key = ev => { if (ev.key === 'Escape') done(null); };
+    o.addEventListener('click', ev => { const b = ev.target.closest('[data-m]'); if (b) { ev.stopPropagation(); done(b.dataset.m === '1' ? o : b.dataset.m === 'del' ? 'del' : null); } else if (ev.target === o) done(null); });
+    o.addEventListener('submit', ev => { ev.preventDefault(); ev.stopPropagation(); done(o); });
+    document.addEventListener('keydown', key); document.body.appendChild(o); (onOpen || (() => o.querySelector('[data-m="1"]').focus()))(o);
+  });
+}
+const confirmAct = async msg => !!await modal(`<p>${esc(msg)}</p><div class="btn-row end"><button class="btn" data-m="0">Cancel</button><button class="btn primary" data-m="1">Continue</button></div>`);
+async function addSpendModal() {
+  const r = await modal(`<h2 style="margin-bottom:12px">Add a purchase</h2>${purchaseForm('modalAdd', true)}`, o => o.querySelector('[name=amount]').focus());
+  if (r && r !== 'del' && addPurchase(r.querySelector('form'))) { persist(); render(); }
+}
+async function editSpend(id) {
+  const s = S.spends.find(x => x.id === id); if (!s) return;
+  const r = await modal(`<form class="stack"><h2>Edit purchase</h2><div class="fields">
+      ${field('Amount', `<span class="money-in"><span>$</span><input name="amount" type="number" step="0.01" inputmode="decimal" value="${s.amount}"></span>`)}
+      ${field('Category', `<select name="cat">${opts(SPEND_CATS, s.cat)}</select>`)}${field('Date', `<input name="date" type="date" value="${s.date}">`)}</div>
+      ${field('Note', `<input name="note" type="text" value="${esc(s.note)}">`)}
+      <div class="btn-row end"><button type="button" class="btn danger" data-m="del">Delete</button><button type="button" class="btn" data-m="0">Cancel</button><button type="submit" class="btn primary">Save</button></div></form>`,
+    o => o.querySelector('[name=amount]').focus());
+  if (r === 'del') S.spends = S.spends.filter(x => x !== s);
+  else if (r) { const f = r.querySelector('form'), a = parseFloat(f.amount.value); if (a > 0) s.amount = r2(a); s.cat = f.cat.value; s.note = f.note.value.trim(); if (validDate(f.date.value)) s.date = f.date.value; }
+  else return;
+  persist(); render();
+}
+
+/* ---------- editing ---------- */
+const LISTS = { bill: () => S.bills, debt: () => S.debts, inv: () => S.investments, acct: () => S.accounts, goal: () => S.goals };
+function bindTarget(path) {
+  const p = path.split('.');
+  if (p[0] === 'pay') return [S.pay, p[1]];
+  if (p[0] === 'limit') return [S.limits, p[1]];
+  if (p.length === 1) return [S, p[0]];
+  return [LISTS[p[0]] && LISTS[p[0]]().find(x => x.id === p[1]), p[2]];
+}
+function setBind(el) {
+  const path = el.dataset.bind, [o, key] = bindTarget(path); if (!o) return;
+  o[key] = el.type === 'checkbox' ? el.checked : el.hasAttribute('data-num') ? (isFinite(parseFloat(el.value)) ? parseFloat(el.value) : 0) : el.value;
+  if (key === 'balance') { o.updatedAt = Date.now(); snapshot(); }
+  if (path.startsWith('debt.') && key === 'owed') snapshot();
+}
+document.addEventListener('input', ev => {
+  const el = ev.target; if (!el.dataset.bind || el.tagName === 'SELECT' || el.type === 'checkbox') return;
+  if (el.type === 'date' && !el.value) return;
+  setBind(el); persist(); update();
+});
+document.addEventListener('change', ev => {
+  const el = ev.target;
+  if (el.id === 'palSel') { look = el.value; ls.set(PAL_KEY, look); applyLook(); return; }
+  if (el.id === 'themeSel') { theme = el.value; ls.set(THEME_KEY, theme); applyLook(); return; }
+  if (el.id === 'impFile') { const f = el.files[0]; if (f) f.text().then(importText); return; }
+  if (!el.dataset.bind || !(el.tagName === 'SELECT' || el.type === 'checkbox')) return;
+  setBind(el);
+  if (el.dataset.bind === 'pay.freq') S.pay.anchor = el.value === 'semimonthly' ? '2026-01-15' : S.pay.anchor === '2026-01-15' ? '' : S.pay.anchor; // 15th & last day need no date
+  persist();
+  if (el.hasAttribute('data-rr') || el.type === 'checkbox') render(); else update();
+});
+document.addEventListener('submit', ev => {
+  if (ev.target.id !== 'quickAdd') return;
+  ev.preventDefault();
+  const f = ev.target;
+  if (addPurchase(f)) { f.amount.value = ''; f.note.value = ''; f.date.value = T; update(); f.amount.focus(); }
+});
+
+document.addEventListener('click', async ev => {
+  const el = ev.target.closest('[data-act]'); if (!el) return;
+  const { act, v, id } = el.dataset;
+  const confirmDel = async (list, name) => { const x = LISTS[list]().find(y => y.id === id); if (!x || !await confirmAct(`Delete “${x.name}”?`)) return false; const arr = LISTS[list](); arr.splice(arr.indexOf(x), 1); snapshot(); return true; };
+  switch (act) {
+    case 'nav': S.view = v; persist(); render(); window.scrollTo(0, 0); return;
+    case 'addSpend': addSpendModal(); return;
+    case 'qcat': { qCat = v; const scope = el.closest('form'); $$('[data-act="qcat"]', scope).forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); scope.amount.focus(); return; }
+    case 'finishSetup': if (!isSetUp(S)) { toast('Add your take-home pay and a payday'); return; } S.started = S.started || T; break;
+    case 'range': S.range = v; break;
+    case 'toggleLimits': S.editLimits = !S.editLimits; break;
+    case 'editSpend': editSpend(id); return;
+    case 'delSpend': S.spends = S.spends.filter(x => x.id !== id); toast('Deleted'); break;
+    case 'calMove': S.calMonth = monthStart(S.calMonth, +v); break;
+    case 'calToday': S.calMonth = monthStart(T); S.calDay = T; break;
+    case 'calPick': S.calDay = v; if (v.slice(0, 7) !== S.calMonth.slice(0, 7)) S.calMonth = monthStart(v); break;
+    case 'addBill': S.bills.push({ id: uid(), name: 'New bill', amount: 0, freq: 'monthly', due: addDays(T, 7), cat: 'other' }); break;
+    case 'addDebt': S.debts.push({ id: uid(), name: 'New debt', kind: 'card', owed: 0, apr: 0, payment: 0, freq: 'monthly', due: addDays(T, 14) }); break;
+    case 'addInv': S.investments.push({ id: uid(), name: 'New investment', kind: 'brokerage', balance: 0, contrib: 0, freq: 'monthly', due: addDays(T, 14), payroll: false, updatedAt: 0 }); break;
+    case 'addAcct': S.accounts.push({ id: uid(), name: 'New account', kind: 'savings', balance: 0, updatedAt: 0 }); break;
+    case 'addGoal': S.goals.push({ id: uid(), name: S.goals.length ? 'New goal' : 'Emergency fund', target: 1000, saved: 0, date: addDays(T, 365), perCheck: 0 }); break;
+    case 'delBill': if (!await confirmDel('bill')) return; break;
+    case 'delDebt': if (!await confirmDel('debt')) return; break;
+    case 'delInv': if (!await confirmDel('inv')) return; break;
+    case 'delAcct': if (!await confirmDel('acct')) return; break;
+    case 'delGoal': if (!await confirmDel('goal')) return; break;
+    case 'fundGoal': { const g = S.goals.find(x => x.id === id); g.perCheck = Math.ceil(goalStatus(g, T, S.pay).needed); break; }
+    case 'creditGoal': { const g = S.goals.find(x => x.id === id); g.saved = r2(Math.min(+g.target || Infinity, (+g.saved || 0) + (+g.perCheck || 0))); toast(`${g.name}: ${M0(g.saved)} saved`); break; }
+    case 'exportJson': download(`my-money-backup-${T}.json`, JSON.stringify(S, null, 2), 'application/json'); return;
+    case 'exportCsv': download(`my-money-purchases-${T}.csv`, csv([['Date', 'Category', 'Note', 'Amount'], ...S.spends.slice().sort((a, b) => a.date < b.date ? -1 : 1).map(s => [s.date, SPEND_CATS[s.cat] || 'Other', s.note || '', s.amount])]), 'text/csv'); return;
+    case 'copyJson': try { await navigator.clipboard.writeText(JSON.stringify(S)); toast('Backup copied'); } catch (e) { const t = $('#impText'); t.value = JSON.stringify(S); t.select(); toast('Copy the selected text'); } return;
+    case 'importText': importText($('#impText').value); return;
+    case 'reset': if (!await confirmAct('Delete everything in My Money on this device? Download a backup first if you might want it.')) return; S = defaultState(); toast('Started over'); break;
+    default: return;
+  }
+  persist(); render();
+});
+// Roll over to a new day if the app stays open past midnight
+document.addEventListener('visibilitychange', () => { if (!document.hidden && todayISO() !== T) render(); });
+
+applyLook();
+if (!ls.get(KEY) && ls.get(OLD_KEY)) persist(); // carry Daybook data over to the new name
+render();

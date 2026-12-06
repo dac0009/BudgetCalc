@@ -8,7 +8,7 @@ html = f'''<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>The Daybook</title>
+<title>My Money</title>
 <meta name="theme-color" content="#121519">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18,7 +18,7 @@ html = f'''<!DOCTYPE html>
 <body>
 <div class="app">
   <aside class="side">
-    <div class="brand"><svg class="brand-mark" viewBox="0 0 34 34" aria-hidden="true"><rect x="5" y="3" width="24" height="28" rx="2" fill="var(--accent)"/><rect x="5" y="3" width="5" height="28" fill="var(--second)"/><path d="M14 11h10M14 16h10M14 21h6" stroke="var(--bg)" stroke-width="1.6"/></svg><div><b>Daybook</b><span>A personal ledger</span></div></div>
+    <div class="brand"><svg class="brand-mark" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="15" fill="var(--accent)"/><circle cx="17" cy="17" r="11" fill="none" stroke="var(--bg)" stroke-width="1.2"/><text x="17" y="23.5" text-anchor="middle" font-family="Georgia,serif" font-size="18" font-weight="700" fill="var(--bg)">$</text></svg><div><b>My Money</b><span>Spending, bills, debt &amp; investing</span></div></div>
     <nav class="nav" id="nav" aria-label="Sections"></nav>
     <span id="saved" class="saved">Saved on this device</span>
   </aside>
