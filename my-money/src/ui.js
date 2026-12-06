@@ -69,12 +69,44 @@ function render() {
 function update() { (UPDATES[S.view] || (() => {}))(); }
 
 /* ---------- shared pieces ---------- */
-function paycheckForm() {
-  return `<form class="paycheck-form" id="payAdd" autocomplete="off">
-    ${field('What landed in your account', `<span class="money-in"><span>$</span><input name="amount" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0.00"></span>`)}
-    ${field('Date', `<input name="date" type="date" value="${T}">`)}
-    ${field('Note (optional)', '<input name="note" type="text" placeholder="e.g. overtime">')}
-    <button class="btn primary" type="submit">Add paycheck</button></form>`;
+const dedSum = deds => Object.values(deds || {}).reduce((t, v) => t + (+v || 0), 0);
+/** Deductions on your most recent paycheck that has them: most don't change, so new paychecks start from these. */
+function lastDeds() { const p = payInfo(S).list.slice().reverse().find(x => x.deds && Object.keys(x.deds).length); return p ? p.deds : {}; }
+function paycheckFields(p, withDeds) {
+  const deds = p ? (p.deds || {}) : lastDeds(), prefilled = !p && Object.keys(deds).length;
+  const calc = p && +p.gross > 0 && Math.abs(+p.gross - dedSum(p.deds) - +p.amount) < 0.01;   // take-home came from gross − deductions
+  const money = (name, v, ph = '0.00', extra = '') => `<span class="money-in"><span>$</span><input name="${name}" type="number" step="0.01" min="0" inputmode="decimal" placeholder="${ph}" value="${v ?? ''}" ${extra}></span>`;
+  const groups = Object.entries(DED_GROUPS).map(([g, label]) => {
+    const ts = S.deductionTypes.filter(t => t.group === g);
+    return ts.length ? `<div class="ded-group"><p class="ded-group-name">${label}</p><div class="ded-grid">${ts.map(t => `<label class="ded"><span>${esc(t.name)}</span>${money('ded-' + t.id, deds[t.id])}</label>`).join('')}</div></div>` : '';
+  }).join('');
+  return `<div class="paycheck-form">
+      ${field('Date', `<input name="date" type="date" value="${p ? p.date : T}">`)}
+      ${withDeds ? field('Gross pay', money('gross', p && +p.gross ? p.gross : '', 'optional')) : ''}
+      ${field('Take-home (what landed)', money('amount', p ? p.amount : '', '0.00', p && !calc ? 'data-manual="1"' : ''))}
+      ${field('Note (optional)', `<input name="note" type="text" placeholder="e.g. overtime" value="${esc(p?.note || '')}">`)}</div>
+    ${withDeds && S.deductionTypes.length ? `<details class="ded-box" open><summary>Deductions <span class="muted small">${prefilled ? '· filled in from your last paycheck' : '· optional'}</span></summary>${groups}</details>
+      <p class="small" data-ded-check></p>` : ''}`;
+}
+function paycheckForm(withDeds = true) {
+  return `<form class="stack pay-add" id="payAdd" autocomplete="off">${paycheckFields(null, withDeds)}<div><button class="btn primary" type="submit">Add paycheck</button></div></form>`;
+}
+/** Keep take-home = gross − deductions while you type (unless you typed take-home yourself), and show the check. */
+function payCalc(f) {
+  if (!f || !f.amount) return;
+  const tot = S.deductionTypes.reduce((t, x) => t + (parseFloat(f['ded-' + x.id]?.value) || 0), 0);
+  const gross = parseFloat(f.gross?.value) || 0, net = f.amount;
+  if (gross > 0 && !net.dataset.manual) net.value = (gross - tot).toFixed(2);
+  const out = f.querySelector('[data-ded-check]'); if (!out) return;
+  const diff = gross > 0 && net.value !== '' ? gross - tot - parseFloat(net.value) : 0;
+  out.innerHTML = tot || gross ? `Deductions <b>${M(tot)}</b>${gross > 0 ? ` · gross − deductions = <b>${M(gross - tot)}</b>` : ''}${Math.abs(diff) > 0.009 ? ` · <span class="warn">take-home is ${M(Math.abs(diff))} ${diff > 0 ? 'less than that. A deduction may be missing.' : 'more than that. A deduction may be too high.'}</span>` : ''}` : '';
+}
+function readPaycheck(f) {
+  const gross = parseFloat(f.gross?.value) || 0, deds = {};
+  for (const t of S.deductionTypes) { const v = parseFloat(f['ded-' + t.id]?.value); if (v > 0) deds[t.id] = r2(v); }
+  let amount = parseFloat(f.amount.value);
+  if (!(amount > 0) && gross > 0) amount = gross - dedSum(deds);
+  return { date: validDate(f.date.value) ? f.date.value : T, amount: r2(amount), gross: gross > 0 ? r2(gross) : 0, deds, note: f.note.value.trim() };
 }
 const freqWord = f => ({ weekly: 'every week', biweekly: 'every 2 weeks', semimonthly: 'twice a month (15th & last day)', monthly: 'once a month' }[f] || '');
 function purchaseForm(id, inModal) {
@@ -117,7 +149,7 @@ function vSpending() {
       <details><summary class="small">How this is worked out</summary><div id="how"></div></details></section>`
     : `<section class="panel stack"><h2>What’s safe to spend each day</h2>
       <p class="muted">${payInfo(S).list.length === 1 ? 'Got it. Add one more paycheck so the app can tell how often you’re paid, or pick it on the Income page.' : 'Add your recent paychecks, exactly what landed in your account, and the app works out your average and how often you’re paid. You can log purchases below either way.'}</p>
-      ${paycheckForm()}<p class="small"><button class="link" data-act="nav" data-v="income">See all paychecks</button></p></section>`;
+      ${paycheckForm(false)}<p class="small"><button class="link" data-act="nav" data-v="income">Add gross pay and deductions on the Income page</button></p></section>`;
   return `${hero}
     <section class="panel"><div class="panel-head"><h2>Add a purchase</h2></div>${purchaseForm('quickAdd')}</section>
     <div class="seg" role="group" aria-label="Time range">${Object.entries(RANGES).map(([k, l]) => `<button data-act="range" data-v="${k}" aria-pressed="${S.range === k}">${l}</button>`).join('')}</div>
@@ -175,18 +207,24 @@ function vIncome() {
   const info = payInfo(S), list = info.list.slice().reverse();
   const autoLabel = `Automatic${info.detected ? `: ${freqWord(info.detected)}` : ' (needs 2 paychecks)'}`;
   return `<section class="panel"><div class="stats" id="payStats"></div><p class="small" id="payNote"></p></section>
+    <section class="panel" id="dedSummary"></section>
+    <section class="panel"><div class="panel-head"><h2>Add a paycheck</h2></div>${paycheckForm()}</section>
     <div class="grid g2">
-      <section class="panel"><div class="panel-head"><h2>Add a paycheck</h2></div>${paycheckForm()}
-        <div class="fields" style="margin-top:18px">
+      <section class="panel"><div class="panel-head"><h2>Pay settings</h2></div>
+        <div class="fields">
           ${field('How often you’re paid', `<select data-bind="payFreq" data-rr>${opts({ auto: autoLabel, weekly: 'Every week', biweekly: 'Every 2 weeks', semimonthly: 'Twice a month (15th & last day)', monthly: 'Once a month' }, S.payFreq || 'auto')}</select>`)}
           ${field('Average uses', `<select data-bind="avgOver" data-rr>${opts({ 3: 'Last 3 paychecks', 6: 'Last 6 paychecks', 12: 'Last 12 paychecks', all: 'Every paycheck' }, String(S.avgOver || 6))}</select>`)}</div></section>
       <section class="panel"><div class="panel-head"><h2>Recent paychecks</h2><p>Dashed line: your average</p></div><div class="days pay-chart" id="payChart"></div></section></div>
     <section class="panel"><div class="panel-head"><h2>All paychecks</h2><p>${plural(list.length, 'paycheck')}</p></div>
       ${list.map(p => `<div class="pay-row">
-        <input type="date" aria-label="Paycheck date" data-bind="pc.${p.id}.date" value="${p.date}">
-        ${moneyIn(`pc.${p.id}.amount`, p.amount, 'Paycheck amount')}
-        <input type="text" aria-label="Note" placeholder="Note" data-bind="pc.${p.id}.note" value="${esc(p.note)}">
-        ${del('delPc', p.id, 'paycheck')}</div>`).join('') || '<p class="empty">No paychecks yet. Add your last few above: the more you add, the better the average.</p>'}</section>`;
+        <span class="pay-date">${dayName(p.date)}${p.note ? ` <span class="tag">${esc(p.note)}</span>` : ''}</span>
+        <span class="small muted">${+p.gross ? `Gross ${M(+p.gross)}` : ''}${dedSum(p.deds) ? ` · deductions −${M(dedSum(p.deds))}` : ''}</span>
+        <b>${M(+p.amount)}</b>
+        <button class="icon-btn" data-act="editPc" data-id="${p.id}" aria-label="Edit paycheck">✎</button>${del('delPc', p.id, 'paycheck')}</div>`).join('') || '<p class="empty">No paychecks yet. Add your last few above: the more you add, the better the average.</p>'}</section>
+    <section class="panel"><div class="panel-head"><h2>Your deductions</h2><button class="btn sm" data-act="addDed">+ Add deduction</button></div>
+      <p class="small muted" style="margin-bottom:6px">These appear when you add a paycheck. Rename, regroup, add or remove them when your paystub changes.</p>
+      ${S.deductionTypes.map(t => `<div class="ded-row"><input type="text" aria-label="Deduction name" data-bind="ded.${t.id}.name" value="${esc(t.name)}">
+        <select aria-label="Group" data-bind="ded.${t.id}.group" data-rr>${opts(DED_GROUPS, t.group)}</select>${del('delDed', t.id, t.name)}</div>`).join('') || '<p class="small muted">No deductions listed.</p>'}</section>`;
 }
 function updIncome() {
   const info = payInfo(S), ok = isSetUp(S);
@@ -200,6 +238,19 @@ function updIncome() {
   $('#payNote').innerHTML = info.source === 'estimate' ? `You set ${M(info.amount)} per paycheck earlier. Add your real paychecks and their average takes over.`
     : info.list.length === 1 && !info.freq ? 'Add one more paycheck so the app can tell how often you’re paid, or choose it below.'
     : info.source === 'paychecks' ? 'Your daily spending amount uses the real paycheck for the pay period you’re in, and this average for paychecks that haven’t come yet.' : '';
+  const ds = deductionSummary(S), box = $('#dedSummary');
+  if (!ds) box.innerHTML = `<div class="panel-head"><h2>Where your gross pay goes</h2></div><p class="small muted">Add gross pay and deductions to a paycheck (or edit an old one) to see your taxes, health insurance and pension here.</p>`;
+  else {
+    const gross = ds.gross || ds.total + ds.net, parts = [['tax', ds.byGroup.tax || 0], ['health', ds.byGroup.health || 0], ['retirement', ds.byGroup.retirement || 0], ['other', ds.byGroup.other || 0], ['net', ds.net]];
+    const pct = v => gross ? ` <small>${Math.round(v / gross * 1000) / 10}%</small>` : '';
+    box.innerHTML = `<div class="panel-head"><h2>Where your gross pay goes</h2><p>Average of ${plural(ds.count, 'paycheck')} with details</p></div>
+      <div class="gross-bar">${parts.filter(([, v]) => v > 0).map(([k, v]) => `<div class="seg-${k}" style="flex-grow:${v}" title="${k === 'net' ? 'Take-home' : DED_GROUPS[k]}: ${M(v)}"></div>`).join('')}</div>
+      <div class="stats">${ds.gross ? `<div class="stat"><span>Gross pay</span><b>${M(ds.gross)}</b></div>` : ''}
+        ${parts.filter(([k, v]) => v > 0).map(([k, v]) => `<div class="stat key-${k}"><span>${k === 'net' ? 'Take-home' : DED_GROUPS[k]}</span><b>${M(v)}</b>${k === 'tax' && ds.taxRate ? `<small>${Math.round(ds.taxRate * 1000) / 10}% of gross</small>` : gross ? `<small>${Math.round(v / gross * 1000) / 10}% of gross</small>` : ''}</div>`).join('')}</div>
+      <details><summary class="small">Each deduction</summary>${ds.byType.filter(t => t.avg > 0).sort((a, b) => b.avg - a.avg).map(t => `<div class="kv"><span>${esc(t.name)} <span class="muted small">${DED_GROUPS[t.group]}</span></span><b>${M(t.avg)}</b></div>`).join('')}
+        <div class="kv total"><span>All deductions</span><b>${M(ds.total)}</b></div></details>`;
+  }
+  payCalc($('#payAdd'));
   const recent = info.list.slice(-12), top = Math.max(1, ...recent.map(p => +p.amount)) * 1.1;
   $('#payChart').style.gridTemplateColumns = `repeat(${Math.max(recent.length, 1)},1fr)`;
   $('#payChart').innerHTML = recent.length ? recent.map(p => `<div class="day" title="${dayName(p.date)}: ${M(+p.amount)}${p.note ? ' · ' + esc(p.note) : ''}"><div class="col"><div style="height:${p.amount / top * 100}%"></div></div><span>${fmt(p.date, { month: 'numeric', day: 'numeric' })}</span></div>`).join('')
@@ -304,7 +355,8 @@ function updInvest() {
   const b = budget(S, T), w = worth(S), fromChecking = b.monthly.invest, payroll = b.monthly.payrollInvest;
   $('#invStats').innerHTML = `<div class="stat"><span>Invested now</span><b>${M(w.invested)}</b></div>
     <div class="stat"><span>Putting in each month</span><b>${M(fromChecking + payroll)}</b><small>${M0(fromChecking)} from checking · ${M0(payroll)} from your paycheck</small></div>
-    <div class="stat"><span>Per year</span><b>${M0((fromChecking + payroll) * 12)}</b></div>`;
+    <div class="stat"><span>Per year</span><b>${M0((fromChecking + payroll) * 12)}</b></div>`
+    + (() => { const ds = deductionSummary(S); return ds && ds.retirementMonthly > 0 ? `<div class="stat"><span>Pension from paychecks</span><b>${M0(ds.retirementMonthly)}/mo</b><small>from your paystub deductions</small></div>` : ''; })();
   for (const i of S.investments) {
     const el = $(`[data-inv="${i.id}"]`); if (!el) continue;
     el.textContent = i.payroll ? 'Already out of your take-home pay, so it doesn’t change your daily amount.' + (i.updatedAt ? ` Balance updated ${shortDate(iso(new Date(i.updatedAt)))}.` : '')
@@ -427,6 +479,16 @@ async function addSpendModal() {
   const r = await modal(`<h2 style="margin-bottom:12px">Add a purchase</h2>${purchaseForm('modalAdd', true)}`, o => o.querySelector('[name=amount]').focus());
   if (r && r !== 'del' && addPurchase(r.querySelector('form'))) { persist(); render(); }
 }
+async function editPaycheck(id) {
+  const p = S.paychecks.find(x => x.id === id); if (!p) return;
+  const r = await modal(`<form class="stack"><h2>Edit paycheck</h2>${paycheckFields(p, true)}
+      <div class="btn-row end"><button type="button" class="btn danger" data-m="del">Delete</button><button type="button" class="btn" data-m="0">Cancel</button><button type="submit" class="btn primary">Save</button></div></form>`,
+    o => { payCalc(o.querySelector('form')); o.querySelector('[name=gross]').focus(); });
+  if (r === 'del') S.paychecks = S.paychecks.filter(x => x !== p);
+  else if (r) { const pc = readPaycheck(r.querySelector('form')); if (!(pc.amount > 0)) { toast('Take-home has to be more than $0'); return; } Object.assign(p, pc); }
+  else return;
+  persist(); render();
+}
 async function editSpend(id) {
   const s = S.spends.find(x => x.id === id); if (!s) return;
   const r = await modal(`<form class="stack"><h2>Edit purchase</h2><div class="fields">
@@ -442,13 +504,14 @@ async function editSpend(id) {
 }
 
 /* ---------- editing ---------- */
-const LISTS = { pc: () => S.paychecks, bill: () => S.bills, debt: () => S.debts, inv: () => S.investments, acct: () => S.accounts, goal: () => S.goals };
+const LISTS = { ded: () => S.deductionTypes, pc: () => S.paychecks, bill: () => S.bills, debt: () => S.debts, inv: () => S.investments, acct: () => S.accounts, goal: () => S.goals };
 function bindTarget(path) {
   const p = path.split('.');
   if (p[0] === 'pay') return [S.pay, p[1]];
   if (p[0] === 'limit') return [S.limits, p[1]];
   if (p.length === 1) return [S, p[0]];
   if (p[0] === 'pc') return [S.paychecks.find(x => x.id === p[1]), p[2]];
+  if (p[0] === 'ded') return [S.deductionTypes.find(x => x.id === p[1]), p[2]];
   return [LISTS[p[0]] && LISTS[p[0]]().find(x => x.id === p[1]), p[2]];
 }
 function setBind(el) {
@@ -457,6 +520,10 @@ function setBind(el) {
   if (key === 'balance') { o.updatedAt = Date.now(); snapshot(); }
   if (path.startsWith('debt.') && key === 'owed') snapshot();
 }
+document.addEventListener('input', ev => {
+  const pf = ev.target.closest('form') && ev.target.closest('form').querySelector('.paycheck-form') ? ev.target.closest('form') : null;
+  if (pf) { if (ev.target.name === 'amount') { if (ev.target.value) ev.target.dataset.manual = '1'; else delete ev.target.dataset.manual; } payCalc(pf); return; }
+});
 document.addEventListener('input', ev => {
   const el = ev.target; if (!el.dataset.bind || el.tagName === 'SELECT' || el.type === 'checkbox') return;
   if (el.type === 'date' && !el.value) return;
@@ -474,12 +541,12 @@ document.addEventListener('change', ev => {
 document.addEventListener('submit', ev => {
   if (ev.target.id === 'payAdd') {
     ev.preventDefault();
-    const f = ev.target, amt = parseFloat(f.amount.value);
-    if (!(amt > 0)) { toast('Type the amount first'); f.amount.focus(); return; }
+    const f = ev.target, pc = readPaycheck(f);
+    if (!(pc.amount > 0)) { toast('Type your take-home (or gross pay and deductions) first'); f.amount.focus(); return; }
     const was = isSetUp(S);
-    S.paychecks.push({ id: uid(), date: validDate(f.date.value) ? f.date.value : T, amount: r2(amt), note: f.note.value.trim() });
+    S.paychecks.push({ id: uid(), ...pc });
     if (!was && isSetUp(S)) S.started = S.started || T;
-    persist(); render(); toast(`Added ${M(amt)} paycheck`);
+    persist(); render(); toast(`Added ${M(pc.amount)} paycheck`);
     const again = $('#payAdd'); if (again) again.amount.focus();
     return;
   }
@@ -501,6 +568,9 @@ document.addEventListener('click', async ev => {
     case 'toggleLimits': S.editLimits = !S.editLimits; break;
     case 'editSpend': editSpend(id); return;
     case 'delPc': { const p = S.paychecks.find(x => x.id === id); if (!p || !await confirmAct(`Delete the ${M(+p.amount)} paycheck from ${dayName(p.date)}?`)) return; S.paychecks = S.paychecks.filter(x => x !== p); break; }
+    case 'editPc': editPaycheck(id); return;
+    case 'addDed': S.deductionTypes.push({ id: uid(), name: 'New deduction', group: 'other' }); break;
+    case 'delDed': if (!await confirmDel('ded')) return; break;
     case 'delSpend': S.spends = S.spends.filter(x => x.id !== id); toast('Deleted'); break;
     case 'calMove': S.calMonth = monthStart(S.calMonth, +v); break;
     case 'calToday': S.calMonth = monthStart(T); S.calDay = T; break;
@@ -530,5 +600,5 @@ document.addEventListener('click', async ev => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden && todayISO() !== T) render(); });
 
 applyLook();
-if (!ls.get(KEY) && ls.get(OLD_KEY)) persist(); // carry Daybook data over to the new name
+if (!readJSON(KEY)?.deductionTypes) persist(); // save the new name and the deduction list right away, so their IDs stay fixed
 render();
