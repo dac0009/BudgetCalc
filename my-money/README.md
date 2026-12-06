@@ -48,4 +48,4 @@ Data saved by the earlier version (the Daybook) loads automatically: debts and i
 | `src/style.css` | Styles and the eight color palettes |
 | `build.py` | Bundles `src/` into `index.html` |
 | `tests/engine.test.js` | Calculation tests |
-| `sw.js`, `manifest.webmanifest`, `icon.svg` | Offline and installable-app support |
+| `sw.js`, `manifest.webmanifest`, `*.png` | Offline support and app icons |

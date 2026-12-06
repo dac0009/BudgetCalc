@@ -256,3 +256,4 @@ svg.nw .zero{stroke:var(--line);stroke-dasharray:4 4}
 @media (max-width:860px){.topbar .btn.primary{position:fixed;right:16px;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:25;border-radius:999px;padding:12px 18px;box-shadow:0 4px 14px rgba(0,0,0,.3)}}
 .brand b{white-space:nowrap;letter-spacing:.08em}
 @media (max-width:520px){.stats{grid-template-columns:repeat(auto-fit,minmax(100px,1fr))}.stat b{font-size:1.05rem}}
+.brand-mark{border-radius:8px}

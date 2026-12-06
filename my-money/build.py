@@ -9,8 +9,9 @@ html = f'''<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>My Money</title>
-<meta name="theme-color" content="#121519">
-<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icon.svg">
+<meta name="theme-color" content="#0F1118">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32"><link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="My Money"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
 <style>{css}</style>
@@ -18,7 +19,7 @@ html = f'''<!DOCTYPE html>
 <body>
 <div class="app">
   <aside class="side">
-    <div class="brand"><svg class="brand-mark" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="15" fill="var(--accent)"/><circle cx="17" cy="17" r="11" fill="none" stroke="var(--bg)" stroke-width="1.2"/><text x="17" y="23.5" text-anchor="middle" font-family="Georgia,serif" font-size="18" font-weight="700" fill="var(--bg)">$</text></svg><div><b>My Money</b><span>Spending, bills, debt &amp; investing</span></div></div>
+    <div class="brand"><img class="brand-mark" src="icon-192.png" alt=""><div><b>My Money</b><span>Spending, bills, debt &amp; investing</span></div></div>
     <nav class="nav" id="nav" aria-label="Sections"></nav>
     <span id="saved" class="saved">Saved on this device</span>
   </aside>
