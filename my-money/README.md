@@ -1,0 +1,51 @@
+# My Money
+
+A personal budget: log what you spend and see what's safe to spend today. Bills, debt and investing each have their own page, and everything that hits your checking account shows on a calendar.
+
+It's one static web page with no backend. Everything stays in the browser you use it in (localStorage). Use **Settings → Download backup** to move it to another device.
+
+## Pages
+
+| Page | What it's for |
+|---|---|
+| **Spending** | Safe to spend today, add a purchase, spending by category (with optional monthly limits), the last 14 days, every purchase |
+| **Calendar** | A month view of paydays, bills, debt payments and investing, plus what you spent each day. Tap a day for details and your projected checking balance |
+| **Bills** | Rent, utilities, phone, insurance, subscriptions |
+| **Debt** | Cards and loans: what you owe, rate, payment, payoff date, interest still to pay, debt-free date |
+| **Investing** | 401(k), IRA, brokerage, HSA, crypto: balances and contributions. Tick "taken out of my paycheck" for payroll deductions like a 401(k) |
+| **Goals** | Savings targets with dates and an amount per paycheck |
+| **Accounts** | Checking and savings, net worth (cash + investments − debt) and how it changes over time |
+| **Settings** (gear) | Your pay, the minimum to keep in checking, colors, backup, start over |
+
+**Add purchase** is at the top of every page.
+
+## How "safe to spend today" works
+
+1. Each paycheck, minus bills, debt payments, investing from checking and goals (all averaged per paycheck), is what you have to spend that pay period. Averaging keeps the number steady between the paycheck that covers rent and the one that doesn't.
+2. Subtract what you've logged this pay period, and divide what's left by the days until payday (today included).
+3. What you log today comes straight off today's number.
+
+Investments taken out of your paycheck before payday (a 401(k), say) are already out of your take-home pay, so they don't come out again.
+
+The **Calendar** is where real dates matter. It starts from your checking balance and adds paychecks on their real dates. It takes out each bill, debt payment and contribution on its date, plus purchases logged since you last updated the balance and your daily amount for each day ahead. It marks any day checking would fall below your minimum.
+
+## Run, test, deploy
+
+```bash
+python3 -m http.server 8000   # run locally, then visit http://localhost:8000
+python3 build.py              # after editing src/, regenerate index.html
+npm test                      # calculation tests
+```
+
+GitHub Pages serves it from this folder. When you deploy changes, bump `VERSION` in `sw.js` so installed copies pick them up.
+
+Data saved by the earlier version (the Daybook) loads automatically: debts and investment accounts are split out onto their own pages.
+
+| Path | What it is |
+|---|---|
+| `src/engine.js` | All the math: pay periods, schedules, safe-to-spend, calendar, forecast, goals, payoff. No DOM |
+| `src/ui.js` | Pages, editing, storage, backup |
+| `src/style.css` | Styles and the eight color palettes |
+| `build.py` | Bundles `src/` into `index.html` |
+| `tests/engine.test.js` | Calculation tests |
+| `sw.js`, `manifest.webmanifest`, `icon.svg` | Offline and installable-app support |

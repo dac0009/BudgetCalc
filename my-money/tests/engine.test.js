@@ -1,0 +1,130 @@
+const E = require('../src/engine.js');
+const assert = require('assert');
+const f = x => Math.round(x * 100) / 100;
+let n = 0; const test = (name, fn) => { fn(); n++; console.log('ok  ' + name); };
+
+test('paydays for every schedule', () => {
+  assert.deepEqual(E.paydays({ freq: 'biweekly', anchor: '2026-11-06' }, '2026-12-01', '2027-01-01'), ['2026-12-04', '2026-12-18']);
+  assert.deepEqual(E.paydays({ freq: 'biweekly', anchor: '2027-06-04' }, '2026-12-01', '2026-12-15'), ['2026-12-04']);
+  assert.equal(E.paydays({ freq: 'weekly', anchor: '2026-12-04' }, '2026-12-01', '2027-01-01').length, 4);
+  assert.deepEqual(E.paydays({ freq: 'semimonthly', anchor: '2026-01-15' }, '2027-02-01', '2027-03-01'), ['2027-02-15', '2027-02-28']);
+  assert.deepEqual(E.paydays({ freq: 'monthly', anchor: '2026-01-31' }, '2027-02-01', '2027-04-01'), ['2027-02-28', '2027-03-31']);
+});
+
+test('repeating dates clamp to short months', () => {
+  assert.deepEqual(E.repeats('monthly', '2026-10-31', '2027-01-01', '2027-04-01'), ['2027-01-31', '2027-02-28', '2027-03-31']);
+  assert.deepEqual(E.repeats('quarterly', '2026-03-10', '2026-12-01', '2027-07-01'), ['2026-12-10', '2027-03-10', '2027-06-10']);
+  assert.deepEqual(E.repeats('yearly', '2026-08-01', '2026-12-01', '2028-12-01'), ['2027-08-01', '2028-08-01']);
+  assert.equal(E.nextDate({ freq: 'monthly', due: '2026-11-15' }, '2026-12-03'), '2026-12-15');
+});
+
+test('pay period around today', () => {
+  assert.deepEqual(E.payPeriod({ freq: 'biweekly', anchor: '2026-11-06' }, '2026-12-03'), { start: '2026-11-20', next: '2026-12-04', days: 14, daysLeft: 1 });
+});
+
+function sample() {
+  const st = E.defaultState();
+  st.pay = { amount: 1600, freq: 'biweekly', anchor: '2026-11-20' };
+  st.bills = [
+    { id: 'r', name: 'Rent', amount: 1050, freq: 'monthly', due: '2026-12-01', cat: 'housing' },
+    { id: 'p', name: 'Phone', amount: 60, freq: 'monthly', due: '2026-12-10', cat: 'phone' },
+    { id: 'c', name: 'Car insurance', amount: 600, freq: 'yearly', due: '2027-03-01', cat: 'insurance' },
+  ];
+  st.debts = [{ id: 'l', name: 'Student loan', kind: 'student', owed: 18000, apr: 5.5, payment: 225, freq: 'monthly', due: '2026-12-20' },
+              { id: 'v', name: 'Visa', kind: 'card', owed: 2500, apr: 24, payment: 100, freq: 'monthly', due: '2026-12-12' }];
+  st.investments = [{ id: 'k', name: '401(k)', kind: '401k', balance: 12000, contrib: 150, freq: 'biweekly', due: '2026-12-04', payroll: true },
+                    { id: 'i', name: 'Roth IRA', kind: 'ira', balance: 4000, contrib: 200, freq: 'monthly', due: '2026-12-05', payroll: false }];
+  st.goals = [{ id: 'g', name: 'Emergency fund', target: 5000, saved: 1000, date: '2027-12-31', perCheck: 100 }];
+  st.spends = [
+    { id: 1, date: '2026-11-25', amount: 80, cat: 'groceries', at: 1 },
+    { id: 2, date: '2026-12-03', amount: 12.5, cat: 'eating', at: 2 },
+    { id: 3, date: '2026-11-19', amount: 999, cat: 'fun', at: 0 },
+  ];
+  return st;
+}
+
+test('bills, debt and investing are separate and all come out before spending', () => {
+  const st = sample(), b = E.budget(st, '2026-12-01');
+  assert.equal(f(b.perCheck.bills), f(((1050 + 60) * 12 + 600) / 26));
+  assert.equal(f(b.perCheck.debt), f((225 + 100) * 12 / 26));
+  assert.equal(f(b.perCheck.invest), f(200 * 12 / 26)); // the 401(k) comes out before payday, so it isn't counted
+  assert.equal(f(b.spendable), f(1600 - b.perCheck.bills - b.perCheck.debt - b.perCheck.invest - 100));
+  assert.equal(f(b.monthly.payrollInvest), f(150 * 26 / 12));
+  assert.equal(f(b.safeToday), f(b.left / 3));
+  const b2 = E.budget(st, '2026-12-03');
+  assert.equal(f(b2.safeToday), f(b2.left)); // spending today comes straight off today's number
+});
+
+test('the pay period you start in only counts from that day', () => {
+  const st = sample(); st.started = '2026-12-01';
+  const b = E.budget(st, '2026-12-03');
+  assert.equal(f(b.thisPeriod), f(b.spendable * 3 / 14));
+  assert.equal(b.spent, 12.5); // the Nov 25 purchase was before you started, so it doesn't count against this budget
+});
+
+test('calendar month: Sunday grid with paydays, bills, debt and investing', () => {
+  const cal = E.calendarMonth(sample(), '2026-12-17', '2026-12-03');
+  assert.equal(cal.days.length, 42);
+  assert.equal(cal.days[0].date, '2026-11-29'); // Dec 1 2026 is a Tuesday
+  const day = d => cal.days.find(x => x.date === d);
+  assert.deepEqual(day('2026-12-04').events.map(e => e.type), ['pay', 'goal']);
+  assert.equal(day('2026-12-05').events[0].type, 'invest');
+  assert.equal(day('2026-12-12').events[0].type, 'debt');
+  assert.ok(!day('2026-12-04').events.some(e => e.name === '401(k)')); // payroll deduction never touches checking
+  assert.equal(day('2026-12-03').spent, 12.5);
+  assert.equal(cal.totals.bill, 1050 + 60);
+  assert.equal(cal.totals.debt, 325);
+  assert.equal(cal.totals.pay, 3200);
+});
+
+test('checking forecast', () => {
+  const st = sample();
+  st.accounts[0].balance = 2000; st.accounts[0].updatedAt = new Date(2026, 11, 3, 9).getTime();
+  st.spends.push({ id: 4, date: '2026-12-03', amount: 40, cat: 'fun', at: new Date(2026, 11, 3, 12).getTime() });
+  const fc = E.forecast(st, '2026-12-03', 30), b = E.budget(st, '2026-12-03');
+  assert.equal(f(fc.byDay['2026-12-03']), f(2000 - 40 - Math.max(0, b.safeToday)));
+  assert.equal(f(fc.byDay['2026-12-04'] - fc.byDay['2026-12-03']), f(1600 - 100 - b.perDay)); // payday, goals, a day of the new period's spending
+  assert.ok(fc.low.bal <= fc.byDay['2026-12-03']);
+});
+
+test('debt summary and payoff', () => {
+  assert.deepEqual(E.payoff(1000, 0, 100), { months: 10, interest: 0 });
+  assert.equal(E.payoff(10000, 24, 150).months, Infinity);
+  const s = E.debtSummary(sample());
+  assert.equal(s.owed, 20500); assert.equal(s.monthly, 325); assert.equal(s.highest.name, 'Visa');
+  assert.ok(s.months > 90 && isFinite(s.months));
+});
+
+test('net worth counts cash and investments, minus debt', () => {
+  const st = sample(); st.accounts[0].balance = 2000; st.accounts[1].balance = 3000;
+  assert.deepEqual(E.worth(st), { cash: 5000, invested: 16000, owe: 20500, have: 21000, net: 500 });
+});
+
+test('spending by category', () => {
+  const s = E.spendingBetween(sample(), '2026-11-20', '2026-12-04');
+  assert.equal(s.total, 92.5); assert.equal(s.byCat.groceries, 80);
+  assert.equal(E.dailyTotals(sample(), '2026-12-03', 14)[13].total, 12.5);
+});
+
+test('goal status counts paychecks to the date', () => {
+  const st = sample(), g = E.goalStatus(st.goals[0], '2026-12-03', st.pay);
+  assert.equal(g.checksLeft, 29); assert.equal(f(g.needed), f(4000 / 29)); assert.equal(g.onTrack, false);
+});
+
+test('Daybook data loads with debts and investments split out', () => {
+  const old = { version: 1, pay: { amount: 1500, freq: 'biweekly', anchor: '2026-12-04' }, spends: [{ id: 1, date: '2026-12-03', amount: 5, cat: 'eating' }],
+    bills: [{ id: 'r', name: 'Rent', amount: 1000, freq: 'monthly', due: '2026-12-01', cat: 'housing' }, { id: 'l', name: 'Loan', amount: 225, freq: 'monthly', due: '2026-12-20', cat: 'debt', owed: 9000, apr: 5 }],
+    accounts: [{ id: 'a', name: 'Checking', kind: 'checking', balance: 900 }, { id: 'b', name: 'Brokerage', kind: 'investment', balance: 3000 }],
+    snapshots: [{ date: '2026-12-01', have: 3900, owe: 9000, net: -5100 }] };
+  const st = E.load(old);
+  assert.equal(st.version, 2);
+  assert.deepEqual(st.bills.map(b => b.name), ['Rent']);
+  assert.deepEqual([st.debts[0].name, st.debts[0].owed, st.debts[0].payment], ['Loan', 9000, 225]);
+  assert.deepEqual(st.accounts.map(a => a.name), ['Checking']);
+  assert.deepEqual([st.investments[0].name, st.investments[0].balance], ['Brokerage', 3000]);
+  assert.equal(st.spends.length, 1);
+  assert.equal(E.load(null), null);
+  assert.equal(E.load(JSON.parse(JSON.stringify(st))).debts.length, 1); // current format passes through
+});
+
+console.log(`\n${n} tests passed`);
