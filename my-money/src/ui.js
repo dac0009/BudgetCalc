@@ -1,5 +1,5 @@
 /* ===== My Money UI: pages, editing, storage. All math is in engine.js ===== */
-const KEY = 'mymoney-v1', OLD_KEY = 'daybook-v1', THEME_KEY = 'mymoney-theme', PAL_KEY = 'mymoney-pal';
+const KEY = 'mymoney-v1', OLD_KEY = 'daybook-v1', THEME_KEY = 'mymoney-theme';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -335,17 +335,22 @@ function nwChart() {
 }
 
 /* ---------- Settings ---------- */
-const PALETTES = { french: 'The French Dispatch', budapest: 'The Grand Budapest Hotel', moonrise: 'Moonrise Kingdom', tenenbaums: 'The Royal Tenenbaums', aquatic: 'The Life Aquatic', fox: 'Fantastic Mr. Fox', asteroid: 'Asteroid City', darjeeling: 'The Darjeeling Limited' };
-let look = ls.get(PAL_KEY) || ls.get('daybook-pal') || 'french', theme = ls.get(THEME_KEY) || ls.get('daybook-theme') || 'dark';
-if (!PALETTES[look]) look = 'french';
-function applyLook() { const r = document.documentElement; r.setAttribute('data-pal', look); if (theme === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', theme); }
+let theme = ls.get(THEME_KEY) || ls.get('daybook-theme') || 'dark';
+if (!['auto', 'light', 'dark'].includes(theme)) theme = 'dark';
+function applyLook() {
+  const r = document.documentElement;
+  if (theme === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', theme);
+  const light = theme === 'light' || (theme === 'auto' && matchMedia('(prefers-color-scheme: light)').matches);
+  $('meta[name=theme-color]').setAttribute('content', light ? '#F4ECD8' : '#0F1118');
+}
+matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', () => theme === 'auto' && applyLook());
 function vSettings() {
   return `<div class="grid g2">
     <section class="panel stack"><h2>Your pay</h2>${payFields()}
       ${field('Always keep in checking', moneyIn('buffer', S.buffer), 'narrow')}
       <p class="small muted">The calendar marks days when checking is headed below this.</p></section>
     <section class="panel stack"><h2>Look</h2><div class="fields">
-      ${field('Colors', `<select id="palSel">${opts(PALETTES, look)}</select>`)}${field('Day or night', `<select id="themeSel">${opts({ auto: 'Match this device', light: 'Day', dark: 'Night' }, theme)}</select>`)}</div></section>
+      ${field('Day or night', `<select id="themeSel">${opts({ dark: 'Night', light: 'Day', auto: 'Match this device' }, theme)}</select>`)}</div></section>
     <section class="panel stack"><h2>Backup</h2>
       <p class="small muted">Everything is saved in this browser only. To use it on another device, download a backup here and import it there.</p>
       <div class="btn-row"><button class="btn primary" data-act="exportJson">Download backup</button><button class="btn" data-act="copyJson">Copy backup</button><button class="btn" data-act="exportCsv">Purchases as CSV</button></div>
@@ -419,7 +424,6 @@ document.addEventListener('input', ev => {
 });
 document.addEventListener('change', ev => {
   const el = ev.target;
-  if (el.id === 'palSel') { look = el.value; ls.set(PAL_KEY, look); applyLook(); return; }
   if (el.id === 'themeSel') { theme = el.value; ls.set(THEME_KEY, theme); applyLook(); return; }
   if (el.id === 'impFile') { const f = el.files[0]; if (f) f.text().then(importText); return; }
   if (!el.dataset.bind || !(el.tagName === 'SELECT' || el.type === 'checkbox')) return;
