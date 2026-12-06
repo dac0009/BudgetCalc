@@ -1,8 +1,9 @@
 // Offline cache for the app shell. Bump VERSION when you deploy changes.
-const VERSION = 'daybook-v1';
+const VERSION = 'mymoney-v1';
 const ASSETS = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg'];
+const OURS = k => k.startsWith('mymoney-') || k.startsWith('daybook-');
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())));
-self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('daybook-') && k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())));
+self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => OURS(k) && k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 // Network first, cached copy when offline.
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
