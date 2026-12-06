@@ -1,6 +1,6 @@
 const E = require('../src/engine.js');
 const assert = require('assert');
-const f = x => Math.round(x * 100) / 100;
+const f = x => Math.round(x * 100) / 100, r = f;
 let n = 0; const test = (name, fn) => { fn(); n++; console.log('ok  ' + name); };
 
 test('paydays for every schedule', () => {
@@ -173,6 +173,26 @@ test('calendar shows logged paychecks on their real dates and expected ones afte
   assert.equal(day('2026-11-06').events[0].actual, true);
   const dec = E.calendarMonth(st, '2026-12-01', '2026-12-01').days.find(x => x.date === '2026-12-04');
   assert.equal(dec.events[0].name, 'Expected paycheck'); assert.equal(f(dec.events[0].amount), f(E.payInfo(st).amount));
+});
+
+test('deductions: your list is built in, and averages come from paychecks with detail', () => {
+  const st = logged();
+  assert.equal(st.deductionTypes.length, 13);
+  assert.equal(E.deductionSummary(st), null); // no gross or deductions entered yet
+  const id = name => st.deductionTypes.find(t => t.name === name).id;
+  const detail = (gross, fed, pens, health) => ({ gross, deds: { [id('Federal W/T')]: fed, [id('FICA Social Security')]: gross * .062, [id('Pension PERS')]: pens, [id('Horizon Direct Access 15')]: health } });
+  Object.assign(st.paychecks[2], detail(2200, 210, 165, 48)); st.paychecks[2].amount = r(2200 - 210 - 2200 * .062 - 165 - 48);
+  Object.assign(st.paychecks[3], detail(2700, 300, 202.5, 48)); st.paychecks[3].amount = r(2700 - 300 - 2700 * .062 - 202.5 - 48);
+  const s = E.deductionSummary(st);
+  assert.equal(s.count, 2); assert.equal(s.gross, 2450);
+  assert.equal(f(s.byGroup.tax), f((210 + 300 + 2200 * .062 + 2700 * .062) / 2));
+  assert.equal(f(s.byGroup.retirement), f((165 + 202.5) / 2)); assert.equal(s.byGroup.health, 48);
+  assert.equal(f(s.total), f(s.byGroup.tax + s.byGroup.retirement + s.byGroup.health));
+  assert.equal(f(s.taxRate), f(s.byGroup.tax / 2450));
+  assert.equal(f(s.retirementMonthly), f(s.byGroup.retirement * 26 / 12));
+  assert.equal(f(s.gross - s.total), f(s.net)); // gross − deductions = take-home
+  st.deductionTypes = st.deductionTypes.filter(t => t.name !== 'Pension PERS'); // removing a type drops it from the averages
+  assert.equal(E.deductionSummary(st).byGroup.retirement, 0);
 });
 
 console.log(`\n${n} tests passed`);

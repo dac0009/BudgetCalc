@@ -9,7 +9,7 @@ It's one static web page with no backend. Everything stays in the browser you us
 | Page | What it's for |
 |---|---|
 | **Spending** | Safe to spend today, add a purchase, spending by category (with optional monthly limits), the last 14 days, every purchase |
-| **Income** | Log each paycheck exactly as it landed (overtime and all). It works out your average, how often you're paid, and your next paycheck |
+| **Income** | Log each paycheck (overtime and all), optionally with gross pay and deductions. It works out your average, how often you're paid, your next paycheck, and where your gross pay goes (taxes, health insurance, retirement). Your list of deductions is editable |
 | **Calendar** | A month view of paydays, bills, debt payments and investing, plus what you spent each day. Tap a day for details and your projected checking balance |
 | **Bills** | Rent, utilities, phone, insurance, subscriptions |
 | **Debt** | Cards and loans: what you owe, rate, payment, payoff date, interest still to pay, debt-free date |
