@@ -4,7 +4,7 @@ engine = open('src/engine.js').read()
 ui = open('src/ui.js').read()
 
 html = f'''<!DOCTYPE html>
-<html lang="en" data-theme="dark" data-pal="french">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -13,13 +13,13 @@ html = f'''<!DOCTYPE html>
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32"><link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="My Money"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>{css}</style>
 </head>
 <body>
 <div class="app">
   <aside class="side">
-    <div class="brand"><img class="brand-mark" src="icon-192.png" alt=""><div><b>My Money</b><span>Spending, bills, debt &amp; investing</span></div></div>
+    <div class="brand"><img class="brand-mark" src="icon-192.png" alt=""><div><b>My Money</b><span>Your money, sorted</span></div></div>
     <nav class="nav" id="nav" aria-label="Sections"></nav>
     <span id="saved" class="saved">Saved on this device</span>
   </aside>
