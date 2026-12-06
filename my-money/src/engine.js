@@ -111,7 +111,7 @@ function defaultState() {
     pay: { amount: 0, freq: 'biweekly', anchor: '' }, // older fixed estimate, used only until a paycheck is logged
     started: '',          // first day used: the pay period you start in only counts from here
     buffer: 200,          // keep at least this in checking
-    bills: [],            // { id, name, amount, freq, due, cat }
+    bills: [],            // { id, name, amount, back, freq, due, cat }
     debts: [],            // { id, name, kind, owed, apr, payment, freq, due }
     investments: [],      // { id, name, kind, balance, contrib, freq, due, payroll }
     accounts: [
@@ -119,7 +119,8 @@ function defaultState() {
       { id: uid(), name: 'Savings', kind: 'savings', balance: 0, updatedAt: 0 },
     ],
     goals: [],            // { id, name, target, saved, date, perCheck }
-    spends: [],           // { id, date, amount, cat, note, at }
+    spends: [],           // { id, date, amount, back (paid back to you), cat, note, at }
+    payer: 'Sidney',      // who usually pays you back
     limits: {},           // spending category -> monthly limit
     snapshots: [],        // { date, cash, invested, owe, net }
   };
@@ -212,7 +213,7 @@ function deductionSummary(st) {
 /** Bills, debt payments and investment contributions (not ones taken from your paycheck before payday). */
 function scheduled(st) {
   return [
-    ...st.bills.map(b => ({ id: b.id, type: 'bill', name: b.name, amount: num(b.amount), freq: b.freq, due: b.due })),
+    ...st.bills.map(b => ({ id: b.id, type: 'bill', name: b.name, amount: yourShare(b), freq: b.freq, due: b.due })),
     ...st.debts.map(d => ({ id: d.id, type: 'debt', name: d.name, amount: num(d.payment), freq: d.freq || 'monthly', due: d.due })),
     ...st.investments.filter(i => !i.payroll && num(i.contrib) > 0).map(i => ({ id: i.id, type: 'invest', name: i.name, amount: num(i.contrib), freq: i.freq || 'monthly', due: i.due })),
   ];
@@ -220,6 +221,8 @@ function scheduled(st) {
 const perYear = item => num(item.amount) * (FREQ[item.freq]?.perYear || 0);
 const monthlyOf = item => perYear(item) / 12;
 const nextDate = (item, today) => repeats(item.freq, item.due, today, addDays(today, 400))[0] || null;
+/** What a purchase or bill really costs you: the amount minus what someone paid you back. */
+const yourShare = x => Math.max(0, num(x.amount) - num(x.back));
 const goalDone = g => num(g.target) > 0 && num(g.saved) >= num(g.target);
 
 /* ---------- the day-to-day number ---------- */
@@ -242,8 +245,8 @@ function budget(st, today) {
   const partial = Math.min(1, validDate(st.started) && st.started > period.start ? daysBetween(st.started, period.next) / period.days : 1);
   const thisPeriod = spendableNow * partial;
   const counted = partial < 1 ? st.started : period.start;       // purchases before you started aren't in this budget
-  const spent = sum(st.spends.filter(s => s.date >= counted && s.date < period.next), s => num(s.amount));
-  const spentToday = sum(st.spends.filter(s => s.date === today), s => num(s.amount));
+  const spent = sum(st.spends.filter(s => s.date >= counted && s.date < period.next), yourShare);
+  const spentToday = sum(st.spends.filter(s => s.date === today), yourShare);
   const left = thisPeriod - spent;
   const allowanceToday = (left + spentToday) / Math.max(1, period.daysLeft);
   const m = x => x * checks / 12;
@@ -268,7 +271,7 @@ function forecast(st, today, horizon = 60) {
   const asOf = updatedAt ? iso(new Date(updatedAt)) : today;
   const start = asOf < today ? asOf : today;
   let bal = sum(checking, a => num(a.balance));
-  if (updatedAt) bal -= sum(st.spends.filter(s => num(s.at) > updatedAt && s.date <= today), s => num(s.amount));
+  if (updatedAt) bal -= sum(st.spends.filter(s => num(s.at) > updatedAt && s.date <= today), yourShare);
   const end = addDays(today, horizon);
   const ev = events(st, addDays(start, 1), end, b);
   const restPerDay = b.period.daysLeft > 1 ? Math.max(0, b.left - Math.max(0, b.safeToday)) / (b.period.daysLeft - 1) : 0;
@@ -302,7 +305,7 @@ function calendarMonth(st, monthISO, today) {
   const ev = events(st, gridStart, gridEnd);
   const days = [];
   for (let d = gridStart; d < gridEnd; d = addDays(d, 1)) {
-    const spent = sum(st.spends.filter(s => s.date === d), s => num(s.amount));
+    const spent = sum(st.spends.filter(s => s.date === d), yourShare);
     days.push({ date: d, inMonth: d.slice(0, 7) === first.slice(0, 7), isToday: d === today, events: ev[d] || [], spent });
   }
   const inMonth = days.filter(x => x.inMonth);
@@ -314,13 +317,13 @@ function calendarMonth(st, monthISO, today) {
 function spendingBetween(st, from, to) {
   const list = st.spends.filter(s => s.date >= from && s.date < to);
   const byCat = {};
-  for (const s of list) byCat[s.cat] = (byCat[s.cat] || 0) + num(s.amount);
-  const total = sum(list, s => num(s.amount));
+  for (const s of list) byCat[s.cat] = (byCat[s.cat] || 0) + yourShare(s);
+  const total = sum(list, yourShare);
   return { list, byCat, total, perDay: total / Math.max(1, daysBetween(from, to)) };
 }
 function dailyTotals(st, today, days) {
   const out = [];
-  for (let i = days - 1; i >= 0; i--) { const d = addDays(today, -i); out.push({ date: d, total: sum(st.spends.filter(s => s.date === d), s => num(s.amount)) }); }
+  for (let i = days - 1; i >= 0; i--) { const d = addDays(today, -i); out.push({ date: d, total: sum(st.spends.filter(s => s.date === d), yourShare) }); }
   return out;
 }
 
@@ -376,4 +379,4 @@ function worth(st) {
 
 function money(n, dp) { const neg = n < 0; const v = Math.abs(n); const s = v.toLocaleString('en-US', { minimumFractionDigits: dp ?? (v % 1 && v < 10000 ? 2 : 0), maximumFractionDigits: dp ?? (v < 10000 ? 2 : 0) }); return (neg ? '−$' : '$') + s; }
 
-if (typeof module !== 'undefined') module.exports = { usualDeds, pensionOf, applyPension, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
+if (typeof module !== 'undefined') module.exports = { yourShare, usualDeds, pensionOf, applyPension, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };

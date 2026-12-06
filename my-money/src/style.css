@@ -158,10 +158,12 @@ details[open] summary{margin-bottom:10px}
 .meter i{position:absolute;top:-5px;bottom:-5px;width:3px;border-radius:2px;background:var(--ink);transform:translateX(-1.5px)}
 .hero details{margin-top:8px;border-top:1px dashed var(--line);padding-top:10px}
 .quick{display:flex;flex-direction:column;gap:12px}
-.quick-row{display:grid;grid-template-columns:190px minmax(0,1fr) 165px auto;gap:10px;align-items:stretch}
+.quick-row{display:grid;grid-template-columns:180px minmax(0,1fr) 150px 160px auto;gap:10px;align-items:stretch}
+.back-in span{font-size:.85rem}
+.spend b small.back{font-weight:400;color:var(--muted);font-size:.78rem}
 .big-in{font-size:1.4rem;padding-left:14px}
 .big-in input{padding:9px 6px;font-weight:700}
-@media (max-width:620px){.quick-row{grid-template-columns:1fr 1fr}.quick-row .big-in,.quick-row [name=note]{grid-column:1/-1}}
+@media (max-width:620px){.quick-row{grid-template-columns:1fr 1fr}.quick-row .big-in,.quick-row [name=note]{grid-column:1/-1}.quick-row .btn{grid-column:1/-1}}
 .spend{display:grid;grid-template-columns:auto minmax(0,1fr) auto 32px 32px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px dashed var(--line)}
 .spend:last-child{border-bottom:0}
 .spend b{font-weight:700}
