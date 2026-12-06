@@ -127,4 +127,52 @@ test('Daybook data loads with debts and investments split out', () => {
   assert.equal(E.load(JSON.parse(JSON.stringify(st))).debts.length, 1); // current format passes through
 });
 
+test('how often you are paid, from paycheck dates', () => {
+  assert.equal(E.detectFreq(['2026-11-20']), null); // one paycheck isn't enough to tell
+  assert.equal(E.detectFreq(['2026-10-23', '2026-11-06', '2026-11-20']), 'biweekly');
+  assert.equal(E.detectFreq(['2026-10-22', '2026-11-06', '2026-11-20']), 'biweekly'); // a holiday shift doesn't throw it off
+  assert.equal(E.detectFreq(['2026-11-06', '2026-11-13', '2026-11-20', '2026-11-27']), 'weekly');
+  assert.equal(E.detectFreq(['2026-09-30', '2026-10-15', '2026-10-31', '2026-11-13', '2026-11-30']), 'semimonthly');
+  assert.equal(E.detectFreq(['2026-09-01', '2026-10-01', '2026-10-30', '2026-12-01']), 'monthly');
+});
+
+function logged() {
+  const st = sample(); st.pay = { amount: 0, freq: 'biweekly', anchor: '' };
+  st.paychecks = [
+    { id: 'a', date: '2026-10-09', amount: 1480 }, { id: 'b', date: '2026-10-23', amount: 1612.4 },
+    { id: 'c', date: '2026-11-06', amount: 1550 }, { id: 'd', date: '2026-11-20', amount: 1905.75, note: 'overtime' },
+  ];
+  return st;
+}
+
+test('average paycheck and schedule come from what you logged', () => {
+  const st = logged(), info = E.payInfo(st);
+  assert.equal(info.source, 'paychecks'); assert.equal(info.freq, 'biweekly'); assert.equal(info.anchor, '2026-11-20');
+  assert.equal(f(info.amount), f((1480 + 1612.4 + 1550 + 1905.75) / 4));
+  assert.deepEqual([info.min, info.max], [1480, 1905.75]);
+  st.avgOver = 2; assert.equal(f(E.payInfo(st).amount), f((1550 + 1905.75) / 2));
+  st.payFreq = 'weekly'; assert.equal(E.payInfo(st).freq, 'weekly'); // you can override the guess
+  assert.equal(E.isSetUp({ ...E.defaultState(), paychecks: [{ date: '2026-11-20', amount: 1500 }] }), false); // need a second paycheck (or a chosen schedule)
+  assert.equal(E.isSetUp({ ...E.defaultState(), paychecks: [{ date: '2026-11-20', amount: 1500 }], payFreq: 'biweekly' }), true);
+});
+
+test('this pay period uses the paycheck you actually got', () => {
+  const st = logged(), b = E.budget(st, '2026-12-01');
+  assert.equal(b.period.start, '2026-11-20'); assert.equal(b.period.next, '2026-12-04');
+  assert.equal(b.payIsActual, true); assert.equal(b.payNow, 1905.75);
+  const ded = b.perCheck.bills + b.perCheck.debt + b.perCheck.invest + b.perCheck.goals;
+  assert.equal(f(b.spendableNow), f(1905.75 - ded));                         // the overtime check
+  assert.equal(f(b.spendable), f(E.payInfo(st).amount - ded));                // an average period
+  const later = E.budget(st, '2026-12-10');                                   // next period: not logged yet, so the average
+  assert.equal(later.payIsActual, false); assert.equal(f(later.payNow), f(E.payInfo(st).amount));
+});
+
+test('calendar shows logged paychecks on their real dates and expected ones after', () => {
+  const st = logged(), cal = E.calendarMonth(st, '2026-11-01', '2026-12-01'), day = d => cal.days.find(x => x.date === d);
+  assert.deepEqual(day('2026-11-20').events.filter(e => e.type === 'pay').map(e => [e.name, e.amount]), [['Paycheck · overtime', 1905.75]]);
+  assert.equal(day('2026-11-06').events[0].actual, true);
+  const dec = E.calendarMonth(st, '2026-12-01', '2026-12-01').days.find(x => x.date === '2026-12-04');
+  assert.equal(dec.events[0].name, 'Expected paycheck'); assert.equal(f(dec.events[0].amount), f(E.payInfo(st).amount));
+});
+
 console.log(`\n${n} tests passed`);
