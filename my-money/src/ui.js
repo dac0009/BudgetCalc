@@ -70,10 +70,8 @@ function update() { (UPDATES[S.view] || (() => {}))(); }
 
 /* ---------- shared pieces ---------- */
 const dedSum = deds => Object.values(deds || {}).reduce((t, v) => t + (+v || 0), 0);
-/** Deductions on your most recent paycheck that has them: most don't change, so new paychecks start from these. */
-function lastDeds() { const p = payInfo(S).list.slice().reverse().find(x => x.deds && Object.keys(x.deds).length); return p ? p.deds : {}; }
 function paycheckFields(p, withDeds) {
-  const deds = p ? (p.deds || {}) : lastDeds(), prefilled = !p && Object.keys(deds).length;
+  const deds = p ? (p.deds || {}) : usualDeds(S), prefilled = !p && Object.keys(deds).length;
   const calc = p && +p.gross > 0 && Math.abs(+p.gross - dedSum(p.deds) - +p.amount) < 0.01;   // take-home came from gross − deductions
   const money = (name, v, ph = '0.00', extra = '') => `<span class="money-in"><span>$</span><input name="${name}" type="number" step="0.01" min="0" inputmode="decimal" placeholder="${ph}" value="${v ?? ''}" ${extra}></span>`;
   const groups = Object.entries(DED_GROUPS).map(([g, label]) => {
@@ -82,10 +80,10 @@ function paycheckFields(p, withDeds) {
   }).join('');
   return `<div class="paycheck-form">
       ${field('Date', `<input name="date" type="date" value="${p ? p.date : T}">`)}
-      ${withDeds ? field('Gross pay', money('gross', p && +p.gross ? p.gross : '', 'optional')) : ''}
+      ${withDeds ? field('Gross pay', money('gross', p && +p.gross ? p.gross : '', 'from your paystub')) : ''}
       ${field('Take-home (what landed)', money('amount', p ? p.amount : '', '0.00', p && !calc ? 'data-manual="1"' : ''))}
       ${field('Note (optional)', `<input name="note" type="text" placeholder="e.g. overtime" value="${esc(p?.note || '')}">`)}</div>
-    ${withDeds && S.deductionTypes.length ? `<details class="ded-box" open><summary>Deductions <span class="muted small">${prefilled ? '· filled in from your last paycheck' : '· optional'}</span></summary>${groups}</details>
+    ${withDeds && S.deductionTypes.length ? `<details class="ded-box" open><summary>Deductions <span class="muted small">${prefilled ? '· your usual amounts. Change any that are different this time' : '· optional'}</span></summary>${groups}</details>
       <p class="small" data-ded-check></p>` : ''}`;
 }
 function paycheckForm(withDeds = true) {
@@ -222,9 +220,12 @@ function vIncome() {
         <b>${M(+p.amount)}</b>
         <button class="icon-btn" data-act="editPc" data-id="${p.id}" aria-label="Edit paycheck">✎</button>${del('delPc', p.id, 'paycheck')}</div>`).join('') || '<p class="empty">No paychecks yet. Add your last few above: the more you add, the better the average.</p>'}</section>
     <section class="panel"><div class="panel-head"><h2>Your deductions</h2><button class="btn sm" data-act="addDed">+ Add deduction</button></div>
-      <p class="small muted" style="margin-bottom:6px">These appear when you add a paycheck. Rename, regroup, add or remove them when your paystub changes.</p>
+      <p class="small muted" style="margin-bottom:6px">New paychecks start with these usual amounts, so you only type gross pay. Change an amount, rename, regroup, add or remove deductions when your paystub changes. Retirement deductions also go into your Pension on the Investing page.</p>
+      <div class="ded-row ded-head"><span>Deduction</span><span>Usual amount</span><span>Group</span><span></span></div>
       ${S.deductionTypes.map(t => `<div class="ded-row"><input type="text" aria-label="Deduction name" data-bind="ded.${t.id}.name" value="${esc(t.name)}">
-        <select aria-label="Group" data-bind="ded.${t.id}.group" data-rr>${opts(DED_GROUPS, t.group)}</select>${del('delDed', t.id, t.name)}</div>`).join('') || '<p class="small muted">No deductions listed.</p>'}</section>`;
+        ${moneyIn(`ded.${t.id}.usual`, t.usual || 0, t.name + ' usual amount')}
+        <select aria-label="Group" data-bind="ded.${t.id}.group" data-rr>${opts(DED_GROUPS, t.group)}</select>${del('delDed', t.id, t.name)}</div>`).join('') || '<p class="small muted">No deductions listed.</p>'}
+      <p class="small" id="usualTotal"></p></section>`;
 }
 function updIncome() {
   const info = payInfo(S), ok = isSetUp(S);
@@ -251,6 +252,7 @@ function updIncome() {
         <div class="kv total"><span>All deductions</span><b>${M(ds.total)}</b></div></details>`;
   }
   payCalc($('#payAdd'));
+  const ut = Object.values(usualDeds(S)).reduce((a, b) => a + b, 0); $('#usualTotal').innerHTML = `Usual deductions per paycheck: <b>${M(ut)}</b>`;
   const recent = info.list.slice(-12), top = Math.max(1, ...recent.map(p => +p.amount)) * 1.1;
   $('#payChart').style.gridTemplateColumns = `repeat(${Math.max(recent.length, 1)},1fr)`;
   $('#payChart').innerHTML = recent.length ? recent.map(p => `<div class="day" title="${dayName(p.date)}: ${M(+p.amount)}${p.note ? ' · ' + esc(p.note) : ''}"><div class="col"><div style="height:${p.amount / top * 100}%"></div></div><span>${fmt(p.date, { month: 'numeric', day: 'numeric' })}</span></div>`).join('')
@@ -356,10 +358,11 @@ function updInvest() {
   $('#invStats').innerHTML = `<div class="stat"><span>Invested now</span><b>${M(w.invested)}</b></div>
     <div class="stat"><span>Putting in each month</span><b>${M(fromChecking + payroll)}</b><small>${M0(fromChecking)} from checking · ${M0(payroll)} from your paycheck</small></div>
     <div class="stat"><span>Per year</span><b>${M0((fromChecking + payroll) * 12)}</b></div>`
-    + (() => { const ds = deductionSummary(S); return ds && ds.retirementMonthly > 0 ? `<div class="stat"><span>Pension from paychecks</span><b>${M0(ds.retirementMonthly)}/mo</b><small>from your paystub deductions</small></div>` : ''; })();
+;
   for (const i of S.investments) {
     const el = $(`[data-inv="${i.id}"]`); if (!el) continue;
-    el.textContent = i.payroll ? 'Already out of your take-home pay, so it doesn’t change your daily amount.' + (i.updatedAt ? ` Balance updated ${shortDate(iso(new Date(i.updatedAt)))}.` : '')
+    el.textContent = i.auto ? 'Added automatically: each paycheck’s pension deductions go in here. You can correct the balance to match your pension statement.' + (i.updatedAt ? ` Balance updated ${shortDate(iso(new Date(i.updatedAt)))}.` : '')
+      : i.payroll ? 'Already out of your take-home pay, so it doesn’t change your daily amount.' + (i.updatedAt ? ` Balance updated ${shortDate(iso(new Date(i.updatedAt)))}.` : '')
       : +i.contrib > 0 ? nextNote(i, i.contrib, i.freq || 'monthly') + ' · comes out of checking' : 'No regular contribution.';
   }
 }
@@ -484,8 +487,13 @@ async function editPaycheck(id) {
   const r = await modal(`<form class="stack"><h2>Edit paycheck</h2>${paycheckFields(p, true)}
       <div class="btn-row end"><button type="button" class="btn danger" data-m="del">Delete</button><button type="button" class="btn" data-m="0">Cancel</button><button type="submit" class="btn primary">Save</button></div></form>`,
     o => { payCalc(o.querySelector('form')); o.querySelector('[name=gross]').focus(); });
-  if (r === 'del') S.paychecks = S.paychecks.filter(x => x !== p);
-  else if (r) { const pc = readPaycheck(r.querySelector('form')); if (!(pc.amount > 0)) { toast('Take-home has to be more than $0'); return; } Object.assign(p, pc); }
+  const before = pensionOf(S, p);
+  if (r === 'del') { S.paychecks = S.paychecks.filter(x => x !== p); if (before) applyPension(S, -before); }
+  else if (r) {
+    const pc = readPaycheck(r.querySelector('form')); if (!(pc.amount > 0)) { toast('Take-home has to be more than $0'); return; }
+    Object.assign(p, pc); const after = pensionOf(S, p);
+    if (after !== before) applyPension(S, after - before, p === payInfo(S).list.at(-1) ? after : undefined);
+  }
   else return;
   persist(); render();
 }
@@ -545,8 +553,9 @@ document.addEventListener('submit', ev => {
     if (!(pc.amount > 0)) { toast('Type your take-home (or gross pay and deductions) first'); f.amount.focus(); return; }
     const was = isSetUp(S);
     S.paychecks.push({ id: uid(), ...pc });
+    const pen = pensionOf(S, pc); if (pen > 0) applyPension(S, pen, pen);
     if (!was && isSetUp(S)) S.started = S.started || T;
-    persist(); render(); toast(`Added ${M(pc.amount)} paycheck`);
+    persist(); render(); toast(`Added ${M(pc.amount)} paycheck${pen > 0 ? ` · ${M(pen)} to your Pension` : ''}`);
     const again = $('#payAdd'); if (again) again.amount.focus();
     return;
   }
@@ -567,9 +576,9 @@ document.addEventListener('click', async ev => {
     case 'range': S.range = v; break;
     case 'toggleLimits': S.editLimits = !S.editLimits; break;
     case 'editSpend': editSpend(id); return;
-    case 'delPc': { const p = S.paychecks.find(x => x.id === id); if (!p || !await confirmAct(`Delete the ${M(+p.amount)} paycheck from ${dayName(p.date)}?`)) return; S.paychecks = S.paychecks.filter(x => x !== p); break; }
+    case 'delPc': { const p = S.paychecks.find(x => x.id === id); if (!p || !await confirmAct(`Delete the ${M(+p.amount)} paycheck from ${dayName(p.date)}?`)) return; S.paychecks = S.paychecks.filter(x => x !== p); { const pen = pensionOf(S, p); if (pen) applyPension(S, -pen); } break; }
     case 'editPc': editPaycheck(id); return;
-    case 'addDed': S.deductionTypes.push({ id: uid(), name: 'New deduction', group: 'other' }); break;
+    case 'addDed': S.deductionTypes.push({ id: uid(), name: 'New deduction', group: 'other', usual: 0 }); break;
     case 'delDed': if (!await confirmDel('ded')) return; break;
     case 'delSpend': S.spends = S.spends.filter(x => x.id !== id); toast('Deleted'); break;
     case 'calMove': S.calMonth = monthStart(S.calMonth, +v); break;
