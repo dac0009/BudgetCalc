@@ -46,7 +46,7 @@ function sample() {
 test('bills, debt and investing are separate and all come out before spending', () => {
   const st = sample(), b = E.budget(st, '2026-12-01');
   assert.equal(f(b.perCheck.bills), f(((1050 + 60) * 12 + 600) / 26));
-  assert.equal(f(b.perCheck.debt), f((225 + 100) * 12 / 26));
+  assert.equal(f(b.perCheck.debt), f(225 * 12 / 26)); // the Visa is paid in full, so only the loan counts
   assert.equal(f(b.perCheck.invest), f(200 * 12 / 26)); // the 401(k) comes out before payday, so it isn't counted
   assert.equal(f(b.spendable), f(1600 - b.perCheck.bills - b.perCheck.debt - b.perCheck.invest - 100));
   assert.equal(f(b.monthly.payrollInvest), f(150 * 26 / 12));
@@ -69,11 +69,12 @@ test('calendar month: Sunday grid with paydays, bills, debt and investing', () =
   const day = d => cal.days.find(x => x.date === d);
   assert.deepEqual(day('2026-12-04').events.map(e => e.type), ['pay', 'goal']);
   assert.equal(day('2026-12-05').events[0].type, 'invest');
-  assert.equal(day('2026-12-12').events[0].type, 'debt');
+  assert.equal(day('2026-12-12').events[0].type, 'card');
+  assert.equal(day('2026-12-20').events[0].type, 'debt');
   assert.ok(!day('2026-12-04').events.some(e => e.name === '401(k)')); // payroll deduction never touches checking
   assert.equal(day('2026-12-03').spent, 12.5);
   assert.equal(cal.totals.bill, 1050 + 60);
-  assert.equal(cal.totals.debt, 325);
+  assert.equal(cal.totals.debt, 225); assert.equal(cal.totals.card, 2500);
   assert.equal(cal.totals.pay, 3200);
 });
 
@@ -91,7 +92,7 @@ test('debt summary and payoff', () => {
   assert.deepEqual(E.payoff(1000, 0, 100), { months: 10, interest: 0 });
   assert.equal(E.payoff(10000, 24, 150).months, Infinity);
   const s = E.debtSummary(sample());
-  assert.equal(s.owed, 20500); assert.equal(s.monthly, 325); assert.equal(s.highest.name, 'Visa');
+  assert.equal(s.owed, 18000); assert.equal(s.cardsOwed, 2500); assert.equal(s.monthly, 225); assert.equal(s.highest.name, 'Student loan');
   assert.ok(s.months > 90 && isFinite(s.months));
 });
 
@@ -228,6 +229,27 @@ test('money paid back (e.g. Sidney\'s Zelle) only leaves your share', () => {
   const rent = E.scheduled(st).find(x => x.id === 'r');
   assert.equal(rent.amount, 525);
   assert.equal(f(E.budget(st, '2026-12-03').perCheck.bills), f(((525 + 60) * 12 + 600) / 26));
+});
+
+test('credit cards: what you owe now, paid in full, no interest, never counted twice', () => {
+  const st = sample();                                    // has a Visa card at 24% with a $100 payment from before
+  const before = E.budget(st, '2026-12-03');
+  assert.equal(f(before.perCheck.debt), f(225 * 12 / 26)); // only the student loan comes out of the budget
+  st.debts.find(d => d.id === 'v').owed = 612.4;
+  const s = E.debtSummary(st, '2026-12-03');
+  assert.equal(s.cardsOwed, 612.4); assert.equal(s.owed, 18000);            // loans and cards kept apart
+  assert.equal(s.nextCard.d, '2026-12-12');
+  assert.ok(isFinite(s.interest) && s.interest > 0);                          // interest only from the loan
+  const cal = E.calendarMonth(st, '2026-12-01', '2026-12-03');
+  const due = cal.days.find(x => x.date === '2026-12-12').events.find(e => e.type === 'card');
+  assert.deepEqual([due.name, due.amount, due.info], ['Visa due', -612.4, true]);
+  assert.equal(E.calendarMonth(st, '2027-01-01', '2026-12-03').days.find(x => x.date === '2027-01-12').events.filter(e => e.type === 'card').length, 0); // next month's amount isn't known yet
+  assert.equal(cal.totals.card, 612.4);
+  st.accounts[0].balance = 2000; st.accounts[0].updatedAt = new Date(2026, 11, 3, 9).getTime();
+  const fc = E.forecast(st, '2026-12-03', 20); st.debts.find(d => d.id === 'v').owed = 0;
+  assert.equal(f(E.forecast(st, '2026-12-03', 20).byDay['2026-12-20']), f(fc.byDay['2026-12-20'])); // a card balance doesn't move the checking forecast
+  st.debts.find(d => d.id === 'v').owed = 612.4;
+  assert.equal(E.worth(st).owe, 18000 + 612.4);                                // but it is debt in net worth
 });
 
 console.log(`\n${n} tests passed`);
