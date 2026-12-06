@@ -16,6 +16,14 @@ const BILL_CATS = { housing: 'Housing', utilities: 'Utilities', phone: 'Phone & 
 const DEBT_KINDS = { card: 'Credit card', student: 'Student loan', car: 'Car loan', personal: 'Personal loan', mortgage: 'Mortgage', other: 'Other' };
 const INVEST_KINDS = { '401k': '401(k) / 403(b)', ira: 'IRA / Roth IRA', brokerage: 'Brokerage', hsa: 'HSA', crypto: 'Crypto', other: 'Other' };
 const CASH_KINDS = { checking: 'Checking', savings: 'Savings' };
+const DED_GROUPS = { tax: 'Taxes', health: 'Health insurance', retirement: 'Retirement', other: 'Other' };
+const DEFAULT_DEDUCTIONS = [
+  ['Federal W/T', 'tax'], ['FICA Medicare', 'tax'], ['FICA Social Security', 'tax'], ['New Jersey W/T', 'tax'],
+  ['NJ Family Leave Ins.', 'tax'], ['NJ SDI', 'tax'], ['NJ SUI', 'tax'], ['NJ SUI (nr)', 'tax'],
+  ['Horizon Direct Access 15', 'health'],
+  ['Pension CI', 'retirement'], ['Pension PERS', 'retirement'], ['Pension PERS (back deduction)', 'retirement'], ['Pension XTRA CI', 'retirement'],
+];
+const defaultDeductions = () => DEFAULT_DEDUCTIONS.map(([name, group]) => ({ id: uid(), name, group }));
 const SPEND_CATS = { groceries: 'Groceries', eating: 'Eating out', transport: 'Gas & transport', shopping: 'Shopping', fun: 'Fun', health: 'Health', home: 'Home', other: 'Other' };
 
 const num = v => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
@@ -74,7 +82,8 @@ function defaultState() {
     version: 2,
     view: 'spending',
     name: '',
-    paychecks: [],        // { id, date, amount, note }: what actually landed in your account
+    paychecks: [],        // { id, date, amount (take-home), gross, deds: { typeId: amount }, note }
+    deductionTypes: defaultDeductions(), // { id, name, group }: what comes out of each paycheck; editable
     payFreq: 'auto',      // 'auto' works it out from paycheck dates
     avgOver: 6,           // how many recent paychecks the average uses ('all' for every one)
     pay: { amount: 0, freq: 'biweekly', anchor: '' }, // older fixed estimate, used only until a paycheck is logged
@@ -112,6 +121,7 @@ function load(raw) {
   }
   for (const k of ['paychecks', 'bills', 'debts', 'investments', 'accounts', 'goals', 'spends', 'snapshots']) if (!Array.isArray(st[k])) st[k] = [];
   if (!st.payFreq) st.payFreq = 'auto';
+  if (!Array.isArray(st.deductionTypes)) st.deductionTypes = defaultDeductions();
   if (!st.avgOver) st.avgOver = 6;
   if (!st.limits || typeof st.limits !== 'object') st.limits = {};
   if (!PAY_FREQ[st.pay.freq]) st.pay.freq = 'biweekly';
@@ -146,13 +156,31 @@ function payInfo(st) {
     const freq = st.payFreq && st.payFreq !== 'auto' && PAY_FREQ[st.payFreq] ? st.payFreq : detected;
     const last = list[list.length - 1].date;
     return { source: 'paychecks', amount: sum(amounts) / amounts.length, freq, detected, anchor: freq === 'semimonthly' ? SEMI_ANCHOR : last,
-      last, list, used: recent.length, min: Math.min(...amounts), max: Math.max(...amounts) };
+      last, list, recent, used: recent.length, min: Math.min(...amounts), max: Math.max(...amounts) };
   }
   if (num(st.pay?.amount) > 0 && validDate(st.pay.anchor) && PAY_FREQ[st.pay.freq])
     return { source: 'estimate', amount: num(st.pay.amount), freq: st.pay.freq, detected: null, anchor: st.pay.anchor, last: null, list: [], used: 0, min: num(st.pay.amount), max: num(st.pay.amount) };
   return { source: 'none', amount: 0, freq: null, detected: null, anchor: '', last: null, list: [], used: 0, min: 0, max: 0 };
 }
 const isSetUp = st => { const p = payInfo(st); return p.amount > 0 && !!p.freq && validDate(p.anchor); };
+
+/**
+ * Average deductions over the same recent paychecks the pay average uses, counting only paychecks
+ * where you entered gross pay or deductions. Null until there's at least one.
+ */
+function deductionSummary(st) {
+  const info = payInfo(st);
+  const detailed = (info.recent || []).filter(p => num(p.gross) > 0 || Object.values(p.deds || {}).some(v => num(v) > 0));
+  if (!detailed.length) return null;
+  const n = detailed.length, withGross = detailed.filter(p => num(p.gross) > 0);
+  const byType = st.deductionTypes.map(t => ({ ...t, avg: sum(detailed, p => num(p.deds?.[t.id])) / n }));
+  const byGroup = {};
+  for (const t of byType) byGroup[t.group] = (byGroup[t.group] || 0) + t.avg;
+  const gross = withGross.length ? sum(withGross, p => num(p.gross)) / withGross.length : 0;
+  const checks = PAY_FREQ[info.freq]?.perYear || 0;
+  return { count: n, byType, byGroup, total: sum(byType, t => t.avg), gross, net: sum(detailed, p => num(p.amount)) / n,
+    taxRate: gross ? (byGroup.tax || 0) / gross : null, retirementMonthly: (byGroup.retirement || 0) * checks / 12 };
+}
 
 /* ---------- money that leaves checking on a schedule ---------- */
 /** Bills, debt payments and investment contributions (not ones taken from your paycheck before payday). */
@@ -322,4 +350,4 @@ function worth(st) {
 
 function money(n, dp) { const neg = n < 0; const v = Math.abs(n); const s = v.toLocaleString('en-US', { minimumFractionDigits: dp ?? (v % 1 && v < 10000 ? 2 : 0), maximumFractionDigits: dp ?? (v < 10000 ? 2 : 0) }); return (neg ? '−$' : '$') + s; }
 
-if (typeof module !== 'undefined') module.exports = { payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
+if (typeof module !== 'undefined') module.exports = { deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
