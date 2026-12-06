@@ -2,13 +2,15 @@
 
 A personal budget: log what you spend and see what's safe to spend today. Bills, debt and investing each have their own page, and everything that hits your checking account shows on a calendar.
 
-It's one static web page with no backend. Everything stays in the browser you use it in (localStorage). Use **Settings → Download backup** to move it to another device.
+It's one static web page with no backend. Data is saved in the browser on each device.
+
+**Sync between devices (optional):** in Settings, paste a GitHub key (classic token with only the `gist` scope) and choose a passphrase. Data is encrypted on the device with a key made from the passphrase (PBKDF2 → AES-GCM) and saved as a secret gist on your GitHub, so GitHub only stores scrambled text. Use the same key and passphrase on each device. Edits sync a few seconds after you make them and whenever the app is reopened; the newest change wins. Browsing pages never counts as a change. If you forget the passphrase the synced copy can't be opened, but each device keeps its own data.
 
 ## Pages
 
 | Page | What it's for |
 |---|---|
-| **Spending** | Safe to spend today, add a purchase, spending by category (with optional monthly limits), the last 14 days, every purchase |
+| **Spending** | Safe to spend today, add a purchase (with anything someone paid you back), spending by category (with optional monthly limits), the last 14 days, every purchase |
 | **Income** | Log each paycheck (overtime and all), optionally with gross pay and deductions. It works out your average, how often you're paid, your next paycheck, and where your gross pay goes (taxes, health insurance, retirement). Your list of deductions is editable |
 | **Calendar** | A month view of paydays, bills, debt payments and investing, plus what you spent each day. Tap a day for details and your projected checking balance |
 | **Bills** | Rent, utilities, phone, insurance, subscriptions |
@@ -47,6 +49,7 @@ Data saved by the earlier version (the Daybook) loads automatically: debts and i
 |---|---|
 | `src/engine.js` | All the math: pay periods, schedules, safe-to-spend, calendar, forecast, goals, payoff. No DOM |
 | `src/ui.js` | Pages, editing, storage, backup |
+| `src/sync.js` | Encrypted sync through a secret GitHub gist |
 | `src/style.css` | Styles and the eight color palettes |
 | `build.py` | Bundles `src/` into `index.html` |
 | `tests/engine.test.js` | Calculation tests |
