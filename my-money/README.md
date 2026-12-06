@@ -9,19 +9,21 @@ It's one static web page with no backend. Everything stays in the browser you us
 | Page | What it's for |
 |---|---|
 | **Spending** | Safe to spend today, add a purchase, spending by category (with optional monthly limits), the last 14 days, every purchase |
+| **Income** | Log each paycheck exactly as it landed (overtime and all). It works out your average, how often you're paid, and your next paycheck |
 | **Calendar** | A month view of paydays, bills, debt payments and investing, plus what you spent each day. Tap a day for details and your projected checking balance |
 | **Bills** | Rent, utilities, phone, insurance, subscriptions |
 | **Debt** | Cards and loans: what you owe, rate, payment, payoff date, interest still to pay, debt-free date |
 | **Investing** | 401(k), IRA, brokerage, HSA, crypto: balances and contributions. Tick "taken out of my paycheck" for payroll deductions like a 401(k) |
 | **Goals** | Savings targets with dates and an amount per paycheck |
 | **Accounts** | Checking and savings, net worth (cash + investments − debt) and how it changes over time |
-| **Settings** (gear) | Your pay, the minimum to keep in checking, colors, backup, start over |
+| **Settings** (gear) | The minimum to keep in checking, day or night, backup, start over |
 
 **Add purchase** is at the top of every page.
 
 ## How "safe to spend today" works
 
-1. Each paycheck, minus bills, debt payments, investing from checking and goals (all averaged per paycheck), is what you have to spend that pay period. Averaging keeps the number steady between the paycheck that covers rent and the one that doesn't.
+1. Your paycheck for this pay period, minus bills, debt payments, investing from checking and goals (all averaged per paycheck), is what you have to spend until the next one. If you've logged this period's paycheck, its real amount is used; otherwise, and for paychecks still to come, it uses the average of your recent paychecks (the last 6 by default).
+   How often you're paid is worked out from the paycheck dates (you need two), or you can choose it on the Income page.
 2. Subtract what you've logged this pay period, and divide what's left by the days until payday (today included).
 3. What you log today comes straight off today's number.
 

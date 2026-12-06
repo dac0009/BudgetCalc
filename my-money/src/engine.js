@@ -74,7 +74,10 @@ function defaultState() {
     version: 2,
     view: 'spending',
     name: '',
-    pay: { amount: 0, freq: 'biweekly', anchor: '' },
+    paychecks: [],        // { id, date, amount, note }: what actually landed in your account
+    payFreq: 'auto',      // 'auto' works it out from paycheck dates
+    avgOver: 6,           // how many recent paychecks the average uses ('all' for every one)
+    pay: { amount: 0, freq: 'biweekly', anchor: '' }, // older fixed estimate, used only until a paycheck is logged
     started: '',          // first day used: the pay period you start in only counts from here
     buffer: 200,          // keep at least this in checking
     bills: [],            // { id, name, amount, freq, due, cat }
@@ -107,12 +110,49 @@ function load(raw) {
     st.view = 'spending';
     st.version = 2;
   }
-  for (const k of ['bills', 'debts', 'investments', 'accounts', 'goals', 'spends', 'snapshots']) if (!Array.isArray(st[k])) st[k] = [];
+  for (const k of ['paychecks', 'bills', 'debts', 'investments', 'accounts', 'goals', 'spends', 'snapshots']) if (!Array.isArray(st[k])) st[k] = [];
+  if (!st.payFreq) st.payFreq = 'auto';
+  if (!st.avgOver) st.avgOver = 6;
   if (!st.limits || typeof st.limits !== 'object') st.limits = {};
   if (!PAY_FREQ[st.pay.freq]) st.pay.freq = 'biweekly';
   return st;
 }
-const isSetUp = st => num(st.pay.amount) > 0 && validDate(st.pay.anchor);
+/* ---------- pay, from the paychecks you log ---------- */
+const SEMI_ANCHOR = '2026-01-15'; // twice-monthly pay is always the 15th and the last day
+/** How often you're paid, read from paycheck dates. Needs two paychecks; null until then. */
+function detectFreq(dates) {
+  const ds = [...new Set(dates)].sort().slice(-9);
+  if (ds.length < 2) return null;
+  const gaps = ds.slice(1).map((d, i) => daysBetween(ds[i], d)).sort((a, b) => a - b);
+  const g = gaps[Math.floor(gaps.length / 2)];
+  if (g <= 10) return 'weekly';
+  if (g <= 20) {
+    const onSemiDays = ds.every(d => { const x = parse(d), day = x.getDate(), last = lastDay(x.getFullYear(), x.getMonth()); return (day >= 13 && day <= 17) || day >= last - 3 || day <= 2; });
+    return onSemiDays && !gaps.every(x => x === 14) ? 'semimonthly' : 'biweekly';
+  }
+  if (g <= 45) return 'monthly';
+  return null;
+}
+/**
+ * Everything about your pay: the average of your recent paychecks, how often you're paid
+ * (detected, or chosen), and the schedule anchored on your latest paycheck.
+ */
+function payInfo(st) {
+  const list = (st.paychecks || []).filter(p => validDate(p.date) && num(p.amount) > 0).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+  if (list.length) {
+    const recent = st.avgOver === 'all' ? list : list.slice(-Math.max(1, +st.avgOver || 6));
+    const amounts = recent.map(p => num(p.amount));
+    const detected = detectFreq(list.map(p => p.date));
+    const freq = st.payFreq && st.payFreq !== 'auto' && PAY_FREQ[st.payFreq] ? st.payFreq : detected;
+    const last = list[list.length - 1].date;
+    return { source: 'paychecks', amount: sum(amounts) / amounts.length, freq, detected, anchor: freq === 'semimonthly' ? SEMI_ANCHOR : last,
+      last, list, used: recent.length, min: Math.min(...amounts), max: Math.max(...amounts) };
+  }
+  if (num(st.pay?.amount) > 0 && validDate(st.pay.anchor) && PAY_FREQ[st.pay.freq])
+    return { source: 'estimate', amount: num(st.pay.amount), freq: st.pay.freq, detected: null, anchor: st.pay.anchor, last: null, list: [], used: 0, min: num(st.pay.amount), max: num(st.pay.amount) };
+  return { source: 'none', amount: 0, freq: null, detected: null, anchor: '', last: null, list: [], used: 0, min: 0, max: 0 };
+}
+const isSetUp = st => { const p = payInfo(st); return p.amount > 0 && !!p.freq && validDate(p.anchor); };
 
 /* ---------- money that leaves checking on a schedule ---------- */
 /** Bills, debt payments and investment contributions (not ones taken from your paycheck before payday). */
@@ -134,15 +174,19 @@ const goalDone = g => num(g.target) > 0 && num(g.saved) >= num(g.target);
  * Averaging keeps the daily number steady between a rent-heavy paycheck and a light one.
  */
 function budget(st, today) {
-  const pay = num(st.pay.amount), checks = PAY_FREQ[st.pay.freq]?.perYear || 26;
+  const info = payInfo(st), pay = info.amount, checks = PAY_FREQ[info.freq]?.perYear || 26;
   const items = scheduled(st);
   const perCheck = type => sum(items.filter(i => i.type === type), perYear) / checks;
   const bills = perCheck('bill'), debt = perCheck('debt'), invest = perCheck('invest');
   const goals = sum(st.goals.filter(g => !goalDone(g)), g => num(g.perCheck));
-  const spendable = pay - bills - debt - invest - goals;
-  const period = payPeriod(st.pay, today);
+  const spendable = pay - bills - debt - invest - goals;          // an average pay period
+  const period = payPeriod(info, today);
+  // This pay period uses the paycheck you actually got for it, if it's logged (overtime and all).
+  const actual = info.list.filter(p => p.date >= addDays(period.start, -3) && p.date < period.next).pop();
+  const payNow = actual ? num(actual.amount) : pay;
+  const spendableNow = payNow - bills - debt - invest - goals;
   const partial = Math.min(1, validDate(st.started) && st.started > period.start ? daysBetween(st.started, period.next) / period.days : 1);
-  const thisPeriod = spendable * partial;
+  const thisPeriod = spendableNow * partial;
   const counted = partial < 1 ? st.started : period.start;       // purchases before you started aren't in this budget
   const spent = sum(st.spends.filter(s => s.date >= counted && s.date < period.next), s => num(s.amount));
   const spentToday = sum(st.spends.filter(s => s.date === today), s => num(s.amount));
@@ -150,7 +194,7 @@ function budget(st, today) {
   const allowanceToday = (left + spentToday) / Math.max(1, period.daysLeft);
   const m = x => x * checks / 12;
   return {
-    pay, checks, perCheck: { bills, debt, invest, goals }, spendable, thisPeriod, partial, period, spent, spentToday, left,
+    pay, payNow, payIsActual: !!actual, info, checks, perCheck: { bills, debt, invest, goals }, spendable, spendableNow, thisPeriod, partial, period, spent, spentToday, left,
     allowanceToday, safeToday: allowanceToday - spentToday, perDay: spendable / Math.max(1, period.days),
     monthly: { income: m(pay), bills: m(bills), debt: m(debt), invest: m(invest), goals: m(goals), spending: m(spendable),
       payrollInvest: sum(st.investments.filter(i => i.payroll), i => monthlyOf({ amount: i.contrib, freq: i.freq || 'monthly' })) },
@@ -189,10 +233,9 @@ function forecast(st, today, horizon = 60) {
 function events(st, from, to, b = null) {
   const out = {}, add = (d, e) => (out[d] = out[d] || []).push(e);
   const goals = b ? b.perCheck.goals : sum(st.goals.filter(g => !goalDone(g)), g => num(g.perCheck));
-  if (isSetUp(st)) for (const d of paydays(st.pay, from, to)) {
-    add(d, { type: 'pay', name: 'Payday', amount: num(st.pay.amount) });
-    if (goals > 0) add(d, { type: 'goal', name: 'To goals', amount: -goals });
-  }
+  const info = payInfo(st), payday = (d, e) => { add(d, e); if (goals > 0) add(d, { type: 'goal', name: 'To goals', amount: -goals }); };
+  for (const p of info.list) if (p.date >= from && p.date < to) payday(p.date, { type: 'pay', name: p.note ? `Paycheck · ${p.note}` : 'Paycheck', amount: num(p.amount), actual: true });
+  if (isSetUp(st)) for (const d of paydays(info, from, to)) if (!info.last || d > info.last) payday(d, { type: 'pay', name: 'Expected paycheck', amount: info.amount, expected: true });
   for (const item of scheduled(st)) for (const d of repeats(item.freq, item.due, from, to)) add(d, { type: item.type, name: item.name, amount: -item.amount, id: item.id });
   return out;
 }
@@ -279,4 +322,4 @@ function worth(st) {
 
 function money(n, dp) { const neg = n < 0; const v = Math.abs(n); const s = v.toLocaleString('en-US', { minimumFractionDigits: dp ?? (v % 1 && v < 10000 ? 2 : 0), maximumFractionDigits: dp ?? (v < 10000 ? 2 : 0) }); return (neg ? '−$' : '$') + s; }
 
-if (typeof module !== 'undefined') module.exports = { PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
+if (typeof module !== 'undefined') module.exports = { payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
