@@ -14,7 +14,7 @@ It's one static web page with no backend. Data is saved in the browser on each d
 | **Income** | Log each paycheck (overtime and all), optionally with gross pay and deductions. It works out your average, how often you're paid, your next paycheck, and where your gross pay goes (taxes, health insurance, retirement). Your list of deductions is editable |
 | **Calendar** | A month view of paydays, bills, debt payments and investing, plus what you spent each day. Tap a day for details and your projected checking balance |
 | **Bills** | Rent, utilities, phone, insurance, subscriptions |
-| **Debt** | Cards and loans: what you owe, rate, payment, payoff date, interest still to pay, debt-free date |
+| **Debt** | Credit cards: what you owe now and when it's due (paid in full, no interest). Loans: what you owe, rate, payment, payoff date, interest left |
 | **Investing** | 401(k), IRA, brokerage, HSA, crypto: balances and contributions. Tick "taken out of my paycheck" for payroll deductions like a 401(k) |
 | **Goals** | Savings targets with dates and an amount per paycheck |
 | **Accounts** | Checking and savings, net worth (cash + investments − debt) and how it changes over time |
