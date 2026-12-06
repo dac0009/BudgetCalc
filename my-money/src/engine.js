@@ -14,16 +14,38 @@ const FREQ = {
 };
 const BILL_CATS = { housing: 'Housing', utilities: 'Utilities', phone: 'Phone & internet', insurance: 'Insurance', subscriptions: 'Subscriptions', transport: 'Car & transport', other: 'Other' };
 const DEBT_KINDS = { card: 'Credit card', student: 'Student loan', car: 'Car loan', personal: 'Personal loan', mortgage: 'Mortgage', other: 'Other' };
-const INVEST_KINDS = { '401k': '401(k) / 403(b)', ira: 'IRA / Roth IRA', brokerage: 'Brokerage', hsa: 'HSA', crypto: 'Crypto', other: 'Other' };
+const INVEST_KINDS = { pension: 'Pension', '401k': '401(k) / 403(b)', ira: 'IRA / Roth IRA', brokerage: 'Brokerage', hsa: 'HSA', crypto: 'Crypto', other: 'Other' };
 const CASH_KINDS = { checking: 'Checking', savings: 'Savings' };
 const DED_GROUPS = { tax: 'Taxes', health: 'Health insurance', retirement: 'Retirement', other: 'Other' };
+// [name, group, usual amount per paycheck] from your paystub
 const DEFAULT_DEDUCTIONS = [
-  ['Federal W/T', 'tax'], ['FICA Medicare', 'tax'], ['FICA Social Security', 'tax'], ['New Jersey W/T', 'tax'],
-  ['NJ Family Leave Ins.', 'tax'], ['NJ SDI', 'tax'], ['NJ SUI', 'tax'], ['NJ SUI (nr)', 'tax'],
-  ['Horizon Direct Access 15', 'health'],
-  ['Pension CI', 'retirement'], ['Pension PERS', 'retirement'], ['Pension PERS (back deduction)', 'retirement'], ['Pension XTRA CI', 'retirement'],
+  ['Federal W/T', 'tax', 139.06], ['FICA Medicare', 'tax', 29.88], ['FICA Social Security', 'tax', 127.74], ['New Jersey W/T', 'tax', 75.42],
+  ['NJ Family Leave Ins.', 'tax', 5.23], ['NJ SDI', 'tax', 4.32], ['NJ SUI', 'tax', 2.84], ['NJ SUI (nr)', 'tax', 6.82],
+  ['Horizon Direct Access 15', 'health', 213.23],
+  ['Pension CI', 'retirement', 13.52], ['Pension PERS', 'retirement', 202.84], ['Pension PERS (back deduction)', 'retirement', 0], ['Pension XTRA CI', 'retirement', 0],
 ];
-const defaultDeductions = () => DEFAULT_DEDUCTIONS.map(([name, group]) => ({ id: uid(), name, group }));
+const defaultDeductions = () => DEFAULT_DEDUCTIONS.map(([name, group, usual]) => ({ id: uid(), name, group, usual }));
+/** The usual amount for each deduction: what a new paycheck starts with. */
+const usualDeds = st => Object.fromEntries(st.deductionTypes.filter(t => num(t.usual) > 0).map(t => [t.id, num(t.usual)]));
+/** Pension (retirement-group deductions) taken from one paycheck. */
+const pensionOf = (st, pc) => st.deductionTypes.filter(t => t.group === 'retirement').reduce((s, t) => s + num(pc?.deds?.[t.id]), 0);
+const PENSION_ID = 'pension-auto';
+/**
+ * Pension deductions are investing: keep a Pension investment, taken from your paycheck before payday.
+ * `delta` is pension money to add to its balance (a new paycheck, or a change to one).
+ */
+function applyPension(st, delta, perCheck) {
+  let inv = st.investments.find(i => i.id === PENSION_ID);
+  if (!inv) {
+    if (!(delta > 0) && !(perCheck > 0)) return null;
+    inv = { id: PENSION_ID, name: 'Pension', kind: 'pension', balance: 0, contrib: 0, freq: 'biweekly', due: '', payroll: true, auto: true, updatedAt: 0 };
+    st.investments.unshift(inv);
+  }
+  inv.balance = r2(Math.max(0, num(inv.balance) + (delta || 0)));
+  if (perCheck !== undefined) inv.contrib = r2(perCheck);
+  const f = payInfo(st).freq; if (f && FREQ[f]) inv.freq = f;
+  return inv;
+}
 const SPEND_CATS = { groceries: 'Groceries', eating: 'Eating out', transport: 'Gas & transport', shopping: 'Shopping', fun: 'Fun', health: 'Health', home: 'Home', other: 'Other' };
 
 const num = v => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
@@ -122,6 +144,10 @@ function load(raw) {
   for (const k of ['paychecks', 'bills', 'debts', 'investments', 'accounts', 'goals', 'spends', 'snapshots']) if (!Array.isArray(st[k])) st[k] = [];
   if (!st.payFreq) st.payFreq = 'auto';
   if (!Array.isArray(st.deductionTypes)) st.deductionTypes = defaultDeductions();
+  for (const t of st.deductionTypes) if (t.usual === undefined) {
+    const d = DEFAULT_DEDUCTIONS.find(([n]) => n.toLowerCase() === String(t.name).toLowerCase());
+    t.usual = d ? d[2] : 0;
+  }
   if (!st.avgOver) st.avgOver = 6;
   if (!st.limits || typeof st.limits !== 'object') st.limits = {};
   if (!PAY_FREQ[st.pay.freq]) st.pay.freq = 'biweekly';
@@ -350,4 +376,4 @@ function worth(st) {
 
 function money(n, dp) { const neg = n < 0; const v = Math.abs(n); const s = v.toLocaleString('en-US', { minimumFractionDigits: dp ?? (v % 1 && v < 10000 ? 2 : 0), maximumFractionDigits: dp ?? (v < 10000 ? 2 : 0) }); return (neg ? '−$' : '$') + s; }
 
-if (typeof module !== 'undefined') module.exports = { deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
+if (typeof module !== 'undefined') module.exports = { usualDeds, pensionOf, applyPension, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
