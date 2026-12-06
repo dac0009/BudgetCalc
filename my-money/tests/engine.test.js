@@ -217,4 +217,17 @@ test('pension deductions become a Pension investment', () => {
   assert.equal(E.applyPension(E.defaultState(), 0, 0), null);              // no pension, no entry
 });
 
+test('money paid back (e.g. Sidney\'s Zelle) only leaves your share', () => {
+  const st = sample();
+  st.spends.push({ id: 9, date: '2026-12-02', amount: 200, back: 100, cat: 'groceries', at: 3 });
+  const s = E.spendingBetween(st, '2026-12-01', '2026-12-04');
+  assert.equal(s.total, 12.5 + 100); assert.equal(s.byCat.groceries, 100);
+  assert.equal(E.budget(st, '2026-12-03').spent, 80 + 12.5 + 100);
+  assert.equal(E.yourShare({ amount: 50, back: 80 }), 0);              // paid back more than it cost: never negative
+  st.bills[0].back = 525;                                               // rent $1,050, half paid back
+  const rent = E.scheduled(st).find(x => x.id === 'r');
+  assert.equal(rent.amount, 525);
+  assert.equal(f(E.budget(st, '2026-12-03').perCheck.bills), f(((525 + 60) * 12 + 600) / 26));
+});
+
 console.log(`\n${n} tests passed`);
