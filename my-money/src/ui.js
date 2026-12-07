@@ -20,7 +20,7 @@ let T = todayISO(), saveTimer, qCat = S.lastCat || 'groceries';
 function persist(edit = true) {
   if (edit) { S.updatedAt = Date.now(); if (typeof Sync !== 'undefined') Sync.later(); }
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => { $('#saved').textContent = ls.set(KEY, JSON.stringify(S)) ? 'Saved on this device' : 'Not saved: this browser blocks storage. Download a backup.'; }, 200);
+  saveTimer = setTimeout(() => { const ok = ls.set(KEY, JSON.stringify(S)); if (!ok || typeof Sync === 'undefined' || !Sync.on()) $('#saved').textContent = ok ? 'Saved on this device' : 'Not saved: this browser blocks storage. Download a backup.'; }, 200);
 }
 function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2200); }
 /** One net-worth point per day, refreshed whenever a balance or debt changes. */
@@ -64,7 +64,7 @@ function render() {
   const nav = Object.entries(NAV).map(([k, l]) => `<button data-act="nav" data-v="${k}" ${S.view === k ? 'aria-current="page"' : ''}>${IC[k]}<span class="long">${l}</span><span class="short">${SHORT[k] || l}</span></button>`).join('');
   $('#nav').innerHTML = nav + `<button data-act="nav" data-v="settings" ${S.view === 'settings' ? 'aria-current="page"' : ''}>${IC.settings}<span>Settings</span></button>`;
   $('#bnav').innerHTML = nav;
-  $('#topbar').innerHTML = `<h1>${TITLES[S.view]}</h1><div class="btn-row"><button class="btn primary" data-act="addSpend">${IC.plus}Add purchase</button><button class="icon-btn gear" data-act="nav" data-v="settings" aria-label="Settings">${IC.settings}</button></div>`;
+  $('#topbar').innerHTML = `<h1>${TITLES[S.view]}</h1><div class="btn-row">${typeof Sync !== 'undefined' ? Sync.pill() : ''}<button class="btn primary" data-act="addSpend">${IC.plus}Add purchase</button><button class="icon-btn gear" data-act="nav" data-v="settings" aria-label="Settings">${IC.settings}</button></div>`;
   $('#view').innerHTML = VIEWS[S.view]();
   update();
 }

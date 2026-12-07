@@ -312,3 +312,7 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .card-row > input[type=text]{font-weight:700}
 .card-row > .small{grid-column:1/-1;margin-top:-4px}
 @media (max-width:560px){.card-row{grid-template-columns:1fr 1fr 32px}.card-row > input[type=text]{grid-column:1/3}.card-row > .icon-btn{grid-column:3;grid-row:1}}
+
+.sync-pill{align-self:center;font-size:.7rem;font-weight:600;color:var(--invest);background:color-mix(in srgb,var(--invest) 14%,transparent);padding:5px 10px;border-radius:999px;white-space:nowrap}
+.sync-pill::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:1px}
+.sync-pill.bad{color:var(--debt);background:color-mix(in srgb,var(--debt) 14%,transparent)}
