@@ -286,4 +286,14 @@ test('pasted pay history, rows or one cell per line', () => {
   assert.equal(E.parsePayTable('nothing here').length, 0);
 });
 
+test('pay history loads once: 12 checks, every 2 weeks, $1,700.36 average', () => {
+  const st = E.defaultState(); st.avgOver = 'all';
+  assert.ok(E.seedPaychecks(st));
+  assert.equal(st.paychecks.length, 12);
+  const info = E.payInfo(st);
+  assert.equal(info.freq, 'biweekly'); assert.equal(r(info.amount), 1700.36); assert.equal(info.last, '2026-12-04');
+  st.paychecks.pop(); assert.ok(!E.seedPaychecks(st)); assert.equal(st.paychecks.length, 11);   // a deleted one stays deleted
+  const had = E.defaultState(); had.paychecks.push({ id: 'x', date: '2026-12-04', amount: 1452.69 }); E.seedPaychecks(had); assert.equal(had.paychecks.length, 12);
+});
+
 console.log(`\n${n} tests passed`);
