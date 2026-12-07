@@ -107,7 +107,7 @@ function defaultState() {
     paychecks: [],        // { id, date, amount (take-home), gross, deds: { typeId: amount }, note }
     deductionTypes: defaultDeductions(), // { id, name, group }: what comes out of each paycheck; editable
     payFreq: 'auto',      // 'auto' works it out from paycheck dates
-    avgOver: 6,           // how many recent paychecks the average uses ('all' for every one)
+    avgOver: 'all',       // which paychecks the average uses: 'all', 'year' (last 12 months) or a count
     pay: { amount: 0, freq: 'biweekly', anchor: '' }, // older fixed estimate, used only until a paycheck is logged
     started: '',          // first day used: the pay period you start in only counts from here
     buffer: 200,          // keep at least this in checking
@@ -149,7 +149,7 @@ function load(raw) {
     const d = DEFAULT_DEDUCTIONS.find(([n]) => n.toLowerCase() === String(t.name).toLowerCase());
     t.usual = d ? d[2] : 0;
   }
-  if (!st.avgOver) st.avgOver = 6;
+  if (!st.avgOver || +st.avgOver === 6) st.avgOver = 'all';   // every paycheck is the default (6 was the old one)
   if (!st.limits || typeof st.limits !== 'object') st.limits = {};
   if (!PAY_FREQ[st.pay.freq]) st.pay.freq = 'biweekly';
   return st;
@@ -177,7 +177,8 @@ function detectFreq(dates) {
 function payInfo(st) {
   const list = (st.paychecks || []).filter(p => validDate(p.date) && num(p.amount) > 0).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
   if (list.length) {
-    const recent = st.avgOver === 'all' ? list : list.slice(-Math.max(1, +st.avgOver || 6));
+    const yearAgo = addDays(list[list.length - 1].date, -364);
+    const recent = !st.avgOver || st.avgOver === 'all' ? list : st.avgOver === 'year' ? list.filter(p => p.date >= yearAgo) : list.slice(-Math.max(1, +st.avgOver));
     const amounts = recent.map(p => num(p.amount));
     const detected = detectFreq(list.map(p => p.date));
     const freq = st.payFreq && st.payFreq !== 'auto' && PAY_FREQ[st.payFreq] ? st.payFreq : detected;
@@ -387,6 +388,25 @@ function worth(st) {
   return { cash, invested, owe, have: cash + invested, net: cash + invested - owe };
 }
 
+/* ---------- pasting pay history ---------- */
+/**
+ * Read paychecks out of text copied from a payroll site's check history. Works whether the copy keeps
+ * rows on one line or puts every cell on its own line. After each date (MM-DD-YYYY or MM/DD/YYYY) the
+ * money-looking numbers are hours, gross, net (or just gross, net).
+ */
+function parsePayTable(text) {
+  const out = [], re = /\b(\d{1,2})[-/](\d{1,2})[-/](\d{4})\b/g, hits = [...String(text || '').matchAll(re)];
+  hits.forEach((m, i) => {
+    const date = `${m[3]}-${pad(+m[1])}-${pad(+m[2])}`;
+    if (!validDate(date)) return;
+    const rest = text.slice(m.index + m[0].length, i + 1 < hits.length ? hits[i + 1].index : undefined);
+    const nums = (rest.match(/\d{1,3}(?:,\d{3})*\.\d{2}|\d+\.\d{2}/g) || []).map(x => +x.replace(/,/g, ''));
+    const [units, gross, net] = nums.length >= 3 ? nums : [0, ...nums];
+    if (net > 0 && gross >= net) out.push({ date, gross: r2(gross), amount: r2(net), ...(units ? { hours: units } : {}) });
+  });
+  return out.sort((a, b) => a.date < b.date ? -1 : 1);
+}
+
 /* ---------- merging two devices' copies ---------- */
 const VIEW_KEYS = ['view', 'range', 'calMonth', 'calDay', 'editLimits', 'updatedAt'];
 const ID_LISTS = ['paychecks', 'bills', 'debts', 'investments', 'accounts', 'goals', 'spends', 'deductionTypes'];
@@ -430,4 +450,4 @@ function mergeStates(base, loc, rem, localWins) {
 
 function money(n, dp) { const neg = n < 0; const v = Math.abs(n); const s = v.toLocaleString('en-US', { minimumFractionDigits: dp ?? (v % 1 && v < 10000 ? 2 : 0), maximumFractionDigits: dp ?? (v < 10000 ? 2 : 0) }); return (neg ? '−$' : '$') + s; }
 
-if (typeof module !== 'undefined') module.exports = { mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, applyPension, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
+if (typeof module !== 'undefined') module.exports = { parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, applyPension, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
