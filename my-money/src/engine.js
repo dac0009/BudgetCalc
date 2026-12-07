@@ -336,6 +336,72 @@ function dailyTotals(st, today, days) {
   return out;
 }
 
+/* ---------- quick add: "23 chipotle", "200 costco half", "64 kroger sidney 30" ---------- */
+const CAT_WORDS = {
+  groceries: ['kroger', 'costco', 'aldi', 'shoprite', 'acme', 'wegmans', 'walmart', 'target', 'trader', 'whole foods', 'lidl', 'stop & shop', 'stop and shop', 'grocer', 'groceries', 'food lion', 'publix', 'sams', "sam's", 'bj', "bj's"],
+  eating: ['chipotle', 'mcdonald', 'wendy', 'taco', 'pizza', 'starbucks', 'dunkin', 'coffee', 'sub', 'jersey mike', 'chick', 'panera', 'restaurant', 'lunch', 'dinner', 'breakfast', 'bar', 'beer', 'drinks', 'doordash', 'uber eats', 'grubhub', 'diner', 'bagel', 'sushi', 'wings', 'burger', 'cava', 'sweetgreen'],
+  transport: ['wawa', 'sheetz', 'gas', 'fuel', 'shell', 'exxon', 'sunoco', 'bp', 'quickchek', 'uber', 'lyft', 'toll', 'ezpass', 'parking', 'train', 'njt', 'transit', 'oil change', 'car wash', 'mechanic'],
+  shopping: ['amazon', 'clothes', 'shoes', 'nike', 'best buy', 'apple', 'mall', 'gift', 'tj maxx', 'marshalls', 'old navy', 'kohl'],
+  fun: ['movie', 'movies', 'concert', 'tickets', 'game', 'golf', 'bowling', 'netflix', 'steam', 'xbox', 'playstation', 'trip', 'hotel', 'fanduel', 'draftkings'],
+  health: ['cvs', 'walgreens', 'rite aid', 'pharmacy', 'doctor', 'dentist', 'gym', 'copay', 'medicine', 'vitamin'],
+  home: ['home depot', 'lowes', "lowe's", 'ikea', 'furniture', 'cleaning', 'laundry', 'hardware', 'bed bath'],
+};
+const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Category for a note: whatever you picked last time for the same place, else a keyword guess. */
+function guessCat(note, spends) {
+  const n = String(note || '').toLowerCase().trim(); if (!n) return null;
+  const prev = (spends || []).filter(s => String(s.note || '').toLowerCase().trim() === n).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
+  if (prev && SPEND_CATS[prev.cat]) return prev.cat;
+  for (const [c, words] of Object.entries(CAT_WORDS)) if (words.some(w => new RegExp('(^|[^a-z])' + escRe(w)).test(n))) return c;
+  return null;
+}
+const titleCase = s => s.replace(/\b([a-z])/g, c => c.toUpperCase());
+/** Read a typed purchase. Returns null until there's an amount. */
+function parseQuick(text, spends, payer = 'sidney') {
+  let t = ' ' + String(text || '').toLowerCase().replace(/[,]/g, ' ') + ' ';
+  const who = escRe(String(payer || 'sidney').toLowerCase());
+  let back = null;
+  const bm = t.match(new RegExp(`\\b(?:${who}|back|she)\\s*(?:paid|owes|sent)?\\s*\\$?(\\d+(?:\\.\\d{1,2})?)`));
+  if (bm) { back = +bm[1]; t = t.replace(bm[0], ' '); }
+  const m = t.match(/\$?\s*(\d+(?:\.\d{1,2})?)/);
+  if (!m || !(+m[1] > 0)) return null;
+  const amount = +m[1]; t = t.replace(m[0], ' ');
+  let half = false;
+  if (/\b(half|split|50\/50|halfsies)\b/.test(t)) { half = true; t = t.replace(/\b(half|split|50\/50|halfsies)\b/g, ' '); }
+  if (back === null && new RegExp(`\\b${who}\\b`).test(t)) half = true;   // "costco sidney" = she covers half
+  t = t.replace(new RegExp(`\\b(${who}|with|for|on|at|from|paid|the|w)\\b`, 'g'), ' ');
+  let cat = null;
+  for (const [k, l] of Object.entries(SPEND_CATS)) { const re = new RegExp(`\\b(${escRe(k)}|${escRe(l.toLowerCase())})\\b`); if (re.test(t) && k !== 'other') { cat = k; break; } }
+  const note = titleCase(t.replace(/\s+/g, ' ').trim());
+  return { amount: r2(amount), back: r2(Math.min(amount, back !== null ? back : half ? amount / 2 : 0)), note, cat: cat || guessCat(note, spends) || 'other' };
+}
+/** Places you buy from most (last 60 days): one tap logs them again. */
+function regulars(spends, today, n = 6) {
+  const by = new Map();
+  for (const s of spends || []) {
+    const key = String(s.note || '').toLowerCase().trim(); if (!key || s.date < addDays(today, -60)) continue;
+    const g = by.get(key) || { note: s.note, count: 0, last: s };
+    g.count++; if ((s.at || 0) >= (g.last.at || 0)) g.last = s; by.set(key, g);
+  }
+  return [...by.values()].sort((a, b) => b.count - a.count || (b.last.at || 0) - (a.last.at || 0)).slice(0, n)
+    .map(g => ({ note: g.last.note, amount: num(g.last.amount), cat: g.last.cat, back: num(g.last.back), count: g.count }));
+}
+/** This pay period, day by day: what you've spent so far against an even pace to payday. */
+function burnDown(st, today) {
+  const b = budget(st, today), p = b.period;
+  const start = b.partial < 1 ? st.started : p.start, end = addDays(p.next, -1), total = Math.max(0, b.thisPeriod);
+  const n = daysBetween(start, end) + 1, days = [];
+  let cum = 0;
+  for (let i = 0; i < n; i++) {
+    const d = addDays(start, i);
+    if (d > today) break;
+    cum += sum(st.spends.filter(s => s.date === d), yourShare);
+    days.push({ date: d, spent: r2(cum), pace: r2(total * (i + 1) / n) });
+  }
+  const now = days[days.length - 1] || { spent: 0, pace: 0 };
+  return { start, end, total, n, days, ahead: r2(now.pace - now.spent) };
+}
+
 /* ---------- goals ---------- */
 function goalStatus(g, today, pay) {
   const target = num(g.target), saved = num(g.saved), per = num(g.perCheck);
@@ -467,4 +533,4 @@ function mergeStates(base, loc, rem, localWins) {
 
 function money(n, dp) { const neg = n < 0; const v = Math.abs(n); const s = v.toLocaleString('en-US', { minimumFractionDigits: dp ?? (v % 1 && v < 10000 ? 2 : 0), maximumFractionDigits: dp ?? (v < 10000 ? 2 : 0) }); return (neg ? '−$' : '$') + s; }
 
-if (typeof module !== 'undefined') module.exports = { seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, applyPension, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
+if (typeof module !== 'undefined') module.exports = { parseQuick, guessCat, regulars, burnDown, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, applyPension, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
