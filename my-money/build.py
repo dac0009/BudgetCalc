@@ -13,13 +13,13 @@ html = f'''<!DOCTYPE html>
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32"><link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="My Money"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>{css}</style>
 </head>
 <body>
 <div class="app">
   <aside class="side">
-    <div class="brand"><img class="brand-mark" src="icon-192.png" alt=""><div><b>My Money</b><span>Your money, sorted</span></div></div>
+    <div class="brand"><span class="wordmark">MY<em>MONEY</em><sup>™</sup></span></div>
     <nav class="nav" id="nav" aria-label="Sections"></nav>
     <span id="saved" class="saved">Saved on this device</span>
   </aside>
