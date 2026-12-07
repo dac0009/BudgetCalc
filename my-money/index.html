@@ -360,6 +360,27 @@ textarea{font-family:var(--font-body)}
   .main{padding-bottom:120px}
 }
 :root[data-theme="light"] .wordmark{color:#F6F1E4}
+
+/* ---------- phone fixes: notch, no zoom on tap, bottom sheets, tap-to-edit rows ---------- */
+.tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.tap:active{background:rgba(255,255,255,.04)}
+.chev{color:var(--muted);font-size:1.3rem;line-height:1;padding:0 2px 0 6px}
+.spend{grid-template-columns:auto minmax(0,1fr) auto auto}
+.pay-row{grid-template-columns:minmax(150px,1fr) minmax(0,1.4fr) auto 20px}
+.big-field .money-in{padding:6px 12px}
+.big-field input.big-num{font-family:var(--font-display);font-size:2rem;font-weight:700;letter-spacing:-.03em;padding:6px 0}
+.modal .btn-row.end{position:sticky;bottom:-22px;margin:8px -22px -22px;padding:12px 22px calc(12px + env(safe-area-inset-bottom,0px));background:var(--surface);border-top:var(--border);z-index:2}
+.ded-box{margin-top:4px}
+.ded-box > .field{margin:10px 0}
+@media (max-width:560px){.pay-row{grid-template-columns:minmax(0,1fr) auto 20px}}
+@media (max-width:860px){
+  .main{padding-top:calc(env(safe-area-inset-top,0px) + 16px)}
+  input,select,textarea,.field > input,.field > select,.field > .money-in,.money-in input{font-size:16px}
+  .modal-bg{place-items:end center;padding:0}
+  .modal{max-width:none;border-radius:24px 24px 0 0;max-height:92vh;max-height:92dvh;padding-bottom:22px;border-bottom:0}
+  .modal .btn-row.end .btn{flex:1;justify-content:center;padding:13px 10px}
+  .toast{top:calc(env(safe-area-inset-top,0px) + 12px);bottom:auto}
+}
 </style>
 </head>
 <body>
@@ -946,12 +967,13 @@ function paycheckFields(p, withDeds) {
     return ts.length ? `<div class="ded-group"><p class="ded-group-name">${label}</p><div class="ded-grid">${ts.map(t => `<label class="ded"><span>${esc(t.name)}</span>${money('ded-' + t.id, deds[t.id])}</label>`).join('')}</div></div>` : '';
   }).join('');
   return `<div class="paycheck-form">
-      ${field('Date', `<input name="date" type="date" value="${p ? p.date : T}">`)}
-      ${withDeds ? field('Gross pay', money('gross', p && +p.gross ? p.gross : '', 'from your paystub')) : ''}
-      ${field('Take-home (what landed)', money('amount', p ? p.amount : '', '0.00', p && !calc ? 'data-manual="1"' : ''))}
-      ${field('Note (optional)', `<input name="note" type="text" placeholder="e.g. overtime" value="${esc(p?.note || '')}">`)}</div>
-    ${withDeds && S.deductionTypes.length ? `<details class="ded-box" open><summary>Deductions <span class="muted small">${prefilled ? '· your usual amounts. Change any that are different this time' : '· optional'}</span></summary>${groups}</details>
-      <p class="small" data-ded-check></p>` : ''}`;
+      <label class="field big-field">Take-home (what landed)${money('amount', p ? p.amount : '', '0.00', (p && !calc ? 'data-manual="1" ' : '') + 'class="big-num"')}</label>
+      ${field('Date', `<input name="date" type="date" value="${p ? p.date : T}">`)}</div>
+    ${withDeds ? `<details class="ded-box"${p && +p.gross ? ' open' : ''}><summary>Paystub details <span class="muted small">gross & deductions${prefilled ? ', usual amounts filled in' : ''}</span></summary>
+      ${field('Gross pay', money('gross', p && +p.gross ? p.gross : '', 'from your paystub'))}
+      ${groups}<p class="small" data-ded-check></p>
+      ${field('Note', `<input name="note" type="text" placeholder="e.g. overtime" value="${esc(p?.note || '')}">`)}</details>`
+      : `<input type="hidden" name="note" value="${esc(p?.note || '')}">`}`;
 }
 function paycheckForm(withDeds = true) {
   return `<form class="stack pay-add" id="payAdd" autocomplete="off">${paycheckFields(null, withDeds)}<div><button class="btn primary" type="submit">Add paycheck</button></div></form>`;
@@ -997,8 +1019,8 @@ function addPurchase(form) {
   return true;
 }
 function spendRow(s) {
-  return `<div class="spend"><span class="tag">${SPEND_CATS[s.cat] || 'Other'}</span><span class="spend-note">${esc(s.note) || '<span class="muted">—</span>'}${+s.back ? ` <span class="small pos">↩ ${M(+s.back)} ${esc(payer())}</span>` : ''}</span>
-    <b>${M(yourShare(s))}${+s.back ? `<small class="back"> of ${M(+s.amount)}</small>` : ''}</b><button class="icon-btn" data-act="editSpend" data-id="${s.id}" aria-label="Edit">✎</button>${del('delSpend', s.id, 'purchase')}</div>`;
+  return `<div class="spend tap" data-edit="spend" data-id="${s.id}" role="button" tabindex="0"><span class="tag">${SPEND_CATS[s.cat] || 'Other'}</span><span class="spend-note">${esc(s.note) || '<span class="muted">—</span>'}${+s.back ? ` <span class="small pos">↩ ${M(+s.back)} ${esc(payer())}</span>` : ''}</span>
+    <b>${M(yourShare(s))}${+s.back ? `<small class="back"> of ${M(+s.amount)}</small>` : ''}</b><span class="chev" aria-hidden="true">›</span></div>`;
 }
 
 /* ---------- Spending ---------- */
@@ -1077,11 +1099,11 @@ function vIncome() {
           ${field('Average uses', `<select data-bind="avgOver" data-rr>${opts({ all: 'Every paycheck', year: 'Last 12 months', 3: 'Last 3 paychecks', 12: 'Last 12 paychecks' }, String(S.avgOver || 'all'))}</select>`)}</div></section>
       <section class="panel"><div class="panel-head"><h2>Recent paychecks</h2><p>Line = average</p></div><div class="days pay-chart" id="payChart"></div></section></div>
     <section class="panel"><div class="panel-head"><h2>All paychecks</h2><button class="btn sm" data-act="pastePay">Paste pay history</button></div>
-      ${list.map(p => `<div class="pay-row">
+      ${list.map(p => `<div class="pay-row tap" data-edit="pc" data-id="${p.id}" role="button" tabindex="0">
         <span class="pay-date">${dayName(p.date)}${p.note ? ` <span class="tag">${esc(p.note)}</span>` : ''}</span>
         <span class="small muted">${+p.gross ? `Gross ${M(+p.gross)}` : ''}${dedSum(p.deds) ? ` · deductions −${M(dedSum(p.deds))}` : ''}</span>
         <b>${M(+p.amount)}</b>
-        <button class="icon-btn" data-act="editPc" data-id="${p.id}" aria-label="Edit paycheck">✎</button>${del('delPc', p.id, 'paycheck')}</div>`).join('') || '<p class="empty">No paychecks yet.</p>'}</section>
+        <span class="chev" aria-hidden="true">›</span></div>`).join('') || '<p class="empty">No paychecks yet.</p>'}</section>
     <section class="panel"><div class="panel-head"><h2>Your deductions</h2><button class="btn sm" data-act="addDed">+ Add deduction</button></div>
       <p class="small muted" style="margin-bottom:6px">New paychecks start with these amounts. Retirement goes to your Pension.</p>
       <div class="ded-row ded-head"><span>Deduction</span><span>Usual amount</span><span>Group</span><span></span></div>
@@ -1422,7 +1444,7 @@ async function editPaycheck(id) {
   const p = S.paychecks.find(x => x.id === id); if (!p) return;
   const r = await modal(`<form class="stack"><h2>Edit paycheck</h2>${paycheckFields(p, true)}
       <div class="btn-row end"><button type="button" class="btn danger" data-m="del">Delete</button><button type="button" class="btn" data-m="0">Cancel</button><button type="submit" class="btn primary">Save</button></div></form>`,
-    o => { payCalc(o.querySelector('form')); o.querySelector('[name=gross]').focus(); });
+    o => { payCalc(o.querySelector('form')); });
   const before = pensionOf(S, p);
   if (r === 'del') { S.paychecks = S.paychecks.filter(x => x !== p); if (before) applyPension(S, -before); }
   else if (r) {
@@ -1442,7 +1464,7 @@ async function editSpend(id) {
       <div><button type="button" class="btn sm" data-half>Half paid back</button></div>
       ${field('Note', `<input name="note" type="text" value="${esc(s.note)}">`)}
       <div class="btn-row end"><button type="button" class="btn danger" data-m="del">Delete</button><button type="button" class="btn" data-m="0">Cancel</button><button type="submit" class="btn primary">Save</button></div></form>`,
-    o => o.querySelector('[name=amount]').focus());
+    () => {});
   if (r === 'del') S.spends = S.spends.filter(x => x !== s);
   else if (r) { const f = r.querySelector('form'), a = parseFloat(f.amount.value); if (a > 0) s.amount = r2(a); const bk = backOf(f, s.amount); if (bk) s.back = r2(bk); else delete s.back; s.cat = f.cat.value; s.note = f.note.value.trim(); if (validDate(f.date.value)) s.date = f.date.value; }
   else return;
@@ -1507,6 +1529,11 @@ document.addEventListener('click', ev => {
   const h = ev.target.closest('[data-half]'); if (!h) return;
   const f = h.closest('form'); f.back.value = (Math.round((parseFloat(f.amount.value) || 0) * 50) / 100).toFixed(2);
 });
+document.addEventListener('click', ev => {
+  const row = !ev.target.closest('button, a, input, select') && ev.target.closest('[data-edit]');
+  if (row) (row.dataset.edit === 'pc' ? editPaycheck : editSpend)(row.dataset.id);
+});
+document.addEventListener('keydown', ev => { const row = ev.target.closest && ev.target.closest('[data-edit]'); if (row && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); row.click(); } });
 document.addEventListener('click', async ev => {
   const el = ev.target.closest('[data-act]'); if (!el) return;
   const { act, v, id } = el.dataset;

@@ -349,3 +349,24 @@ textarea{font-family:var(--font-body)}
   .main{padding-bottom:120px}
 }
 :root[data-theme="light"] .wordmark{color:#F6F1E4}
+
+/* ---------- phone fixes: notch, no zoom on tap, bottom sheets, tap-to-edit rows ---------- */
+.tap{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.tap:active{background:rgba(255,255,255,.04)}
+.chev{color:var(--muted);font-size:1.3rem;line-height:1;padding:0 2px 0 6px}
+.spend{grid-template-columns:auto minmax(0,1fr) auto auto}
+.pay-row{grid-template-columns:minmax(150px,1fr) minmax(0,1.4fr) auto 20px}
+.big-field .money-in{padding:6px 12px}
+.big-field input.big-num{font-family:var(--font-display);font-size:2rem;font-weight:700;letter-spacing:-.03em;padding:6px 0}
+.modal .btn-row.end{position:sticky;bottom:-22px;margin:8px -22px -22px;padding:12px 22px calc(12px + env(safe-area-inset-bottom,0px));background:var(--surface);border-top:var(--border);z-index:2}
+.ded-box{margin-top:4px}
+.ded-box > .field{margin:10px 0}
+@media (max-width:560px){.pay-row{grid-template-columns:minmax(0,1fr) auto 20px}}
+@media (max-width:860px){
+  .main{padding-top:calc(env(safe-area-inset-top,0px) + 16px)}
+  input,select,textarea,.field > input,.field > select,.field > .money-in,.money-in input{font-size:16px}
+  .modal-bg{place-items:end center;padding:0}
+  .modal{max-width:none;border-radius:24px 24px 0 0;max-height:92vh;max-height:92dvh;padding-bottom:22px;border-bottom:0}
+  .modal .btn-row.end .btn{flex:1;justify-content:center;padding:13px 10px}
+  .toast{top:calc(env(safe-area-inset-top,0px) + 12px);bottom:auto}
+}
