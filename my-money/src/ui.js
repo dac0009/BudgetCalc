@@ -218,7 +218,7 @@ function vIncome() {
       <section class="panel"><div class="panel-head"><h2>Pay settings</h2></div>
         <div class="fields">
           ${field('How often you’re paid', `<select data-bind="payFreq" data-rr>${opts({ auto: autoLabel, weekly: 'Every week', biweekly: 'Every 2 weeks', semimonthly: 'Twice a month (15th & last day)', monthly: 'Once a month' }, S.payFreq || 'auto')}</select>`)}
-          ${field('Average uses', `<select data-bind="avgOver" data-rr>${opts({ 3: 'Last 3 paychecks', 6: 'Last 6 paychecks', 12: 'Last 12 paychecks', all: 'Every paycheck' }, String(S.avgOver || 6))}</select>`)}</div></section>
+          ${field('Average uses', `<select data-bind="avgOver" data-rr>${opts({ all: 'Every paycheck', year: 'Last 12 months', 3: 'Last 3 paychecks', 12: 'Last 12 paychecks' }, String(S.avgOver || 'all'))}</select>`)}</div></section>
       <section class="panel"><div class="panel-head"><h2>Recent paychecks</h2><p>Line = average</p></div><div class="days pay-chart" id="payChart"></div></section></div>
     <section class="panel"><div class="panel-head"><h2>All paychecks</h2><button class="btn sm" data-act="pastePay">Paste pay history</button></div>
       ${list.map(p => `<div class="pay-row">
@@ -498,11 +498,10 @@ async function pastePay() {
   const sum = found => {
     const fresh = found.filter(p => !S.paychecks.some(x => x.date === p.date));
     if (!found.length) return '<span class="muted">Paste the table and the checks show up here.</span>';
-    const avg = sum2(fresh.slice(-6).map(p => p.amount)) / Math.min(6, fresh.length || 1);
-    return fresh.length ? `<b>${plural(fresh.length, 'paycheck')}</b> · ${shortDate(fresh[0].date)} to ${shortDate(fresh[fresh.length - 1].date)}${fresh.length < found.length ? ` · ${found.length - fresh.length} already added` : ''}<br>Average take-home (last ${Math.min(6, fresh.length)}): <b>${M(avg)}</b>`
+    const avg = payInfo({ ...S, paychecks: S.paychecks.concat(fresh) }).amount;
+    return fresh.length ? `<b>${plural(fresh.length, 'paycheck')}</b> · ${shortDate(fresh[0].date)} to ${shortDate(fresh[fresh.length - 1].date)}${fresh.length < found.length ? ` · ${found.length - fresh.length} already added` : ''}<br>Average take-home: <b>${M(avg)}</b>`
       : 'All of these are already added.';
   };
-  const sum2 = a => a.reduce((x, y) => x + y, 0);
   const r = await modal(`<h2>Paste pay history</h2>
     <p class="small muted" style="margin:8px 0 12px">On your payroll site, select the check list (all pages), copy, and paste it here. Each check’s date, gross and take-home are read; nothing else is kept.</p>
     <textarea name="paste" rows="7" style="width:100%" placeholder="12-04-2026   63.50   2,273.59   1,452.69 …"></textarea>
