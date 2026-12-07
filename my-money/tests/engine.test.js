@@ -296,4 +296,27 @@ test('pay history loads once: 12 checks, every 2 weeks, $1,700.36 average', () =
   const had = E.defaultState(); had.paychecks.push({ id: 'x', date: '2026-12-04', amount: 1452.69 }); E.seedPaychecks(had); assert.equal(had.paychecks.length, 12);
 });
 
+test('typed purchases: amount, place, category, Sidney\'s part', () => {
+  const q = (s, h = []) => E.parseQuick(s, h, 'Sidney');
+  assert.deepEqual(q('23 chipotle'), { amount: 23, back: 0, note: 'Chipotle', cat: 'eating' });
+  assert.deepEqual(q('200 costco half'), { amount: 200, back: 100, note: 'Costco', cat: 'groceries' });
+  assert.deepEqual(q('$64.50 kroger sidney 30'), { amount: 64.5, back: 30, note: 'Kroger', cat: 'groceries' });
+  assert.deepEqual(q('wawa 31.5'), { amount: 31.5, back: 0, note: 'Wawa', cat: 'transport' });
+  assert.equal(q('90 dinner w sidney').back, 45);
+  assert.equal(q('12 random shop').cat, 'other');
+  assert.equal(q('12 random shop', [{ note: 'Random Shop', cat: 'fun', at: 5 }]).cat, 'fun');   // remembers your pick
+  assert.equal(q('15 fun mini golf').cat, 'fun');
+  assert.equal(q('kroger'), null);
+  const sp = [{ note: 'Wawa', amount: 30, cat: 'transport', date: '2026-12-01', at: 1 }, { note: 'wawa', amount: 35, cat: 'transport', date: '2026-12-05', at: 2 }, { note: 'Kroger', amount: 80, cat: 'groceries', date: '2026-12-03', at: 3 }];
+  assert.deepEqual(E.regulars(sp, '2026-12-07').map(r => r.note + r.amount), ['wawa35', 'Kroger80']);
+});
+test('burn-down: spending vs an even pace through payday', () => {
+  const st = E.defaultState(); st.avgOver = 'all';
+  st.paychecks = [{ id: 'a', date: '2026-11-20', amount: 1400 }, { id: 'b', date: '2026-12-04', amount: 1400 }];
+  st.spends = [{ id: 's', date: '2026-12-05', amount: 100, cat: 'other' }, { id: 't', date: '2026-12-07', amount: 50, back: 20, cat: 'other' }];
+  const bd = E.burnDown(st, '2026-12-07');
+  assert.equal(bd.start, '2026-12-04'); assert.equal(bd.end, '2026-12-17'); assert.equal(bd.n, 14); assert.equal(bd.days.length, 4);
+  assert.equal(bd.days[3].spent, 130); assert.equal(bd.days[3].pace, 400); assert.equal(bd.ahead, 270);
+});
+
 console.log(`\n${n} tests passed`);
