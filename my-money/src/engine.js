@@ -387,6 +387,47 @@ function worth(st) {
   return { cash, invested, owe, have: cash + invested, net: cash + invested - owe };
 }
 
+/* ---------- merging two devices' copies ---------- */
+const VIEW_KEYS = ['view', 'range', 'calMonth', 'calDay', 'editLimits', 'updatedAt'];
+const ID_LISTS = ['paychecks', 'bills', 'debts', 'investments', 'accounts', 'goals', 'spends', 'deductionTypes'];
+/** JSON with sorted keys, so two copies of the same data always compare equal. */
+function stable(v) {
+  if (Array.isArray(v)) return '[' + v.map(stable).join(',') + ']';
+  if (v && typeof v === 'object') return '{' + Object.keys(v).filter(k => v[k] !== undefined).sort().map(k => JSON.stringify(k) + ':' + stable(v[k])).join(',') + '}';
+  return JSON.stringify(v ?? null);
+}
+const same = (a, b) => stable(a) === stable(b);
+/** The data that syncs: everything except which page or month you're looking at. */
+function syncable(st) { const o = { ...(st || {}) }; for (const k of VIEW_KEYS) delete o[k]; return o; }
+function mergeList(base, loc, rem, key, localWins) {
+  const m = a => new Map((a || []).map(x => [x[key], x]));
+  const bm = m(base), lm = m(loc), rm = m(rem), out = [];
+  const ids = [...rm.keys(), ...[...lm.keys()].filter(id => !rm.has(id))];
+  for (const id of ids) {
+    const b = bm.get(id), l = lm.get(id), r = rm.get(id);
+    if (l && r) out.push(same(l, b) ? r : same(r, b) ? l : localWins ? l : r);
+    else if (l) { if (!(b && same(l, b))) out.push(l); }   // gone on the other device: drop it unless edited here
+    else if (!(b && same(r, b))) out.push(r);
+  }
+  return out;
+}
+/**
+ * Three-way merge: `base` is the copy both devices last agreed on. Each item (purchase, paycheck, bill…)
+ * takes whichever side changed it; if both changed the same item, the newer side wins.
+ */
+function mergeStates(base, loc, rem, localWins) {
+  base = base || {};
+  const out = {};
+  for (const k of new Set([...Object.keys(rem), ...Object.keys(loc)])) {
+    if (VIEW_KEYS.includes(k)) continue;
+    if (ID_LISTS.includes(k)) out[k] = mergeList(base[k], loc[k], rem[k], 'id', localWins);
+    else if (k === 'snapshots') out[k] = mergeList(base[k], loc[k], rem[k], 'date', localWins).sort((a, b) => a.date < b.date ? -1 : 1);
+    else out[k] = same(loc[k], base[k]) ? rem[k] : same(rem[k], base[k]) ? loc[k] : localWins ? loc[k] : rem[k];
+  }
+  for (const k of VIEW_KEYS) if (k in loc) out[k] = loc[k];
+  return out;
+}
+
 function money(n, dp) { const neg = n < 0; const v = Math.abs(n); const s = v.toLocaleString('en-US', { minimumFractionDigits: dp ?? (v % 1 && v < 10000 ? 2 : 0), maximumFractionDigits: dp ?? (v < 10000 ? 2 : 0) }); return (neg ? '−$' : '$') + s; }
 
-if (typeof module !== 'undefined') module.exports = { isCard, loans, cards, yourShare, usualDeds, pensionOf, applyPension, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
+if (typeof module !== 'undefined') module.exports = { mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, applyPension, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
