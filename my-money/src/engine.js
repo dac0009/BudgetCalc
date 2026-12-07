@@ -388,6 +388,23 @@ function worth(st) {
   return { cash, invested, owe, have: cash + invested, net: cash + invested - owe };
 }
 
+/* ---------- your pay history (from the payroll site), loaded once so the average starts from real checks ---------- */
+// [date, hours, gross, take-home]
+const BASE_PAYCHECKS = [
+  ['2026-07-02', 70.72, 2360.16, 1879.60], ['2026-07-17', 71.00, 2374.10, 1889.83], ['2026-07-31', 70.75, 2361.65, 1880.70],
+  ['2026-08-14', 72.00, 2423.90, 1926.38], ['2026-08-28', 72.75, 2462.49, 1782.17], ['2026-09-11', 69.00, 2291.09, 1300.01],
+  ['2026-09-25', 73.50, 2498.61, 1618.51], ['2026-10-09', 74.25, 2535.96, 1645.94], ['2026-10-23', 71.25, 2386.55, 1536.27],
+  ['2026-11-06', 72.75, 2643.62, 1711.74], ['2026-11-20', 74.50, 2737.22, 1780.43], ['2026-12-04', 63.50, 2273.59, 1452.69],
+];
+/** Add the pay history once (skipping dates already logged). Deleting one later keeps it deleted. */
+function seedPaychecks(st) {
+  if (st.seededPay) return false;
+  for (const [date, hours, gross, amount] of BASE_PAYCHECKS)
+    if (!st.paychecks.some(p => p.date === date)) st.paychecks.push({ id: 'base-' + date, date, amount, gross, hours, deds: {}, note: '' });
+  st.seededPay = true;
+  return true;
+}
+
 /* ---------- pasting pay history ---------- */
 /**
  * Read paychecks out of text copied from a payroll site's check history. Works whether the copy keeps
@@ -450,4 +467,4 @@ function mergeStates(base, loc, rem, localWins) {
 
 function money(n, dp) { const neg = n < 0; const v = Math.abs(n); const s = v.toLocaleString('en-US', { minimumFractionDigits: dp ?? (v % 1 && v < 10000 ? 2 : 0), maximumFractionDigits: dp ?? (v < 10000 ? 2 : 0) }); return (neg ? '−$' : '$') + s; }
 
-if (typeof module !== 'undefined') module.exports = { parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, applyPension, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
+if (typeof module !== 'undefined') module.exports = { seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, applyPension, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };

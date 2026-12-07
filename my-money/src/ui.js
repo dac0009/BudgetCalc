@@ -16,6 +16,7 @@ const ls = { get: k => { try { return localStorage.getItem(k); } catch (e) { ret
 const readJSON = k => { try { return JSON.parse(ls.get(k)); } catch (e) { return null; } };
 let S = load(readJSON(KEY)) || load(readJSON(OLD_KEY)) || defaultState();
 let T = todayISO(), saveTimer, qCat = S.lastCat || 'groceries';
+if (seedPaychecks(S)) { if (!S.started && isSetUp(S)) S.started = T; ls.set(KEY, JSON.stringify(S)); }
 /** Save locally. `edit` = false for view-only changes (page, tab, month) so they never overwrite newer data from another device. */
 function persist(edit = true) {
   if (edit) { S.updatedAt = Date.now(); if (typeof Sync !== 'undefined') Sync.later(); }
