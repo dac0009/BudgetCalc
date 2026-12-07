@@ -27,25 +27,47 @@ const DEFAULT_DEDUCTIONS = [
 const defaultDeductions = () => DEFAULT_DEDUCTIONS.map(([name, group, usual]) => ({ id: uid(), name, group, usual }));
 /** The usual amount for each deduction: what a new paycheck starts with. */
 const usualDeds = st => Object.fromEntries(st.deductionTypes.filter(t => num(t.usual) > 0).map(t => [t.id, num(t.usual)]));
-/** Pension (retirement-group deductions) taken from one paycheck. */
-const pensionOf = (st, pc) => st.deductionTypes.filter(t => t.group === 'retirement').reduce((s, t) => s + num(pc?.deds?.[t.id]), 0);
+/* ---------- pension: every retirement-group deduction is investing ---------- */
 const PENSION_ID = 'pension-auto';
+const isPensionType = t => t.group === 'retirement';
+/** A paycheck has itemized deductions if any deduction on it is above $0. */
+const hasItemized = pc => Object.values(pc?.deds || {}).some(v => num(v) > 0);
+/** Your usual pension per paycheck (Pension CI + PERS + any back deduction / XTRA CI you set). */
+const usualPension = st => r2(sum((st.deductionTypes || []).filter(isPensionType), t => num(t.usual)));
+/** Pension taken from one paycheck: its itemized amounts, or your usual amounts if it has none (built-in and pasted checks). */
+const pensionOf = (st, pc) => hasItemized(pc) ? r2(sum((st.deductionTypes || []).filter(isPensionType), t => num(pc.deds?.[t.id]))) : usualPension(st);
 /**
- * Pension deductions are investing: keep a Pension investment, taken from your paycheck before payday.
- * `delta` is pension money to add to its balance (a new paycheck, or a change to one).
+ * Everything you've put into your pension, worked out from your paychecks every time (never a running
+ * balance, so it can't drift or count a paycheck twice). `pensionBefore` = contributions before your first logged check.
  */
-function applyPension(st, delta, perCheck) {
-  let inv = st.investments.find(i => i.id === PENSION_ID);
+function pension(st) {
+  const info = payInfo(st), before = Math.max(0, num(st.pensionBefore));
+  let total = before;
+  const points = info.list.map(p => { const amount = pensionOf(st, p); total += amount; return { date: p.date, amount, total: r2(total), itemized: hasItemized(p), id: p.id }; });
+  const usual = usualPension(st), last = points[points.length - 1];
+  const perCheck = last ? last.amount : usual, checks = PAY_FREQ[info.freq]?.perYear || 26;
+  return { total: r2(total), before, usual, perCheck, perYear: r2(usual * checks), count: points.length, points,
+    byType: (st.deductionTypes || []).filter(isPensionType).map(t => ({ id: t.id, name: t.name, usual: num(t.usual) })) };
+}
+/**
+ * Keep the one auto "Pension" investment in step with pension(): balance = total contributed, contribution = per check.
+ * It's a payroll deduction (already out of take-home), so it never comes out of safe-to-spend again.
+ */
+function syncPension(st) {
+  const list = st.investments || (st.investments = []);
+  const p = pension(st);
+  let inv = list.find(i => i.id === PENSION_ID);
   if (!inv) {
-    if (!(delta > 0) && !(perCheck > 0)) return null;
+    if (!(p.total > 0) && !(p.usual > 0)) return null;
     inv = { id: PENSION_ID, name: 'Pension', kind: 'pension', balance: 0, contrib: 0, freq: 'biweekly', due: '', payroll: true, auto: true, updatedAt: 0 };
-    st.investments.unshift(inv);
+    list.push(inv);
   }
-  inv.balance = r2(Math.max(0, num(inv.balance) + (delta || 0)));
-  if (perCheck !== undefined) inv.contrib = r2(perCheck);
+  for (let i = list.length - 1; i >= 0; i--) if (list[i].id === PENSION_ID && list[i] !== inv) list.splice(i, 1); // only ever one
+  Object.assign(inv, { kind: 'pension', payroll: true, auto: true, balance: p.total, contrib: p.perCheck });
   const f = payInfo(st).freq; if (f && FREQ[f]) inv.freq = f;
   return inv;
 }
+const invBalance = (st, i) => i.id === PENSION_ID ? pension(st).total : num(i.balance);
 const SPEND_CATS = { groceries: 'Groceries', eating: 'Eating out', transport: 'Gas & transport', shopping: 'Shopping', fun: 'Fun', health: 'Health', home: 'Home', other: 'Other' };
 
 const num = v => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
@@ -152,6 +174,14 @@ function load(raw) {
   if (!st.avgOver || +st.avgOver === 6) st.avgOver = 'all';   // every paycheck is the default (6 was the old one)
   if (!st.limits || typeof st.limits !== 'object') st.limits = {};
   if (!PAY_FREQ[st.pay.freq]) st.pay.freq = 'biweekly';
+  // Pension v2: the Pension balance is now worked out from every paycheck. Keep the old running balance for reference.
+  if (!st.pensionV2) {
+    const old = st.investments.find(i => i.id === PENSION_ID);
+    if (old && old.oldBalance === undefined) old.oldBalance = num(old.balance);
+    st.pensionV2 = true;
+  }
+  if (!isFinite(parseFloat(st.pensionBefore))) st.pensionBefore = 0;
+  syncPension(st);
   return st;
 }
 /* ---------- pay, from the paychecks you log ---------- */
@@ -259,7 +289,7 @@ function budget(st, today) {
     pay, payNow, payIsActual: !!actual, info, checks, perCheck: { bills, debt, invest, goals }, spendable, spendableNow, thisPeriod, partial, period, spent, spentToday, left,
     allowanceToday, safeToday: allowanceToday - spentToday, perDay: spendable / Math.max(1, period.days),
     monthly: { income: m(pay), bills: m(bills), debt: m(debt), invest: m(invest), goals: m(goals), spending: m(spendable),
-      payrollInvest: sum(st.investments.filter(i => i.payroll), i => monthlyOf({ amount: i.contrib, freq: i.freq || 'monthly' })) },
+      payrollInvest: sum(st.investments.filter(i => i.payroll && i.id !== PENSION_ID), i => monthlyOf({ amount: i.contrib, freq: i.freq || 'monthly' })) + m(pension(st).usual) },
   };
 }
 
@@ -449,7 +479,7 @@ function debtSummary(st, today) {
 /* ---------- net worth ---------- */
 function worth(st) {
   const cash = sum(st.accounts, a => num(a.balance));
-  const invested = sum(st.investments, i => num(i.balance));
+  const invested = sum(st.investments, i => invBalance(st, i));   // pension counted once, from paychecks
   const owe = sum(st.debts, d => num(d.owed));
   return { cash, invested, owe, have: cash + invested, net: cash + invested - owe };
 }
@@ -533,4 +563,4 @@ function mergeStates(base, loc, rem, localWins) {
 
 function money(n, dp) { const neg = n < 0; const v = Math.abs(n); const s = v.toLocaleString('en-US', { minimumFractionDigits: dp ?? (v % 1 && v < 10000 ? 2 : 0), maximumFractionDigits: dp ?? (v < 10000 ? 2 : 0) }); return (neg ? '−$' : '$') + s; }
 
-if (typeof module !== 'undefined') module.exports = { parseQuick, guessCat, regulars, burnDown, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, applyPension, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
+if (typeof module !== 'undefined') module.exports = { parseQuick, guessCat, regulars, burnDown, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
