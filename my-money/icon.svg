@@ -1,14 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0E2A52"/><stop offset="1" stop-color="#041226"/></linearGradient>
-    <linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="0" y1="80" x2="0" y2="400"><stop offset="0" stop-color="#FFD24D"/><stop offset="1" stop-color="#E9A400"/></linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#001A3D"/><stop offset=".62" stop-color="#0A3466"/><stop offset="1" stop-color="#14467F"/></linearGradient>
+    <linearGradient id="sun" gradientUnits="userSpaceOnUse" x1="0" y1="110" x2="0" y2="360"><stop offset="0" stop-color="#FFD54F"/><stop offset="1" stop-color="#E39B00"/></linearGradient>
+    <clipPath id="sunclip"><circle cx="256" cy="262" r="146"/></clipPath>
   </defs>
-  <rect width="512" height="512" fill="url(#bg)"/>
-  <g transform="translate(256 262) skewX(-12) translate(-256 -238)">
-    <!-- a full M whose right leg ends in an arrowhead: money going up -->
-    <path d="M118 388 V176 L256 306 L404 168" fill="none" stroke="url(#gold)" stroke-width="60" stroke-linejoin="miter" stroke-miterlimit="4"/>
-    <path d="M394 388 V150" fill="none" stroke="url(#gold)" stroke-width="60"/>
-    <path d="M394 70 L462 168 L326 168 Z" fill="url(#gold)"/>
+  <rect width="512" height="512" fill="url(#sky)"/>
+  <!-- retro striped sun -->
+  <g clip-path="url(#sunclip)">
+    <rect x="100" y="110" width="312" height="260" fill="url(#sun)"/>
+    <g fill="#0A3466"><rect x="100" y="250" width="312" height="7"/><rect x="100" y="276" width="312" height="10"/><rect x="100" y="304" width="312" height="13"/><rect x="100" y="334" width="312" height="16"/></g>
   </g>
-  
+  <!-- far ridge -->
+  <path d="M0 372 L64 318 L118 350 L190 286 L246 336 L300 300 L362 344 L430 292 L512 352 V512 H0Z" fill="#2B5C99"/>
+  <!-- twin peaks in front: an M made of mountains -->
+  <path d="M0 512 V470 L148 262 L256 392 L364 262 L512 470 V512Z" fill="#002855"/>
+  <path d="M30 470 L148 262 L256 392 L364 262 L482 470" fill="none" stroke="#EAAA00" stroke-width="16" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M148 262 L122 300 L140 292 L150 306 L162 290 L176 300Z M364 262 L338 300 L352 292 L364 306 L376 290 L392 300Z" fill="#F6F1E4"/>
 </svg>
