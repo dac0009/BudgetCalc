@@ -107,7 +107,7 @@ function defaultState() {
     paychecks: [],        // { id, date, amount (take-home), gross, deds: { typeId: amount }, note }
     deductionTypes: defaultDeductions(), // { id, name, group }: what comes out of each paycheck; editable
     payFreq: 'auto',      // 'auto' works it out from paycheck dates
-    avgOver: 6,           // how many recent paychecks the average uses ('all' for every one)
+    avgOver: 'all',       // which paychecks the average uses: 'all', 'year' (last 12 months) or a count
     pay: { amount: 0, freq: 'biweekly', anchor: '' }, // older fixed estimate, used only until a paycheck is logged
     started: '',          // first day used: the pay period you start in only counts from here
     buffer: 200,          // keep at least this in checking
@@ -149,7 +149,7 @@ function load(raw) {
     const d = DEFAULT_DEDUCTIONS.find(([n]) => n.toLowerCase() === String(t.name).toLowerCase());
     t.usual = d ? d[2] : 0;
   }
-  if (!st.avgOver) st.avgOver = 6;
+  if (!st.avgOver || +st.avgOver === 6) st.avgOver = 'all';   // every paycheck is the default (6 was the old one)
   if (!st.limits || typeof st.limits !== 'object') st.limits = {};
   if (!PAY_FREQ[st.pay.freq]) st.pay.freq = 'biweekly';
   return st;
@@ -177,7 +177,8 @@ function detectFreq(dates) {
 function payInfo(st) {
   const list = (st.paychecks || []).filter(p => validDate(p.date) && num(p.amount) > 0).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
   if (list.length) {
-    const recent = st.avgOver === 'all' ? list : list.slice(-Math.max(1, +st.avgOver || 6));
+    const yearAgo = addDays(list[list.length - 1].date, -364);
+    const recent = !st.avgOver || st.avgOver === 'all' ? list : st.avgOver === 'year' ? list.filter(p => p.date >= yearAgo) : list.slice(-Math.max(1, +st.avgOver));
     const amounts = recent.map(p => num(p.amount));
     const detected = detectFreq(list.map(p => p.date));
     const freq = st.payFreq && st.payFreq !== 'auto' && PAY_FREQ[st.payFreq] ? st.payFreq : detected;
