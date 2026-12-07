@@ -1,10 +1,10 @@
-/* ===== My Money: modern layout, 90s "offset" details (matches the app icon) ===== */
+/* ===== My Money: navy and gold, Unbounded display type, 4 tabs + one Add button ===== */
 
 /* ---------- night (default): navy and old gold ---------- */
 :root{
-  --font-display:'Barlow Condensed','Arial Narrow',sans-serif;
+  --font-display:'Unbounded','Arial Black',sans-serif;
   --font-body:'Inter',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;
-  --font-mono:'Space Mono',ui-monospace,Menlo,Consolas,monospace;
+  --font-mono:'Inter',ui-sans-serif,system-ui,-apple-system,sans-serif;
   --gold:#EAAA00;--gold-soft:rgba(234,170,0,.14);--navy:#002855;
   --bg:#001830;--bg2:#00142A;--surface:#04254A;--surface2:#0B3360;--line:#1A4272;--ink:#F6F1E4;--muted:#93A8C4;
   --accent:var(--gold);--on-accent:#002855;--good:#5CC8A8;--bad:#F2705C;--warn:var(--gold);
@@ -316,3 +316,36 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .sync-pill{align-self:center;font-size:.7rem;font-weight:600;color:var(--invest);background:color-mix(in srgb,var(--invest) 14%,transparent);padding:5px 10px;border-radius:999px;white-space:nowrap}
 .sync-pill::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:1px}
 .sync-pill.bad{color:var(--debt);background:color-mix(in srgb,var(--debt) 14%,transparent)}
+
+/* ---------- redesign: sleek type, 4 tabs, one Add button ---------- */
+h1{font-size:clamp(1.7rem,1.3rem + 1.6vw,2.4rem);font-weight:700;text-transform:none;letter-spacing:-.03em}
+h1::after{display:none}
+h2{font-size:1rem;font-weight:700;text-transform:none;letter-spacing:-.01em}
+h2.part{margin:30px 4px 12px;font-size:1.25rem;letter-spacing:-.02em}
+.big{font-weight:700;font-size:clamp(3.2rem,2.2rem + 5vw,5.6rem);letter-spacing:-.045em;line-height:1}
+.stat b{font-size:1.3rem;letter-spacing:-.03em}
+.goal-head input{font-size:1.1rem;text-transform:none;letter-spacing:-.01em}
+.field,.stat span,.eyebrow,.tag,.day-head,.cal-dow,.ded-group-name,.ded-head,.acct-upd,.saved{font-weight:600;letter-spacing:.06em}
+.eyebrow{font-size:.72rem;letter-spacing:.12em;font-weight:700}
+textarea{font-family:var(--font-body)}
+.cal-num{font-family:var(--font-body)}
+.wordmark{font-family:var(--font-display);font-weight:900;font-style:italic;font-size:1.45rem;letter-spacing:-.03em;color:#F6F1E4;white-space:nowrap}
+.wordmark em{color:var(--gold)}
+.wordmark sup{font-size:.45em;font-style:normal;font-weight:700;margin-left:1px;vertical-align:top;position:relative;top:.15em}
+.topbar{flex-wrap:nowrap}
+.topbar h1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.topbar .gear[aria-current="page"]{color:var(--gold)}
+.nav button:last-child{margin-top:0}
+.nav .side-add{justify-content:center;margin-bottom:12px;padding:11px 14px;color:var(--on-accent);border-radius:12px;font-weight:700}
+.nav .side-add svg{width:18px;height:18px}
+.sheet-tabs{display:flex;width:100%;box-sizing:border-box;margin:0 0 16px}
+.sheet-tabs button{flex:1}
+.sheet{min-width:0}
+@media (max-width:860px){
+  .bnav{align-items:flex-end;padding-top:8px}
+  .bnav button{font-size:.68rem;font-weight:600;gap:4px}
+  .bnav .nav-add{flex:0 0 64px;height:54px;margin:-22px 6px 2px;border-radius:18px;background:var(--gold);color:#002855;display:grid;place-items:center;padding:0}
+  .bnav .nav-add svg{width:26px;height:26px;stroke-width:2.6}
+  .main{padding-bottom:120px}
+}
+:root[data-theme="light"] .wordmark{color:#F6F1E4}
