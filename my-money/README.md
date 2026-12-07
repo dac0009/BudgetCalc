@@ -1,56 +1,41 @@
 # My Money
 
-A personal budget: log what you spend and see what's safe to spend today. Bills, debt and investing each have their own page, and everything that hits your checking account shows on a calendar.
+A personal budget for the phone: what's safe to spend today, where it went, what's due, and what you're building. One static page, no server, no accounts. Data lives in the browser under `localStorage['mymoney-v1']` on each device.
 
-It's one static web page with no backend. Data is saved in the browser on each device.
+## Tabs
 
-**Sync between devices (optional):** in Settings, paste a GitHub key (classic token with only the `gist` scope) and choose a passphrase. Data is encrypted on the device with a key made from the passphrase (PBKDF2 → AES-GCM) and saved as a secret gist on your GitHub, so GitHub only stores scrambled text. Use the same key and passphrase on each device. Edits sync a few seconds after you make them and whenever the app is reopened; the newest change wins. Browsing pages never counts as a change. If you forget the passphrase the synced copy can't be opened, but each device keeps its own data.
-
-## Pages
-
-| Page | What it's for |
+| Tab | What's on it |
 |---|---|
-| **Spending** | Safe to spend today, add a purchase (with anything someone paid you back), spending by category (with optional monthly limits), the last 14 days, every purchase |
-| **Income** | Log each paycheck (overtime and all), optionally with gross pay and deductions. It works out your average, how often you're paid, your next paycheck, and where your gross pay goes (taxes, health insurance, retirement). Your list of deductions is editable |
-| **Calendar** | A month view of paydays, bills, debt payments and investing, plus what you spent each day. Tap a day for details and your projected checking balance |
-| **Bills** | Rent, utilities, phone, insurance, subscriptions |
-| **Debt** | Credit cards: what you owe now and when it's due (paid in full, no interest). Loans: what you owe, rate, payment, payoff date, interest left |
-| **Investing** | 401(k), IRA, brokerage, HSA, crypto: balances and contributions. Tick "taken out of my paycheck" for payroll deductions like a 401(k) |
-| **Goals** | Savings targets with dates and an amount per paycheck |
-| **Accounts** | Checking and savings, net worth (cash + investments − debt) and how it changes over time |
-| **Settings** (gear) | The minimum to keep in checking, day or night, backup, start over |
+| **Today** | Safe to spend today (tap it for the math), money left this pay period vs. an even pace, type-to-add (`23 chipotle`, `200 costco half`, `64 kroger sidney 30`), one-tap regulars, last 14 days, where it went by category (tap one for its limit and purchases), purchases |
+| **Pay** | Average paycheck, every paycheck as a bar, where a typical check goes (take-home, taxes, health, pension), all paychecks, pay schedule, usual deductions |
+| **Bills** | Everything due in the next 30 days on a timeline with paydays, month calendar with projected checking, bills, cards & loans |
+| **Stash** | Net worth over time, pension, cash, investments, goals |
+| **+** | Spent, Got paid, or Paid back |
+| **⚙︎** | Who pays you back, checking minimum, Night/Day, backup download and restore |
 
-**Add purchase** is at the top of every page.
+Tap any row to edit it. Tap or drag any chart for exact numbers.
 
-## How "safe to spend today" works
+## How the numbers work
 
-1. Your paycheck for this pay period, minus bills, debt payments, investing from checking and goals (all averaged per paycheck), is what you have to spend until the next one. If you've logged this period's paycheck, its real amount is used; otherwise, and for paychecks still to come, it uses the average of your recent paychecks (the last 6 by default).
-   How often you're paid is worked out from the paycheck dates (you need two), or you can choose it on the Income page.
-2. Subtract what you've logged this pay period, and divide what's left by the days until payday (today included).
-3. What you log today comes straight off today's number.
+- **Safe to spend today**: this pay period's paycheck (the real one once logged, otherwise the average of your paychecks) minus bills (your share), loan payments, investing from checking and goals, all averaged per paycheck. Subtract what you've spent this period, divide by the days to payday, then take off today's spending.
+- **Pay frequency** is read from paycheck dates. Amounts vary with overtime, so the average uses every logged check by default.
+- **Paid back** (`back`) comes off a purchase or bill: only your share counts.
+- **Credit cards** are paid in full: just what's owed and when. No interest math.
+- **Pension counts as investing.** Every retirement-group deduction (Pension CI, PERS, PERS back deduction, XTRA CI) is added up from every paycheck: itemized checks use their own amounts; built-in and pasted checks use your usual amounts. The total is recomputed from paychecks each time (`pension()` in `engine.js`), so it can't drift or count a check twice, and it never comes out of safe-to-spend because it's already out of take-home.
 
-Investments taken out of your paycheck before payday (a 401(k), say) are already out of your take-home pay, so they don't come out again.
-
-The **Calendar** is where real dates matter. It starts from your checking balance and adds paychecks on their real dates. It takes out each bill, debt payment and contribution on its date, plus purchases logged since you last updated the balance and your daily amount for each day ahead. It marks any day checking would fall below your minimum.
-
-## Run, test, deploy
+## Build, test, deploy
 
 ```bash
-python3 -m http.server 8000   # run locally, then visit http://localhost:8000
-python3 build.py              # after editing src/, regenerate index.html
-npm test                      # calculation tests
+python3 build.py              # bundle src/ into index.html (reads the version from sw.js)
+node tests/engine.test.js     # calculation tests
 ```
 
-GitHub Pages serves it from this folder. When you deploy changes, bump `VERSION` in `sw.js` so installed copies pick them up.
-
-Data saved by the earlier version (the Daybook) loads automatically: debts and investment accounts are split out onto their own pages.
+GitHub Pages serves this folder from `main`. Bump `VERSION` in `sw.js` on every deploy so installed copies update. The app works offline: `sw.js` caches the page, icons and fonts.
 
 | Path | What it is |
 |---|---|
-| `src/engine.js` | All the math: pay periods, schedules, safe-to-spend, calendar, forecast, goals, payoff. No DOM |
-| `src/ui.js` | Pages, editing, storage, backup |
-| `src/sync.js` | Encrypted sync through a secret GitHub gist |
-| `src/style.css` | Styles and the eight color palettes |
-| `build.py` | Bundles `src/` into `index.html` |
+| `src/engine.js` | All the math. No DOM. `load()` migrates older saved data without dropping fields |
+| `src/ui.js` | Screens, sheets, charts, storage, backup |
+| `src/style.css` | WVU Blue & Gold with the official accent palette; Fraunces + Bricolage Grotesque |
+| `fonts/` | Self-hosted fonts (SIL Open Font License) |
 | `tests/engine.test.js` | Calculation tests |
-| `sw.js`, `manifest.webmanifest`, `*.png` | Offline support and app icons |
