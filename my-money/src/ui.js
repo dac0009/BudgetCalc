@@ -23,7 +23,7 @@ function persist(edit = true) {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => { const ok = ls.set(KEY, JSON.stringify(S)); if (!ok || typeof Sync === 'undefined' || !Sync.on()) $('#saved').textContent = ok ? 'Saved on this device' : 'Not saved: this browser blocks storage. Download a backup.'; }, 200);
 }
-function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2200); }
+function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.remove('act'); el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2200); }
 /** One net-worth point per day, refreshed whenever a balance or debt changes. */
 function snapshot() {
   const w = worth(S); if (!w.have && !w.owe) return;
@@ -165,18 +165,106 @@ function vSpending() {
   if (!RANGES[S.range]) S.range = 'month';
   const hero = isSetUp(S) ? `<section class="panel hero">
       <p class="eyebrow">Safe to spend today</p><p class="big" id="safe"></p><p class="sub" id="safeSub"></p>
-      <div class="meter" aria-hidden="true"><div id="meterFill"></div><i id="meterNow"></i></div>
-      <p class="small muted" id="meterTxt"></p>
+      <div class="chart burn" id="burn" role="img"></div>
+      <p class="small" id="meterTxt"></p>
       <details><summary class="small">Breakdown</summary><div id="how"></div></details></section>`
     : `<section class="panel stack"><h2>What’s safe to spend each day</h2>
       <p class="muted">${payInfo(S).list.length === 1 ? 'Add one more paycheck to set your pay schedule.' : 'Add your last couple of paychecks to start.'}</p>
       <div class="btn-row"><button class="btn primary" data-act="pastePay">Paste pay history</button><button class="btn" data-act="addPay">Add one paycheck</button></div></section>`;
   return `${hero}
+    <section class="panel quick-type">
+      <form id="typeAdd" autocomplete="off"><div class="type-row">
+        <input name="q" type="text" inputmode="text" enterkeyhint="done" placeholder="Type it: 23 chipotle · 200 costco half" aria-label="What did you spend?">
+        <button class="btn primary" type="submit">Add</button></div>
+        <div class="type-preview" id="typePreview"></div></form>
+      <div class="regulars" id="regulars"></div></section>
+    <section class="panel"><div class="panel-head"><h2>Last 14 days</h2><p class="small muted" id="daysNote"></p></div><div class="chart days-chart" id="daysChart"></div></section>
     <div class="seg" role="group" aria-label="Time range">${Object.entries(RANGES).map(([k, l]) => `<button data-act="range" data-v="${k}" aria-pressed="${S.range === k}">${l}</button>`).join('')}</div>
     <section class="panel"><div class="panel-head"><h2>Purchases</h2></div><div id="spList"></div></section>
     <section class="panel"><div class="panel-head"><h2>By category</h2><button class="btn sm" data-act="toggleLimits">${S.editLimits ? 'Done' : 'Limits'}</button></div>
       <div class="stats" id="spStats"></div><div class="bars" id="catBars"></div></section>`;
 }
+/* ---------- charts (plain SVG, sized to the screen) ---------- */
+const svgEl = (w, h, inner) => `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true">${inner}</svg>`;
+function tipAt(box, html, x) {
+  let t = box.querySelector('.tip'); if (!t) { t = document.createElement('div'); t.className = 'tip'; box.appendChild(t); }
+  t.innerHTML = html; t.style.display = 'block';
+  const w = t.offsetWidth; t.style.left = Math.max(0, Math.min(box.clientWidth - w, x - w / 2)) + 'px';
+}
+const hideTip = box => { const t = box.querySelector('.tip'); if (t) t.style.display = 'none'; };
+/** Pay-period burn-down: gold = what you've spent so far, dashed = an even pace to payday. */
+function drawBurn(box, bd) {
+  if (!box) return;
+  const W = Math.max(260, box.clientWidth || 320), H = 128, L = 4, R = 4, Tp = 18, B = 20;
+  const max = Math.max(bd.total, ...bd.days.map(d => d.spent), 1);
+  const x = i => L + (W - L - R) * (bd.n <= 1 ? 0 : i / (bd.n - 1)), y = v => Tp + (H - Tp - B) * (1 - v / max);
+  const pts = bd.days.map((d, i) => `${x(i).toFixed(1)},${y(d.spent).toFixed(1)}`);
+  const last = bd.days.length - 1, over = bd.ahead < 0;
+  const area = pts.length ? `M${x(0)},${y(0)} L${pts.join(' L')} L${x(last)},${y(0)}Z` : '';
+  box.innerHTML = svgEl(W, H, `
+    <line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" class="axis"/>
+    <line x1="${x(0)}" y1="${y(0)}" x2="${x(bd.n - 1)}" y2="${y(bd.total)}" class="pace"/>
+    <text x="${W - R}" y="${y(bd.total) - 6}" text-anchor="end" class="lbl">Even pace · ${M0(bd.total)}</text>
+    ${area ? `<path d="${area}" class="spent-area${over ? ' over' : ''}"/><polyline points="${pts.join(' ')}" class="spent-line${over ? ' over' : ''}"/>
+    <circle cx="${x(last)}" cy="${y(bd.days[last].spent)}" r="5" class="spent-dot${over ? ' over' : ''}"/>` : ''}
+    <text x="${L}" y="${H - 4}" class="lbl">${shortDate(bd.start)}</text>
+    <text x="${W - R}" y="${H - 4}" text-anchor="end" class="lbl">Payday ${shortDate(addDays(bd.end, 1))}</text>
+    <line class="cross" x1="0" x2="0" y1="${Tp - 6}" y2="${y(0)}" style="display:none"/>`);
+  box.setAttribute('aria-label', `Spent ${M(bd.days[last]?.spent || 0)} so far this pay period; an even pace would be ${M(bd.days[last]?.pace || 0)}.`);
+  const cross = box.querySelector('.cross');
+  box.onpointermove = ev => {
+    const r = box.getBoundingClientRect(), i = Math.max(0, Math.min(last, Math.round((ev.clientX - r.left - L) / (W - L - R) * (bd.n - 1))));
+    const d = bd.days[i]; if (!d) return;
+    cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.style.display = '';
+    tipAt(box, `<b>${M(d.spent)}</b> spent by ${shortDate(d.date)}<br><span class="muted">Even pace ${M(d.pace)}</span>`, x(i));
+  };
+  box.onpointerleave = () => { cross.style.display = 'none'; hideTip(box); };
+}
+/** Last 14 days as bars, with your daily amount as a line. */
+function drawDays(box, days, perDay) {
+  if (!box) return;
+  const W = Math.max(260, box.clientWidth || 320), H = 120, B = 18, Tp = 8, gap = 4;
+  const max = Math.max(perDay * 1.3, ...days.map(d => d.total), 1), bw = (W - gap * (days.length - 1)) / days.length;
+  const y = v => Tp + (H - Tp - B) * (1 - v / max);
+  box.innerHTML = svgEl(W, H, days.map((d, i) => {
+    const x = i * (bw + gap), h = Math.max(d.total ? 2 : 0, y(0) - y(d.total)), r = Math.min(4, bw / 2, h);
+    return `<g class="bar-hit" data-i="${i}"><rect x="${x}" y="${Tp}" width="${bw}" height="${H - Tp - B}" fill="transparent"/>
+      ${h ? `<path d="M${x},${y(0)} V${y(0) - h + r} Q${x},${y(0) - h} ${x + r},${y(0) - h} H${x + bw - r} Q${x + bw},${y(0) - h} ${x + bw},${y(0) - h + r} V${y(0)}Z" class="day-bar${perDay && d.total > perDay ? ' over' : ''}"/>` : ''}
+      <text x="${x + bw / 2}" y="${H - 4}" text-anchor="middle" class="lbl${d.date === T ? ' strong' : ''}">${fmt(d.date, { weekday: 'narrow' })}</text></g>`;
+  }).join('') + `<line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" class="axis"/>` + (perDay ? `<line x1="0" x2="${W}" y1="${y(perDay)}" y2="${y(perDay)}" class="pace"/>` : ''));
+  const note = $('#daysNote'); if (note) note.textContent = perDay ? `Line = ${M0(perDay)}/day` : '';
+  box.onpointermove = ev => {
+    const g = ev.target.closest('.bar-hit'); if (!g) return hideTip(box);
+    const d = days[+g.dataset.i]; tipAt(box, `<b>${M(d.total)}</b> ${dayName(d.date)}`, +g.dataset.i * (bw + gap) + bw / 2);
+  };
+  box.onpointerleave = () => hideTip(box);
+}
+
+/* ---------- typed quick add ---------- */
+function typePreview() {
+  const f = $('#typeAdd'), out = $('#typePreview'); if (!f || !out) return;
+  const q = parseQuick(f.q.value, S.spends, payer());
+  out.innerHTML = !q ? '' : `<span class="pv-amt">${M(q.amount - q.back)}</span> ${q.note ? `<b>${esc(q.note)}</b>` : ''}
+    <select name="cat" aria-label="Category">${opts(SPEND_CATS, q.cat)}</select>
+    ${q.back ? `<span class="pos small">↩ ${M(q.back)} ${esc(payer())}</span>` : ''}`;
+}
+function addTyped(f) {
+  const q = parseQuick(f.q.value, S.spends, payer());
+  if (!q) { toast('Start with an amount, like 23 chipotle'); return; }
+  q.cat = f.cat?.value || q.cat;
+  const s = { id: uid(), date: T, amount: q.amount, ...(q.back ? { back: q.back } : {}), cat: q.cat, note: q.note, at: Date.now() };
+  S.spends.push(s); S.lastCat = q.cat; persist();
+  f.q.value = ''; render();
+  undoToast(`Added ${M(q.amount - q.back)} · ${q.note || SPEND_CATS[q.cat]}`, s.id);
+}
+function undoToast(text, id) {
+  const el = $('#toast'); el.innerHTML = `${esc(text)} <button class="undo" type="button">Undo</button>`; el.classList.add('show', 'act');
+  el.querySelector('.undo').onclick = () => { S.spends = S.spends.filter(x => x.id !== id); persist(); render(); el.classList.remove('show', 'act'); };
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show', 'act'), 4500);
+}
+document.addEventListener('input', ev => { if (ev.target.closest && ev.target.closest('#typeAdd') && ev.target.name === 'q') typePreview(); });
+document.addEventListener('submit', ev => { if (ev.target.id === 'typeAdd') { ev.preventDefault(); addTyped(ev.target); } });
+
 function updSpending() {
   const T0 = T;
   if (isSetUp(S) && $('#safe')) {
@@ -185,10 +273,9 @@ function updSpending() {
     $('#safeSub').innerHTML = b.spendableNow <= 0 ? `<span class="neg">Bills and savings use your whole paycheck.</span>`
       : b.left >= 0 ? `<b>${M(b.left)}</b> left · payday ${dayName(p.next)}`
       : `<span class="neg">You’re ${M(-b.left)} over for this pay period.</span> Payday is ${dayName(p.next)}.`;
-    $('#meterFill').style.width = (b.thisPeriod > 0 ? Math.min(100, b.spent / b.thisPeriod * 100) : 100) + '%';
-    $('#meterFill').classList.toggle('over', b.left < 0);
-    $('#meterNow').style.left = ((p.days - p.daysLeft) / p.days * 100) + '%';
-    $('#meterTxt').textContent = `${M(b.spent)} of ${M(Math.max(0, b.thisPeriod))} spent this pay period`;
+    const bd = burnDown(S, T0);
+    drawBurn($('#burn'), bd);
+    $('#meterTxt').innerHTML = `${M(b.spent)} of ${M(Math.max(0, b.thisPeriod))} spent · <b class="${bd.ahead < 0 ? 'neg' : 'pos'}">${M(Math.abs(bd.ahead))} ${bd.ahead < 0 ? 'over' : 'under'} pace</b>`;
     $('#how').innerHTML = [[b.payIsActual ? 'This paycheck' : 'Average paycheck', b.payNow], ['Bills', -b.perCheck.bills], ['Debt payments', -b.perCheck.debt], ['Investing (from checking)', -b.perCheck.invest], ['Goals', -b.perCheck.goals]]
       .map(([l, v]) => `<div class="kv"><span>${l}</span><b>${v < 0 ? '−' + M(-v) : M(v)}</b></div>`).join('')
       + `<div class="kv total"><span>To spend</span><b>${M(b.spendableNow)}</b></div>`
@@ -196,6 +283,9 @@ function updSpending() {
       + `<div class="kv"><span>Spent before today</span><b>${b.spent - b.spentToday > 0.005 ? '−' + M(b.spent - b.spentToday) : M(0)}</b></div>
          <div class="kv"><span>Per day, after today’s purchases</span><b>${M(b.safeToday)}</b></div>`;
   }
+  drawDays($('#daysChart'), dailyTotals(S, T0, 14), isSetUp(S) ? Math.max(0, budget(S, T0).perDay) : 0);
+  $('#regulars').innerHTML = regulars(S.spends, T0).map(r => `<button class="chip-reg" data-act="again" data-note="${esc(r.note)}"><b>${esc(r.note)}</b> ${M(r.amount)}</button>`).join('');
+  typePreview();
   const [from, to] = rangeDates(), sp = spendingBetween(S, from, to), isMonth = S.range === 'month';
   $('#spStats').innerHTML = `<div class="stat"><span>Spent</span><b>${M(sp.total)}</b><small>${shortDate(from)} – ${shortDate(addDays(to, -1))}</small></div>
     <div class="stat"><span>Per day</span><b>${M(sp.perDay)}</b></div><div class="stat"><span>Purchases</span><b>${sp.list.length}</b></div>`;
@@ -678,6 +768,11 @@ document.addEventListener('click', async ev => {
     case 'editSpend': editSpend(id); return;
     case 'delPc': { const p = S.paychecks.find(x => x.id === id); if (!p || !await confirmAct(`Delete the ${M(+p.amount)} paycheck from ${dayName(p.date)}?`)) return; S.paychecks = S.paychecks.filter(x => x !== p); { const pen = pensionOf(S, p); if (pen) applyPension(S, -pen); } break; }
     case 'editPc': editPaycheck(id); return;
+    case 'again': {
+      const r = regulars(S.spends, T).find(x => x.note === el.dataset.note); if (!r) return;
+      const s = { id: uid(), date: T, amount: r.amount, ...(r.back ? { back: r.back } : {}), cat: r.cat, note: r.note, at: Date.now() };
+      S.spends.push(s); persist(); render(); undoToast(`Added ${M(r.amount - r.back)} · ${r.note}`, s.id); return;
+    }
     case 'pastePay': pastePay(); return;
     case 'addDed': S.deductionTypes.push({ id: uid(), name: 'New deduction', group: 'other', usual: 0 }); break;
     case 'delDed': if (!await confirmDel('ded')) return; break;
