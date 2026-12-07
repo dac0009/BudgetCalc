@@ -97,7 +97,7 @@ input[type=number],.kv b,.stat b,.spend b,.big,.ev-amt,.bar-row b,.day-head b{fo
 .icon-btn{border:0;background:none;color:var(--muted);cursor:pointer;width:32px;height:32px;border-radius:var(--radius-s);display:grid;place-items:center;flex:none}
 .icon-btn:hover{background:var(--surface2);color:var(--ink)}
 .icon-btn.danger:hover{background:var(--bad-soft);color:var(--bad)}
-input[type=text],input[type=number],input[type=date],select,textarea{background:var(--bg);border:var(--border);border-radius:var(--radius-s);padding:8px 10px;min-width:0;transition:border-color .15s,box-shadow .15s}
+input[type=text],input[type=number],input[type=date],input[type=password],select,textarea{background:var(--bg);border:var(--border);border-radius:var(--radius-s);padding:8px 10px;min-width:0;transition:border-color .15s,box-shadow .15s}
 input:focus,select:focus,textarea:focus{outline:none;border-color:var(--gold);box-shadow:var(--ring)}
 textarea{width:100%;min-height:80px;font-family:var(--font-mono);font-size:.78rem}
 .money-in{display:inline-flex;align-items:center;border:var(--border);border-radius:var(--radius-s);background:var(--bg);padding-left:10px;transition:border-color .15s,box-shadow .15s}
@@ -316,3 +316,7 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .sync-pill{align-self:center;font-size:.7rem;font-weight:600;color:var(--invest);background:color-mix(in srgb,var(--invest) 14%,transparent);padding:5px 10px;border-radius:999px;white-space:nowrap}
 .sync-pill::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:1px}
 .sync-pill.bad{color:var(--debt);background:color-mix(in srgb,var(--debt) 14%,transparent)}
+.sync-pill.off{border:0;cursor:pointer;color:var(--gold);background:color-mix(in srgb,var(--gold) 14%,transparent)}
+details.setup{margin-top:18px;border-top:var(--border);padding-top:14px}
+details.setup summary{cursor:pointer;font-weight:600;font-size:.9rem;color:var(--muted,#93A8C4)}
+details.setup[open] summary{margin-bottom:12px}
