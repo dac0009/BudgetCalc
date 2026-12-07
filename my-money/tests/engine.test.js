@@ -252,4 +252,23 @@ test('credit cards: what you owe now, paid in full, no interest, never counted t
   assert.equal(E.worth(st).owe, 18000 + 612.4);                                // but it is debt in net worth
 });
 
+test('merging two devices keeps both sides\' changes', () => {
+  const sp = (id, amount, note) => ({ id, date: '2026-12-01', amount, cat: 'groceries', note, at: 1 });
+  const base = { pay: { freq: 'biweekly' }, payer: 'Sidney', spends: [sp('a', 10, 'Wawa'), sp('b', 20, 'Sheetz'), sp('c', 30, 'Kroger')], snapshots: [{ date: '2026-12-01', net: 1 }] };
+  const loc = { ...E.clone(base), view: 'calendar', spends: [sp('a', 12, 'Wawa'), sp('c', 30, 'Kroger'), sp('p', 5, 'phone')] };            // edited a, deleted b, added p
+  const rem = { ...E.clone(base), view: 'settings', payer: 'Sid', spends: [sp('a', 10, 'Wawa'), sp('b', 20, 'Sheetz'), sp('c', 31, 'Kroger'), sp('q', 7, 'computer')], snapshots: [{ date: '2026-12-01', net: 1 }, { date: '2026-12-02', net: 2 }] };
+  const m = E.mergeStates(base, loc, rem, true);
+  assert.deepEqual(m.spends.map(s => s.id + ':' + s.amount), ['a:12', 'c:31', 'q:7', 'p:5']);
+  assert.equal(m.payer, 'Sid'); assert.equal(m.view, 'calendar'); assert.equal(m.snapshots.length, 2);
+  // both edited the same purchase: the newer side wins
+  const both = { ...E.clone(base), spends: [sp('a', 99, 'Wawa')] }, both2 = { ...E.clone(base), spends: [sp('a', 77, 'Wawa')] };
+  assert.equal(E.mergeStates(base, both, both2, false).spends[0].amount, 77);
+  assert.equal(E.mergeStates(base, both, both2, true).spends[0].amount, 99);
+  // deleted on one side but edited on the other: the edit survives
+  assert.equal(E.mergeStates(base, { ...E.clone(base), spends: [] }, { ...E.clone(base), spends: [sp('a', 11, 'Wawa')] }, true).spends.length, 1);
+  // no common copy yet: union
+  assert.equal(E.mergeStates(null, { spends: [sp('x', 1)] }, { spends: [sp('y', 2)] }, true).spends.length, 2);
+  assert.ok(E.same({ a: 1, b: [1, { c: 2, d: 3 }] }, { b: [1, { d: 3, c: 2 }], a: 1 }));
+});
+
 console.log(`\n${n} tests passed`);
