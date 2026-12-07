@@ -42,12 +42,16 @@ const IC = {
   accounts: svg('<path d="M3 10 12 4l9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>'),
   settings: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
   plus: svg('<path d="M12 5v14M5 12h14"/>'),
+  today: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
+  pay: svg('<path d="M12 19V5M6 11l6-6 6 6"/>'),
+  stash: svg('<path d="M4 17l5-5 4 4 7-8"/><path d="M15 8h5v5"/>'),
   warn: svg('<path d="M12 9v4M12 17h.01M10.3 3.9 2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>'),
   x: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
 };
-const NAV = { spending: 'Spending', income: 'Income', calendar: 'Calendar', bills: 'Bills', debt: 'Debt', invest: 'Investing', goals: 'Goals', accounts: 'Accounts' };
-const SHORT = { spending: 'Spend', invest: 'Invest' };
-const TITLES = { spending: 'Spending', income: 'Income', calendar: 'Calendar', bills: 'Bills', debt: 'Debt', invest: 'Investing', goals: 'Savings goals', accounts: 'Accounts & net worth', settings: 'Settings' };
+/* Four tabs. Old page names (from saved state or links) land on the tab that now holds them. */
+const NAV = { today: 'Today', pay: 'Pay', bills: 'Bills', stash: 'Stash' };
+const ALIAS = { spending: 'today', income: 'pay', calendar: 'bills', debt: 'bills', invest: 'stash', goals: 'stash', accounts: 'stash' };
+const TITLES = { today: 'Today', pay: 'Pay', bills: 'Bills', stash: 'Stash', settings: 'Settings' };
 const TYPE_LABEL = { pay: 'Paycheck', bill: 'Bill', debt: 'Loan payment', card: 'Card due', invest: 'Investing', goal: 'To goals' };
 const opts = (o, cur) => Object.entries(o).map(([k, l]) => `<option value="${k}" ${cur === k ? 'selected' : ''}>${esc(typeof l === 'object' ? l.label : l)}</option>`).join('');
 const moneyIn = (bind, v, label = '') => `<span class="money-in"><span>$</span><input type="number" step="0.01" inputmode="decimal" ${label ? `aria-label="${esc(label)}"` : ''} data-bind="${bind}" data-num value="${v ?? 0}"></span>`;
@@ -56,15 +60,26 @@ const dateIn = (bind, v, label) => `<input type="date" data-bind="${bind}" value
 const del = (act, id, name) => `<button class="icon-btn danger" data-act="${act}" data-id="${id}" aria-label="Delete ${esc(name)}">${IC.x}</button>`;
 
 /* ---------- rendering ---------- */
-const VIEWS = { spending: vSpending, income: vIncome, calendar: vCalendar, bills: vBills, debt: vDebt, invest: vInvest, goals: vGoals, accounts: vAccounts, settings: vSettings };
-const UPDATES = { spending: updSpending, income: updIncome, calendar: updCalendar, bills: updBills, debt: updDebt, invest: updInvest, goals: updGoals, accounts: updAccounts };
+const part = (title, html) => `<h2 class="part">${title}</h2>${html}`;
+const VIEWS = {
+  today: vSpending, pay: vIncome, settings: vSettings,
+  bills: () => vCalendar() + part('Bills', vBills()) + part('Cards & loans', vDebt()),
+  stash: () => vAccounts() + part('Goals', vGoals()) + part('Investing', vInvest()),
+};
+const UPDATES = {
+  today: updSpending, pay: updIncome,
+  bills: () => { updCalendar(); updBills(); updDebt(); },
+  stash: () => { updAccounts(); updGoals(); updInvest(); },
+};
 function render() {
   T = todayISO();
-  if (!VIEWS[S.view]) S.view = 'spending';
-  const nav = Object.entries(NAV).map(([k, l]) => `<button data-act="nav" data-v="${k}" ${S.view === k ? 'aria-current="page"' : ''}>${IC[k]}<span class="long">${l}</span><span class="short">${SHORT[k] || l}</span></button>`).join('');
-  $('#nav').innerHTML = nav + `<button data-act="nav" data-v="settings" ${S.view === 'settings' ? 'aria-current="page"' : ''}>${IC.settings}<span>Settings</span></button>`;
-  $('#bnav').innerHTML = nav;
-  $('#topbar').innerHTML = `<h1>${TITLES[S.view]}</h1><div class="btn-row">${typeof Sync !== 'undefined' ? Sync.pill() : ''}<button class="btn primary" data-act="addSpend">${IC.plus}Add purchase</button><button class="icon-btn gear" data-act="nav" data-v="settings" aria-label="Settings">${IC.settings}</button></div>`;
+  if (ALIAS[S.view]) S.view = ALIAS[S.view];
+  if (!VIEWS[S.view]) S.view = 'today';
+  const tab = k => `<button data-act="nav" data-v="${k}" ${S.view === k ? 'aria-current="page"' : ''}>${IC[k]}<span>${NAV[k]}</span></button>`;
+  const plus = `<button class="nav-add" data-act="addSpend" aria-label="Add">${IC.plus}</button>`;
+  $('#nav').innerHTML = `<button class="btn primary side-add" data-act="addSpend">${IC.plus}Add</button>` + Object.keys(NAV).map(tab).join('');
+  $('#bnav').innerHTML = tab('today') + tab('pay') + plus + tab('bills') + tab('stash');
+  $('#topbar').innerHTML = `<h1>${TITLES[S.view]}</h1><button class="icon-btn gear" data-act="nav" data-v="settings" aria-label="Settings" ${S.view === 'settings' ? 'aria-current="page"' : ''}>${IC.settings}</button>`;
   $('#view').innerHTML = VIEWS[S.view]();
   update();
 }
@@ -153,17 +168,12 @@ function vSpending() {
       <details><summary class="small">Breakdown</summary><div id="how"></div></details></section>`
     : `<section class="panel stack"><h2>What’s safe to spend each day</h2>
       <p class="muted">${payInfo(S).list.length === 1 ? 'Add one more paycheck to set your pay schedule.' : 'Add your last couple of paychecks to start.'}</p>
-      <div><button class="btn primary" data-act="pastePay">Paste pay history</button></div>
-      <p class="small muted">Or add them one at a time:</p>
-      ${paycheckForm(false)}</section>`;
+      <div class="btn-row"><button class="btn primary" data-act="pastePay">Paste pay history</button><button class="btn" data-act="addPay">Add one paycheck</button></div></section>`;
   return `${hero}
-    <section class="panel"><div class="panel-head"><h2>Add a purchase</h2></div>${purchaseForm('quickAdd')}</section>
     <div class="seg" role="group" aria-label="Time range">${Object.entries(RANGES).map(([k, l]) => `<button data-act="range" data-v="${k}" aria-pressed="${S.range === k}">${l}</button>`).join('')}</div>
-    <div class="grid g2">
-      <section class="panel"><div class="panel-head"><h2>By category</h2><button class="btn sm" data-act="toggleLimits">${S.editLimits ? 'Done' : 'Set monthly limits'}</button></div>
-        <div class="stats" id="spStats"></div><div class="bars" id="catBars"></div></section>
-      <section class="panel"><div class="panel-head"><h2>Last 14 days</h2><p>Line = daily amount</p></div><div class="days" id="days"></div></section></div>
-    <section class="panel"><div class="panel-head"><h2>Purchases</h2><button class="btn sm" data-act="exportCsv">Download CSV</button></div><div id="spList"></div></section>`;
+    <section class="panel"><div class="panel-head"><h2>Purchases</h2></div><div id="spList"></div></section>
+    <section class="panel"><div class="panel-head"><h2>By category</h2><button class="btn sm" data-act="toggleLimits">${S.editLimits ? 'Done' : 'Limits'}</button></div>
+      <div class="stats" id="spStats"></div><div class="bars" id="catBars"></div></section>`;
 }
 function updSpending() {
   const T0 = T;
@@ -198,9 +208,6 @@ function updSpending() {
         <b class="${over ? 'neg' : ''}">${M0(v)}${lim ? `<small> / ${M0(lim)}</small>` : ''}</b></div>`;
     }).join('') || '<p class="small muted">No purchases in this range yet.</p>';
   }
-  const days = dailyTotals(S, T0, 14), perDay = isSetUp(S) ? Math.max(0, budget(S, T0).perDay) : 0, top = Math.max(perDay * 1.4, ...days.map(d => d.total), 1);
-  $('#days').innerHTML = days.map(d => `<div class="day" title="${dayName(d.date)}: ${M(d.total)}"><div class="col"><div style="height:${d.total / top * 100}%" class="${perDay && d.total > perDay ? 'over' : ''}"></div></div><span>${fmt(d.date, { weekday: 'narrow' })}</span></div>`).join('')
-    + (perDay ? `<i class="line" style="bottom:calc(18px + ${perDay / top} * (100% - 18px))"></i>` : '');
   const byDay = {};
   for (const s of sp.list.slice().sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : b.at - a.at)) (byDay[s.date] = byDay[s.date] || []).push(s);
   $('#spList').innerHTML = Object.entries(byDay).map(([d, list]) => `<div class="day-group"><div class="day-head"><span>${d === T0 ? 'Today' : dayName(d)}</span><b>${M(list.reduce((t, s) => t + +s.amount, 0))}</b></div>${list.map(spendRow).join('')}</div>`).join('')
@@ -213,7 +220,6 @@ function vIncome() {
   const autoLabel = `Automatic${info.detected ? `: ${freqWord(info.detected)}` : ' (needs 2 paychecks)'}`;
   return `<section class="panel"><div class="stats" id="payStats"></div><p class="small" id="payNote"></p></section>
     <section class="panel" id="dedSummary"></section>
-    <section class="panel"><div class="panel-head"><h2>Add a paycheck</h2></div>${paycheckForm()}</section>
     <div class="grid g2">
       <section class="panel"><div class="panel-head"><h2>Pay settings</h2></div>
         <div class="fields">
@@ -419,7 +425,7 @@ function vAccounts() {
           ${moneyIn(`acct.${a.id}.balance`, a.balance, a.name + ' balance')}${del('delAcct', a.id, a.name)}
           <span class="small muted acct-upd" data-upd="${a.id}"></span></div>`).join('')}
         <button class="btn sm add" data-act="addAcct">+ Add account</button>
-        <p class="small muted" style="margin-top:10px">Investments are on <button class="link" data-act="nav" data-v="invest">Investing</button> and loans on <button class="link" data-act="nav" data-v="debt">Debt</button>. They count toward net worth here.</p></section>
+        <p class="small muted" style="margin-top:10px">Investments (below) and loans (on <button class="link" data-act="nav" data-v="bills">Bills</button>) count toward net worth too.</p></section>
       <section class="panel"><div class="panel-head"><h2>Net worth over time</h2></div><div id="nwChart"></div></section></div>`;
 }
 function updAccounts() {
@@ -515,9 +521,52 @@ async function pastePay() {
   if (isSetUp(S)) S.started = S.started || T;
   persist(); render(); toast(`Added ${plural(fresh.length, 'paycheck')} · average ${M(payInfo(S).amount || 0)}`);
 }
-async function addSpendModal() {
-  const r = await modal(`<h2 style="margin-bottom:12px">Add a purchase</h2>${purchaseForm('modalAdd', true)}`, o => o.querySelector('[name=amount]').focus());
-  if (r && r !== 'del' && addPurchase(r.querySelector('form'))) { persist(); render(); }
+/** The one Add button: a purchase, a paycheck, or money paid back. */
+function addPaycheck(f) {
+  const pc = readPaycheck(f);
+  if (!(pc.amount > 0)) { toast('Enter gross pay or take-home first'); return false; }
+  const was = isSetUp(S);
+  S.paychecks.push({ id: uid(), ...pc });
+  const pen = pensionOf(S, pc); if (pen > 0) applyPension(S, pen, pen);
+  if (!was && isSetUp(S)) S.started = S.started || T;
+  persist(); toast(`Added ${M(pc.amount)} paycheck${pen > 0 ? ` · ${M(pen)} to your Pension` : ''}`);
+  return true;
+}
+function backOptions() {
+  const recent = S.spends.filter(s => s.date >= addDays(T, -45) && yourShare(s) > 0).sort((a, b) => a.date < b.date ? 1 : -1).slice(0, 30);
+  return recent.map(s => `<option value="s:${s.id}">${shortDate(s.date)} · ${esc(s.note || SPEND_CATS[s.cat] || 'Purchase')} · ${M(+s.amount)}</option>`).join('')
+    + S.bills.map(b => `<option value="b:${b.id}">Bill · ${esc(b.name)} · ${M(+b.amount)}</option>`).join('');
+}
+async function addSpendModal(mode = 'spent') {
+  const tabs = { spent: 'Spent', paid: 'Got paid', back: 'Paid back' };
+  const bodies = {
+    spent: purchaseForm('modalAdd', true),
+    paid: `<form class="stack" id="modalPay" autocomplete="off">${paycheckFields(null, true)}
+      <div class="btn-row end"><button type="button" class="btn" data-m="0">Cancel</button><button type="submit" class="btn primary">Add paycheck</button></div></form>`,
+    back: `<form class="stack" id="modalBack" autocomplete="off">
+      ${backOptions() ? `${field(`What ${esc(payer())} paid you back for`, `<select name="what">${backOptions()}</select>`)}
+      ${field('Amount', `<span class="money-in"><span>$</span><input name="amount" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0.00"></span>`)}
+      <p class="small muted">Takes it off your share of that purchase or bill.</p>
+      <div class="btn-row end"><button type="button" class="btn" data-m="0">Cancel</button><button type="submit" class="btn primary">Add payback</button></div>`
+      : '<p class="muted">Log a purchase or bill first, then add what was paid back.</p>'}</form>`,
+  };
+  const r = await modal(`<div class="seg sheet-tabs" role="tablist">${Object.entries(tabs).map(([k, l]) => `<button type="button" role="tab" data-sheet="${k}" aria-pressed="${k === mode}">${l}</button>`).join('')}</div>
+    ${Object.entries(bodies).map(([k, b]) => `<div class="sheet" data-body="${k}" ${k === mode ? '' : 'hidden'}>${b}</div>`).join('')}`, o => {
+    const show = m => { mode = m; $$('[data-sheet]', o).forEach(b => b.setAttribute('aria-pressed', b.dataset.sheet === m)); $$('[data-body]', o).forEach(d => d.hidden = d.dataset.body !== m); const first = $(`[data-body="${m}"] [name=amount], [data-body="${m}"] [name=gross]`, o); if (first) first.focus(); };
+    o.addEventListener('click', ev => { const t = ev.target.closest('[data-sheet]'); if (t) show(t.dataset.sheet); });
+    const sel = o.querySelector('[name=what]'), amt = o.querySelector('#modalBack [name=amount]');
+    const half = () => { const [k, id] = sel.value.split(':'), x = (k === 's' ? S.spends : S.bills).find(y => y.id === id); if (x) amt.value = r2(yourShare(x) / 2).toFixed(2); };
+    if (sel) { sel.addEventListener('change', half); half(); }
+    show(mode);
+  });
+  if (!r || r === 'del') return;
+  if (mode === 'spent') { if (addPurchase(r.querySelector('#modalAdd'))) { persist(); render(); } else addSpendModal('spent'); return; }
+  if (mode === 'paid') { if (addPaycheck(r.querySelector('#modalPay'))) render(); return; }
+  const f = r.querySelector('#modalBack'); if (!f || !f.what) return;
+  const [k, id] = f.what.value.split(':'), x = (k === 's' ? S.spends : S.bills).find(y => y.id === id), a = parseFloat(f.amount.value);
+  if (!x || !(a > 0)) { toast('Type an amount'); return; }
+  x.back = r2(Math.min(+x.amount, (+x.back || 0) + a));
+  persist(); render(); toast(`${M(a)} from ${payer()} · your share now ${M(yourShare(x))}`);
 }
 async function editPaycheck(id) {
   const p = S.paychecks.find(x => x.id === id); if (!p) return;
@@ -615,6 +664,7 @@ document.addEventListener('click', async ev => {
   switch (act) {
     case 'nav': S.view = v; persist(false); render(); window.scrollTo(0, 0); return;
     case 'addSpend': addSpendModal(); return;
+    case 'addPay': addSpendModal('paid'); return;
     case 'qcat': { qCat = v; const scope = el.closest('form'); $$('[data-act="qcat"]', scope).forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); scope.amount.focus(); return; }
     case 'range': S.range = v; persist(false); render(); return;
     case 'toggleLimits': S.editLimits = !S.editLimits; persist(false); render(); return;
