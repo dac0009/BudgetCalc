@@ -49,7 +49,7 @@ test('bills, debt and investing are separate and all come out before spending', 
   assert.equal(f(b.perCheck.debt), f(225 * 12 / 26)); // the Visa is paid in full, so only the loan counts
   assert.equal(f(b.perCheck.invest), f(200 * 12 / 26)); // the 401(k) comes out before payday, so it isn't counted
   assert.equal(f(b.spendable), f(1600 - b.perCheck.bills - b.perCheck.debt - b.perCheck.invest - 100));
-  assert.equal(f(b.monthly.payrollInvest), f(150 * 26 / 12));
+  assert.equal(f(b.monthly.payrollInvest), f((150 + 216.36) * 26 / 12)); // 401(k) + usual pension
   assert.equal(f(b.safeToday), f(b.left / 3));
   const b2 = E.budget(st, '2026-12-03');
   assert.equal(f(b2.safeToday), f(b2.left)); // spending today comes straight off today's number
@@ -205,17 +205,50 @@ test('usual deductions come from the paystub and fill new paychecks', () => {
   assert.deepEqual(old.deductionTypes.map(t => t.usual), [139.06, 0]);
 });
 
-test('pension deductions become a Pension investment', () => {
-  const st = E.defaultState(), u = E.usualDeds(st);
-  assert.equal(f(E.pensionOf(st, { deds: u })), 216.36);
-  E.applyPension(st, E.pensionOf(st, { deds: u }), E.pensionOf(st, { deds: u }));
-  E.applyPension(st, 216.36, 216.36);
+test('pension: every paycheck counts, itemized or usual, never twice', () => {
+  const st = E.defaultState(), u = E.usualDeds(st), id = name => st.deductionTypes.find(t => t.name === name).id;
+  assert.equal(E.usualPension(st), 216.36);                                  // Pension CI 13.52 + PERS 202.84
+  assert.equal(E.pensionOf(st, { deds: u }), 216.36);
+  assert.equal(E.pensionOf(st, { deds: {} }), 216.36);                       // no itemized deductions: usual amounts
+  E.seedPaychecks(st);                                                       // the 12 built-in checks
+  let p = E.pension(st);
+  assert.equal(p.count, 12); assert.equal(p.total, E.r2(216.36 * 12)); assert.equal(p.perCheck, 216.36);
+  assert.equal(p.points[11].total, p.total); assert.equal(p.points[0].date, '2026-07-02');
+  // an itemized check with a back deduction and XTRA CI uses its own amounts
+  st.paychecks.push({ id: 'n', date: '2026-12-18', amount: 1500, gross: 2400, deds: { [id('Pension CI')]: 13.52, [id('Pension PERS')]: 210, [id('Pension PERS (back deduction)')]: 40, [id('Pension XTRA CI')]: 5, [id('Federal W/T')]: 150 }, note: '' });
+  p = E.pension(st);
+  assert.equal(p.perCheck, 268.52); assert.equal(p.total, E.r2(216.36 * 12 + 268.52));
+  // the auto Pension investment always equals that total: adding or re-syncing never double-counts
+  E.syncPension(st); E.syncPension(st);
+  const inv = st.investments.filter(i => i.id === E.PENSION_ID);
+  assert.equal(inv.length, 1); assert.deepEqual([inv[0].kind, inv[0].payroll, inv[0].balance], ['pension', true, p.total]);
+  inv[0].balance = 999999;                                                   // a stale stored balance is ignored
+  assert.equal(E.worth(st).invested, p.total);
+  // contributions before the first logged check add on top
+  st.pensionBefore = 1000; assert.equal(E.pension(st).total, E.r2(p.total + 1000));
+  // deleting a paycheck takes its pension out
+  st.pensionBefore = 0; st.paychecks = st.paychecks.filter(x => x.id !== 'n'); assert.equal(E.pension(st).total, E.r2(216.36 * 12));
+});
+
+test('pension is already out of take-home: safe-to-spend is the same with or without it', () => {
+  const a = E.defaultState(); E.seedPaychecks(a);
+  const b = E.clone(a); b.deductionTypes = b.deductionTypes.filter(t => t.group !== 'retirement'); E.syncPension(b);
+  E.syncPension(a);
+  const x = E.budget(a, '2026-12-07'), y = E.budget(b, '2026-12-07');
+  assert.equal(x.perCheck.invest, 0); assert.equal(x.safeToday, y.safeToday); assert.equal(x.spendableNow, y.spendableNow);
+  assert.equal(E.r2(x.monthly.payrollInvest), E.r2(216.36 * 26 / 12));
+  assert.ok(!Object.values(E.events(a, '2026-12-01', '2027-01-01')).flat().some(e => e.type === 'invest')); // never on the checking calendar
+});
+
+test('old data: the old running pension balance is kept for reference and replaced by the real total', () => {
+  const raw = { version: 2, pay: { amount: 0, freq: 'biweekly', anchor: '' }, spends: [{ id: 's', date: '2026-12-01', amount: 5, cat: 'eating', note: 'x', at: 1, extra: 'kept' }],
+    seededPay: true, paychecks: [{ id: 'a', date: '2026-11-20', amount: 1700, deds: {}, note: '' }, { id: 'b', date: '2026-12-04', amount: 1500, deds: {}, note: '' }],
+    investments: [{ id: 'pension-auto', name: 'Pension', kind: 'pension', balance: 50, contrib: 216.36, freq: 'biweekly', payroll: true, auto: true, myNote: 'hi' }], futureField: 42 };
+  const st = E.load(JSON.parse(JSON.stringify(raw)));
   const inv = st.investments.find(i => i.id === E.PENSION_ID);
-  assert.deepEqual([inv.name, inv.kind, inv.payroll, inv.balance, inv.contrib], ['Pension', 'pension', true, 432.72, 216.36]);
-  assert.equal(E.worth(st).invested, 432.72);
-  E.applyPension(st, -216.36); assert.equal(inv.balance, 216.36);        // deleting a paycheck takes it back out
-  assert.equal(E.budget(st, '2026-12-06').perCheck.invest, 0);             // payroll: doesn't come out of take-home again
-  assert.equal(E.applyPension(E.defaultState(), 0, 0), null);              // no pension, no entry
+  assert.equal(inv.oldBalance, 50); assert.equal(inv.balance, E.r2(216.36 * 2)); assert.equal(inv.myNote, 'hi');
+  assert.equal(st.futureField, 42); assert.equal(st.spends[0].extra, 'kept');                 // unknown fields survive
+  assert.equal(E.load(JSON.parse(JSON.stringify(st))).investments.find(i => i.id === E.PENSION_ID).oldBalance, 50); // only migrated once
 });
 
 test('money paid back (e.g. Sidney\'s Zelle) only leaves your share', () => {
