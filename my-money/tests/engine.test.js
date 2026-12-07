@@ -271,4 +271,19 @@ test('merging two devices keeps both sides\' changes', () => {
   assert.ok(E.same({ a: 1, b: [1, { c: 2, d: 3 }] }, { b: [1, { d: 3, c: 2 }], a: 1 }));
 });
 
+test('pasted pay history, rows or one cell per line', () => {
+  const rows = `Check	Check Date	Pay To	Units	Gross	Net	Direct Deposit	Check Amount
+253213	12-04-2026	Dominick Cifelli	63.50	2,273.59	1,452.69	1,452.69	0.00
+251779	11-20-2026	Dominick Cifelli	74.50	2,737.22	1,780.43	1,780.43	0.00
+«
+1
+2
+»Search:`;
+  const a = E.parsePayTable(rows);
+  assert.deepEqual(a, [{ date: '2026-11-20', gross: 2737.22, amount: 1780.43, hours: 74.5 }, { date: '2026-12-04', gross: 2273.59, amount: 1452.69, hours: 63.5 }]);
+  const cells = '237445\n07-17-2026\nDominick Cifelli\n71.00\n2,374.10\n1,889.83\n1,889.83\n0.00\n235617\n07-02-2026\nDominick Cifelli\n70.72\n2,360.16\n1,879.60\n1,879.60\n0.00';
+  assert.deepEqual(E.parsePayTable(cells).map(p => p.date + ' ' + p.amount), ['2026-07-02 1879.6', '2026-07-17 1889.83']);
+  assert.equal(E.parsePayTable('nothing here').length, 0);
+});
+
 console.log(`\n${n} tests passed`);

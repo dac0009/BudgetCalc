@@ -153,7 +153,9 @@ function vSpending() {
       <details><summary class="small">Breakdown</summary><div id="how"></div></details></section>`
     : `<section class="panel stack"><h2>What’s safe to spend each day</h2>
       <p class="muted">${payInfo(S).list.length === 1 ? 'Add one more paycheck to set your pay schedule.' : 'Add your last couple of paychecks to start.'}</p>
-      ${paycheckForm(false)}<p class="small"><button class="link" data-act="nav" data-v="income">Add deductions on Income</button></p></section>`;
+      <div><button class="btn primary" data-act="pastePay">Paste pay history</button></div>
+      <p class="small muted">Or add them one at a time:</p>
+      ${paycheckForm(false)}</section>`;
   return `${hero}
     <section class="panel"><div class="panel-head"><h2>Add a purchase</h2></div>${purchaseForm('quickAdd')}</section>
     <div class="seg" role="group" aria-label="Time range">${Object.entries(RANGES).map(([k, l]) => `<button data-act="range" data-v="${k}" aria-pressed="${S.range === k}">${l}</button>`).join('')}</div>
@@ -218,7 +220,7 @@ function vIncome() {
           ${field('How often you’re paid', `<select data-bind="payFreq" data-rr>${opts({ auto: autoLabel, weekly: 'Every week', biweekly: 'Every 2 weeks', semimonthly: 'Twice a month (15th & last day)', monthly: 'Once a month' }, S.payFreq || 'auto')}</select>`)}
           ${field('Average uses', `<select data-bind="avgOver" data-rr>${opts({ 3: 'Last 3 paychecks', 6: 'Last 6 paychecks', 12: 'Last 12 paychecks', all: 'Every paycheck' }, String(S.avgOver || 6))}</select>`)}</div></section>
       <section class="panel"><div class="panel-head"><h2>Recent paychecks</h2><p>Line = average</p></div><div class="days pay-chart" id="payChart"></div></section></div>
-    <section class="panel"><div class="panel-head"><h2>All paychecks</h2><p>${plural(list.length, 'paycheck')}</p></div>
+    <section class="panel"><div class="panel-head"><h2>All paychecks</h2><button class="btn sm" data-act="pastePay">Paste pay history</button></div>
       ${list.map(p => `<div class="pay-row">
         <span class="pay-date">${dayName(p.date)}${p.note ? ` <span class="tag">${esc(p.note)}</span>` : ''}</span>
         <span class="small muted">${+p.gross ? `Gross ${M(+p.gross)}` : ''}${dedSum(p.deds) ? ` · deductions −${M(dedSum(p.deds))}` : ''}</span>
@@ -452,7 +454,7 @@ function applyLook() {
 matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', () => theme === 'auto' && applyLook());
 function vSettings() {
   return `<div class="grid g2">
-    <section class="panel stack" id="syncPanel">${typeof Sync !== 'undefined' ? Sync.panel() : ''}</section>
+
     <section class="panel stack"><h2>Paid back by</h2>${field('Name', `<input type="text" data-bind="payer" value="${esc(S.payer || 'Sidney')}">`, 'narrow')}</section>
     <section class="panel stack"><h2>Checking</h2>
       ${field('Always keep in checking', moneyIn('buffer', S.buffer), 'narrow')}</section>
@@ -491,6 +493,29 @@ function modal(html, onOpen) {
   });
 }
 const confirmAct = async msg => !!await modal(`<p>${esc(msg)}</p><div class="btn-row end"><button class="btn" data-m="0">Cancel</button><button class="btn primary" data-m="1">Continue</button></div>`);
+/** Paste the check history table from the payroll site; every check is added at once. */
+async function pastePay() {
+  const sum = found => {
+    const fresh = found.filter(p => !S.paychecks.some(x => x.date === p.date));
+    if (!found.length) return '<span class="muted">Paste the table and the checks show up here.</span>';
+    const avg = sum2(fresh.slice(-6).map(p => p.amount)) / Math.min(6, fresh.length || 1);
+    return fresh.length ? `<b>${plural(fresh.length, 'paycheck')}</b> · ${shortDate(fresh[0].date)} to ${shortDate(fresh[fresh.length - 1].date)}${fresh.length < found.length ? ` · ${found.length - fresh.length} already added` : ''}<br>Average take-home (last ${Math.min(6, fresh.length)}): <b>${M(avg)}</b>`
+      : 'All of these are already added.';
+  };
+  const sum2 = a => a.reduce((x, y) => x + y, 0);
+  const r = await modal(`<h2>Paste pay history</h2>
+    <p class="small muted" style="margin:8px 0 12px">On your payroll site, select the check list (all pages), copy, and paste it here. Each check’s date, gross and take-home are read; nothing else is kept.</p>
+    <textarea name="paste" rows="7" style="width:100%" placeholder="12-04-2026   63.50   2,273.59   1,452.69 …"></textarea>
+    <p class="small" id="pasteSum" style="margin:10px 0">${sum([])}</p>
+    <div class="btn-row end"><button type="button" class="btn" data-m="0">Cancel</button><button type="button" class="btn primary" data-m="1">Add paychecks</button></div>`,
+    o => { const ta = o.querySelector('textarea'); ta.addEventListener('input', () => { o.querySelector('#pasteSum').innerHTML = sum(parsePayTable(ta.value)); }); ta.focus(); });
+  if (!r) return;
+  const fresh = parsePayTable(r.querySelector('textarea').value).filter(p => !S.paychecks.some(x => x.date === p.date));
+  if (!fresh.length) { toast('No new paychecks found'); return; }
+  for (const p of fresh) S.paychecks.push({ id: uid(), ...p, deds: {}, note: '' });
+  if (isSetUp(S)) S.started = S.started || T;
+  persist(); render(); toast(`Added ${plural(fresh.length, 'paycheck')} · average ${M(payInfo(S).amount || 0)}`);
+}
 async function addSpendModal() {
   const r = await modal(`<h2 style="margin-bottom:12px">Add a purchase</h2>${purchaseForm('modalAdd', true)}`, o => o.querySelector('[name=amount]').focus());
   if (r && r !== 'del' && addPurchase(r.querySelector('form'))) { persist(); render(); }
@@ -597,6 +622,7 @@ document.addEventListener('click', async ev => {
     case 'editSpend': editSpend(id); return;
     case 'delPc': { const p = S.paychecks.find(x => x.id === id); if (!p || !await confirmAct(`Delete the ${M(+p.amount)} paycheck from ${dayName(p.date)}?`)) return; S.paychecks = S.paychecks.filter(x => x !== p); { const pen = pensionOf(S, p); if (pen) applyPension(S, -pen); } break; }
     case 'editPc': editPaycheck(id); return;
+    case 'pastePay': pastePay(); return;
     case 'addDed': S.deductionTypes.push({ id: uid(), name: 'New deduction', group: 'other', usual: 0 }); break;
     case 'delDed': if (!await confirmDel('ded')) return; break;
     case 'delSpend': S.spends = S.spends.filter(x => x.id !== id); toast('Deleted'); break;
