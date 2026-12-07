@@ -1,4 +1,4 @@
-/* ===== My Money UI: pages, editing, storage. All math is in engine.js ===== */
+/* ===== My Money UI: screens, sheets, charts, storage. All math is in engine.js ===== */
 const KEY = 'mymoney-v1', OLD_KEY = 'daybook-v1', THEME_KEY = 'mymoney-theme';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -12,532 +12,384 @@ const monthYear = s => fmt(s, { month: 'long', year: 'numeric' });
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const ls = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } } };
 
-/* ---------- state & storage ---------- */
+/* ---------- state & storage (your data stays under mymoney-v1 on this phone) ---------- */
 const readJSON = k => { try { return JSON.parse(ls.get(k)); } catch (e) { return null; } };
 let S = load(readJSON(KEY)) || load(readJSON(OLD_KEY)) || defaultState();
-let T = todayISO(), saveTimer, qCat = S.lastCat || 'groceries';
-if (seedPaychecks(S)) { if (!S.started && isSetUp(S)) S.started = T; ls.set(KEY, JSON.stringify(S)); }
-/** Save locally. `edit` = false for view-only changes (page, tab, month) so they never overwrite newer data from another device. */
+let T = todayISO(), saveTimer, saveOk = true;
+if (seedPaychecks(S)) { if (!S.started && isSetUp(S)) S.started = T; syncPension(S); ls.set(KEY, JSON.stringify(S)); }
+/** Save on this device. `edit` = false for view-only changes (which tab, which month). */
 function persist(edit = true) {
-  if (edit) { S.updatedAt = Date.now(); if (typeof Sync !== 'undefined') Sync.later(); }
+  if (edit) { S.updatedAt = Date.now(); syncPension(S); snapshot(); }
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => { const ok = ls.set(KEY, JSON.stringify(S)); if (!ok || typeof Sync === 'undefined' || !Sync.on()) $('#saved').textContent = ok ? 'Saved on this device' : 'Not saved: this browser blocks storage. Download a backup.'; }, 200);
+  saveTimer = setTimeout(() => { saveOk = ls.set(KEY, JSON.stringify(S)); if (!saveOk) toast('Not saved: this browser blocks storage. Download a backup.'); }, 150);
 }
-function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.remove('act'); el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2200); }
-/** One net-worth point per day, refreshed whenever a balance or debt changes. */
+/** One net-worth point per day. */
 function snapshot() {
   const w = worth(S); if (!w.have && !w.owe) return;
   S.snapshots = S.snapshots.filter(s => s.date !== T).concat({ date: T, cash: r2(w.cash), invested: r2(w.invested), owe: r2(w.owe), net: r2(w.net) }).sort((a, b) => a.date < b.date ? -1 : 1);
 }
+function toast(t, undo) {
+  const el = $('#toast'); el.innerHTML = esc(t) + (undo ? ' <button class="undo" type="button">Undo</button>' : '');
+  el.classList.add('show'); el.classList.toggle('act', !!undo);
+  if (undo) el.querySelector('.undo').onclick = () => { undo(); persist(); render(); el.classList.remove('show', 'act'); };
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show', 'act'), undo ? 4500 : 2400);
+}
 
-/* ---------- icons & pages ---------- */
-const svg = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">${d}</svg>`;
+/* ---------- icons & art ---------- */
+const svg = (d, w = 1.8) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const IC = {
-  spending: svg('<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>'),
-  income: svg('<path d="M12 2v20M5 9l7-7 7 7"/><path d="M4 22h16"/>'),
-  calendar: svg('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/>'),
-  bills: svg('<path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>'),
-  debt: svg('<path d="M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>'),
-  invest: svg('<path d="M3 17 9 11l4 4 8-8M15 7h6v6"/>'),
-  goals: svg('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8" fill="currentColor"/>'),
-  accounts: svg('<path d="M3 10 12 4l9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>'),
-  settings: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
-  plus: svg('<path d="M12 5v14M5 12h14"/>'),
-  today: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
-  pay: svg('<path d="M12 19V5M6 11l6-6 6 6"/>'),
-  stash: svg('<path d="M4 17l5-5 4 4 7-8"/><path d="M15 8h5v5"/>'),
-  warn: svg('<path d="M12 9v4M12 17h.01M10.3 3.9 2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>'),
-  x: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  today: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>'),
+  pay: svg('<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v5M18 9.5v5"/>'),
+  bills: svg('<rect x="3" y="4.5" width="18" height="16.5" rx="2.5"/><path d="M8 2.5v4M16 2.5v4M3 10h18M8 14.5h2M14 14.5h2M8 17.5h2"/>'),
+  stash: svg('<path d="M2.5 20 9 9.5l4 6 3-4.5 5.5 9z"/><circle cx="17.5" cy="5" r="2"/>'),
+  plus: svg('<path d="M12 5v14M5 12h14"/>', 2.6),
+  gear: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+  back: svg('<path d="M15 5l-7 7 7 7"/>', 2.2),
 };
-/* Four tabs. Old page names (from saved state or links) land on the tab that now holds them. */
+/** Original mountain-and-pines art for the hero cards (no logos). */
+const pine = (x, b, h) => { const w = h * .42; return `<path d="M${x} ${b - h}L${x + w} ${b - h * .45}H${x + w * .55}L${x + w * 1.15} ${b}H${x - w * 1.15}L${x - w * .55} ${b - h * .45}H${x - w}Z"/>`; };
+const RIDGE = `<svg class="ridge" viewBox="0 0 400 110" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <path class="r1" d="M0 70 38 46l26 14 40-34 34 26 28-16 44 30 42-38 36 28 30-18 46 32 36-20V110H0Z"/>
+  <path class="r2" d="M0 86l44-20 36 16 48-26 46 30 40-18 50 22 44-24 50 26 42-14V110H0Z"/>
+  <g class="pines">${[[14, 110, 22], [30, 110, 30], [46, 110, 18], [356, 110, 26], [372, 110, 34], [390, 110, 22], [92, 110, 14], [300, 110, 16]].map(p => pine(...p)).join('')}</g></svg>`;
+
+/* ---------- screens ---------- */
 const NAV = { today: 'Today', pay: 'Pay', bills: 'Bills', stash: 'Stash' };
 const ALIAS = { spending: 'today', income: 'pay', calendar: 'bills', debt: 'bills', invest: 'stash', goals: 'stash', accounts: 'stash' };
-const TITLES = { today: 'Today', pay: 'Pay', bills: 'Bills', stash: 'Stash', settings: 'Settings' };
-const TYPE_LABEL = { pay: 'Paycheck', bill: 'Bill', debt: 'Loan payment', card: 'Card due', invest: 'Investing', goal: 'To goals' };
-const opts = (o, cur) => Object.entries(o).map(([k, l]) => `<option value="${k}" ${cur === k ? 'selected' : ''}>${esc(typeof l === 'object' ? l.label : l)}</option>`).join('');
-const moneyIn = (bind, v, label = '') => `<span class="money-in"><span>$</span><input type="number" step="0.01" inputmode="decimal" ${label ? `aria-label="${esc(label)}"` : ''} data-bind="${bind}" data-num value="${v ?? 0}"></span>`;
-const field = (label, inner, cls = '') => `<label class="field ${cls}">${label}${inner}</label>`;
-const dateIn = (bind, v, label) => `<input type="date" data-bind="${bind}" value="${v || ''}" ${label ? `aria-label="${esc(label)}"` : ''}>`;
-const del = (act, id, name) => `<button class="icon-btn danger" data-act="${act}" data-id="${id}" aria-label="Delete ${esc(name)}">${IC.x}</button>`;
-
-/* ---------- rendering ---------- */
-const part = (title, html) => `<h2 class="part">${title}</h2>${html}`;
-const VIEWS = {
-  today: vSpending, pay: vIncome, settings: vSettings,
-  bills: () => vCalendar() + part('Bills', vBills()) + part('Cards & loans', vDebt()),
-  stash: () => vAccounts() + part('Goals', vGoals()) + part('Investing', vInvest()),
-};
-const UPDATES = {
-  today: updSpending, pay: updIncome,
-  bills: () => { updCalendar(); updBills(); updDebt(); },
-  stash: () => { updAccounts(); updGoals(); updInvest(); },
-};
+const VIEWS = { today: vToday, pay: vPay, bills: vBills, stash: vStash, settings: vSettings };
+const TYPE_LABEL = { pay: 'Payday', bill: 'Bill', debt: 'Loan', card: 'Card due', invest: 'Investing', goal: 'To goals' };
+let AFTER = [];
 function render() {
   T = todayISO();
   if (ALIAS[S.view]) S.view = ALIAS[S.view];
   if (!VIEWS[S.view]) S.view = 'today';
   const tab = k => `<button data-act="nav" data-v="${k}" ${S.view === k ? 'aria-current="page"' : ''}>${IC[k]}<span>${NAV[k]}</span></button>`;
-  const plus = `<button class="nav-add" data-act="addSpend" aria-label="Add">${IC.plus}</button>`;
-  $('#nav').innerHTML = `<button class="btn primary side-add" data-act="addSpend">${IC.plus}Add</button>` + Object.keys(NAV).map(tab).join('');
-  $('#bnav').innerHTML = tab('today') + tab('pay') + plus + tab('bills') + tab('stash');
-  $('#topbar').innerHTML = `<h1>${TITLES[S.view]}</h1><button class="icon-btn gear" data-act="nav" data-v="settings" aria-label="Settings" ${S.view === 'settings' ? 'aria-current="page"' : ''}>${IC.settings}</button>`;
+  $('#bnav').innerHTML = tab('today') + tab('pay') + `<button class="nav-add" data-act="add" aria-label="Add">${IC.plus}</button>` + tab('bills') + tab('stash');
+  const title = S.view === 'settings' ? 'Settings' : NAV[S.view];
+  $('#top').innerHTML = S.view === 'settings'
+    ? `<button class="icon-btn" data-act="nav" data-v="${S.prev || 'today'}" aria-label="Back">${IC.back}</button><h1>${title}</h1><span class="icon-btn"></span>`
+    : `<div><p class="date">${fmt(T, { weekday: 'long', month: 'long', day: 'numeric' })}</p><h1>${title}</h1></div><button class="icon-btn" data-act="nav" data-v="settings" aria-label="Settings">${IC.gear}</button>`;
+  AFTER = [];
   $('#view').innerHTML = VIEWS[S.view]();
-  update();
+  AFTER.forEach(f => f());
 }
-function update() { (UPDATES[S.view] || (() => {}))(); }
-
-/* ---------- shared pieces ---------- */
-const dedSum = deds => Object.values(deds || {}).reduce((t, v) => t + (+v || 0), 0);
-function paycheckFields(p, withDeds) {
-  const deds = p ? (p.deds || {}) : usualDeds(S), prefilled = !p && Object.keys(deds).length;
-  const calc = p && +p.gross > 0 && Math.abs(+p.gross - dedSum(p.deds) - +p.amount) < 0.01;   // take-home came from gross − deductions
-  const money = (name, v, ph = '0.00', extra = '') => `<span class="money-in"><span>$</span><input name="${name}" type="number" step="0.01" min="0" inputmode="decimal" placeholder="${ph}" value="${v ?? ''}" ${extra}></span>`;
-  const groups = Object.entries(DED_GROUPS).map(([g, label]) => {
-    const ts = S.deductionTypes.filter(t => t.group === g);
-    return ts.length ? `<div class="ded-group"><p class="ded-group-name">${label}</p><div class="ded-grid">${ts.map(t => `<label class="ded"><span>${esc(t.name)}</span>${money('ded-' + t.id, deds[t.id])}</label>`).join('')}</div></div>` : '';
-  }).join('');
-  return `<div class="paycheck-form">
-      <label class="field big-field">Take-home (what landed)${money('amount', p ? p.amount : '', '0.00', (p && !calc ? 'data-manual="1" ' : '') + 'class="big-num"')}</label>
-      ${field('Date', `<input name="date" type="date" value="${p ? p.date : T}">`)}</div>
-    ${withDeds ? `<details class="ded-box"${p && +p.gross ? ' open' : ''}><summary>Paystub details <span class="muted small">gross & deductions${prefilled ? ', usual amounts filled in' : ''}</span></summary>
-      ${field('Gross pay', money('gross', p && +p.gross ? p.gross : '', 'from your paystub'))}
-      ${groups}<p class="small" data-ded-check></p>
-      ${field('Note', `<input name="note" type="text" placeholder="e.g. overtime" value="${esc(p?.note || '')}">`)}</details>`
-      : `<input type="hidden" name="note" value="${esc(p?.note || '')}">`}`;
-}
-function paycheckForm(withDeds = true) {
-  return `<form class="stack pay-add" id="payAdd" autocomplete="off">${paycheckFields(null, withDeds)}<div><button class="btn primary" type="submit">Add paycheck</button></div></form>`;
-}
-/** Keep take-home = gross − deductions while you type (unless you typed take-home yourself), and show the check. */
-function payCalc(f) {
-  if (!f || !f.amount) return;
-  const tot = S.deductionTypes.reduce((t, x) => t + (parseFloat(f['ded-' + x.id]?.value) || 0), 0);
-  const gross = parseFloat(f.gross?.value) || 0, net = f.amount;
-  if (gross > 0 && !net.dataset.manual) net.value = (gross - tot).toFixed(2);
-  const out = f.querySelector('[data-ded-check]'); if (!out) return;
-  const diff = gross > 0 && net.value !== '' ? gross - tot - parseFloat(net.value) : 0;
-  out.innerHTML = tot || gross ? `Deductions <b>${M(tot)}</b>${gross > 0 ? ` · gross − deductions = <b>${M(gross - tot)}</b>` : ''}${Math.abs(diff) > 0.009 ? ` · <span class="warn">take-home is ${M(Math.abs(diff))} ${diff > 0 ? 'less than that. A deduction may be missing.' : 'more than that. A deduction may be too high.'}</span>` : ''}` : '';
-}
-function readPaycheck(f) {
-  const gross = parseFloat(f.gross?.value) || 0, deds = {};
-  for (const t of S.deductionTypes) { const v = parseFloat(f['ded-' + t.id]?.value); if (v > 0) deds[t.id] = r2(v); }
-  let amount = parseFloat(f.amount.value);
-  if (!(amount > 0) && gross > 0) amount = gross - dedSum(deds);
-  return { date: validDate(f.date.value) ? f.date.value : T, amount: r2(amount), gross: gross > 0 ? r2(gross) : 0, deds, note: f.note.value.trim() };
-}
-const freqWord = f => ({ weekly: 'every week', biweekly: 'every 2 weeks', semimonthly: 'twice a month (15th & last day)', monthly: 'once a month' }[f] || '');
-function purchaseForm(id, inModal) {
-  return `<form class="quick" id="${id}" autocomplete="off">
-    <div class="quick-row">
-      <span class="money-in big-in"><span>$</span><input name="amount" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0.00" aria-label="Amount spent"></span>
-      <input name="note" type="text" placeholder="What was it?" aria-label="What was it">
-      <span class="money-in back-in" title="Paid back to you"><span>↩$</span><input name="back" type="number" step="0.01" min="0" inputmode="decimal" placeholder="${esc(payer())} paid" aria-label="Paid back by ${esc(payer())}"></span>
-      <input name="date" type="date" value="${T}" aria-label="Date">
-      ${inModal ? '' : '<button class="btn primary" type="submit">Add</button>'}</div>
-    <div class="chips" role="group" aria-label="Category">${Object.entries(SPEND_CATS).map(([k, l]) => `<button type="button" data-act="qcat" data-v="${k}" aria-pressed="${qCat === k}">${l}</button>`).join('')}</div>
-    ${inModal ? '<div class="btn-row end"><button type="button" class="btn" data-m="0">Cancel</button><button type="submit" class="btn primary">Add</button></div>' : ''}</form>`;
-}
+const card = (title, body, extra = '', cls = '') => `<section class="card ${cls}">${title ? `<div class="head"><h2>${title}</h2>${extra}</div>` : ''}${body}</section>`;
+const addBtn = (act, label = 'Add') => `<button class="btn-ghost" data-act="${act}">+ ${label}</button>`;
+const row = (attrs, left, sub, right, rsub = '', lead = '') => `<button class="row" ${attrs}>${lead}<span class="row-main"><span class="row-t">${left}</span>${sub ? `<span class="row-s">${sub}</span>` : ''}</span><span class="row-r"><b>${right}</b>${rsub ? `<small>${rsub}</small>` : ''}</span></button>`;
+const dot = c => `<i class="dot" style="--c:var(--c-${c})"></i>`;
 const payer = () => S.payer || 'Sidney';
-const backOf = (form, amt) => Math.min(amt, Math.max(0, parseFloat(form.back?.value) || 0));
-function addPurchase(form) {
-  const amt = parseFloat(form.amount.value), date = form.date.value;
-  if (!(amt > 0)) { toast('Type an amount first'); form.amount.focus(); return false; }
-  const back = backOf(form, amt);
-  S.spends.push({ id: uid(), date: validDate(date) ? date : T, amount: r2(amt), ...(back ? { back: r2(back) } : {}), cat: qCat, note: form.note.value.trim(), at: Date.now() });
-  S.lastCat = qCat; persist();
-  toast(`Added ${M(amt - back)}${back ? ` (${M(amt)} − ${M(back)} from ${payer()})` : ''} · ${SPEND_CATS[qCat]}`);
-  return true;
-}
-function spendRow(s) {
-  return `<div class="spend tap" data-edit="spend" data-id="${s.id}" role="button" tabindex="0"><span class="tag">${SPEND_CATS[s.cat] || 'Other'}</span><span class="spend-note">${esc(s.note) || '<span class="muted">—</span>'}${+s.back ? ` <span class="small pos">↩ ${M(+s.back)} ${esc(payer())}</span>` : ''}</span>
-    <b>${M(yourShare(s))}${+s.back ? `<small class="back"> of ${M(+s.amount)}</small>` : ''}</b><span class="chev" aria-hidden="true">›</span></div>`;
-}
+const nm = (c, n) => c.querySelector(`[name="${n}"]`);
+const opts = (o, cur) => Object.entries(o).map(([k, l]) => `<option value="${k}" ${String(cur) === k ? 'selected' : ''}>${esc(typeof l === 'object' ? l.label : l)}</option>`).join('');
 
-/* ---------- Spending ---------- */
-const RANGES = { month: 'This month', last: 'Last month', period: 'This pay period', d90: 'Last 90 days' };
-function rangeDates() {
-  if (S.range === 'last') return [monthStart(T, -1), monthStart(T)];
-  if (S.range === 'period') { const p = payPeriod(payInfo(S), T); return [p.start, p.next]; }
-  if (S.range === 'd90') return [addDays(T, -89), addDays(T, 1)];
-  return [monthStart(T), monthStart(T, 1)];
-}
-function vSpending() {
-  if (!RANGES[S.range]) S.range = 'month';
-  const hero = isSetUp(S) ? `<section class="panel hero">
-      <p class="eyebrow">Safe to spend today</p><p class="big" id="safe"></p><p class="sub" id="safeSub"></p>
-      <div class="chart burn" id="burn" role="img"></div>
-      <p class="small" id="meterTxt"></p>
-      <details><summary class="small">Breakdown</summary><div id="how"></div></details></section>`
-    : `<section class="panel stack"><h2>What’s safe to spend each day</h2>
-      <p class="muted">${payInfo(S).list.length === 1 ? 'Add one more paycheck to set your pay schedule.' : 'Add your last couple of paychecks to start.'}</p>
-      <div class="btn-row"><button class="btn primary" data-act="pastePay">Paste pay history</button><button class="btn" data-act="addPay">Add one paycheck</button></div></section>`;
-  return `${hero}
-    <section class="panel quick-type">
-      <form id="typeAdd" autocomplete="off"><div class="type-row">
-        <input name="q" type="text" inputmode="text" enterkeyhint="done" placeholder="Type it: 23 chipotle · 200 costco half" aria-label="What did you spend?">
-        <button class="btn primary" type="submit">Add</button></div>
-        <div class="type-preview" id="typePreview"></div></form>
-      <div class="regulars" id="regulars"></div></section>
-    <section class="panel"><div class="panel-head"><h2>Last 14 days</h2><p class="small muted" id="daysNote"></p></div><div class="chart days-chart" id="daysChart"></div></section>
-    <div class="seg" role="group" aria-label="Time range">${Object.entries(RANGES).map(([k, l]) => `<button data-act="range" data-v="${k}" aria-pressed="${S.range === k}">${l}</button>`).join('')}</div>
-    <section class="panel"><div class="panel-head"><h2>Purchases</h2></div><div id="spList"></div></section>
-    <section class="panel"><div class="panel-head"><h2>By category</h2><button class="btn sm" data-act="toggleLimits">${S.editLimits ? 'Done' : 'Limits'}</button></div>
-      <div class="stats" id="spStats"></div><div class="bars" id="catBars"></div></section>`;
-}
-/* ---------- charts (plain SVG, sized to the screen) ---------- */
+/* ---------- charts: plain SVG sized to the screen, tap or drag for exact numbers ---------- */
 const svgEl = (w, h, inner) => `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true">${inner}</svg>`;
 function tipAt(box, html, x) {
   let t = box.querySelector('.tip'); if (!t) { t = document.createElement('div'); t.className = 'tip'; box.appendChild(t); }
   t.innerHTML = html; t.style.display = 'block';
   const w = t.offsetWidth; t.style.left = Math.max(0, Math.min(box.clientWidth - w, x - w / 2)) + 'px';
 }
-const hideTip = box => { const t = box.querySelector('.tip'); if (t) t.style.display = 'none'; };
-/** Pay-period burn-down: gold = what you've spent so far, dashed = an even pace to payday. */
-function drawBurn(box, bd) {
-  if (!box) return;
-  const W = Math.max(260, box.clientWidth || 320), H = 128, L = 4, R = 4, Tp = 18, B = 20;
-  const max = Math.max(bd.total, ...bd.days.map(d => d.spent), 1);
-  const x = i => L + (W - L - R) * (bd.n <= 1 ? 0 : i / (bd.n - 1)), y = v => Tp + (H - Tp - B) * (1 - v / max);
-  const pts = bd.days.map((d, i) => `${x(i).toFixed(1)},${y(d.spent).toFixed(1)}`);
-  const last = bd.days.length - 1, over = bd.ahead < 0;
-  const area = pts.length ? `M${x(0)},${y(0)} L${pts.join(' L')} L${x(last)},${y(0)}Z` : '';
-  box.innerHTML = svgEl(W, H, `
-    <line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" class="axis"/>
-    <line x1="${x(0)}" y1="${y(0)}" x2="${x(bd.n - 1)}" y2="${y(bd.total)}" class="pace"/>
-    <text x="${W - R}" y="${y(bd.total) - 6}" text-anchor="end" class="lbl">Even pace · ${M0(bd.total)}</text>
-    ${area ? `<path d="${area}" class="spent-area${over ? ' over' : ''}"/><polyline points="${pts.join(' ')}" class="spent-line${over ? ' over' : ''}"/>
-    <circle cx="${x(last)}" cy="${y(bd.days[last].spent)}" r="5" class="spent-dot${over ? ' over' : ''}"/>` : ''}
-    <text x="${L}" y="${H - 4}" class="lbl">${shortDate(bd.start)}</text>
-    <text x="${W - R}" y="${H - 4}" text-anchor="end" class="lbl">Payday ${shortDate(addDays(bd.end, 1))}</text>
-    <line class="cross" x1="0" x2="0" y1="${Tp - 6}" y2="${y(0)}" style="display:none"/>`);
-  box.setAttribute('aria-label', `Spent ${M(bd.days[last]?.spent || 0)} so far this pay period; an even pace would be ${M(bd.days[last]?.pace || 0)}.`);
-  const cross = box.querySelector('.cross');
-  box.onpointermove = ev => {
-    const r = box.getBoundingClientRect(), i = Math.max(0, Math.min(last, Math.round((ev.clientX - r.left - L) / (W - L - R) * (bd.n - 1))));
-    const d = bd.days[i]; if (!d) return;
-    cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.style.display = '';
-    tipAt(box, `<b>${M(d.spent)}</b> spent by ${shortDate(d.date)}<br><span class="muted">Even pace ${M(d.pace)}</span>`, x(i));
+/** Tap or drag across a chart: the nearest point gets a crosshair and its exact numbers. */
+function scrub(box, xs, tip, W) {
+  const cross = box.querySelector('.cross'), mark = box.querySelector('.mark');
+  const show = ev => {
+    const r = box.getBoundingClientRect(), px = (ev.clientX - r.left) * W / r.width;
+    let i = 0; xs.forEach((x, j) => { if (Math.abs(x - px) < Math.abs(xs[i] - px)) i = j; });
+    const t = tip(i); if (!t) return;
+    if (cross) { cross.setAttribute('x1', xs[i]); cross.setAttribute('x2', xs[i]); cross.style.display = ''; }
+    if (mark && t.y !== undefined) { mark.setAttribute('cx', xs[i]); mark.setAttribute('cy', t.y); mark.style.display = ''; }
+    $$('[data-i]', box).forEach(g => g.classList.toggle('on', +g.dataset.i === i));
+    tipAt(box, t.html, xs[i] * r.width / W);
   };
-  box.onpointerleave = () => { cross.style.display = 'none'; hideTip(box); };
+  box.onpointerdown = show;
+  box.onpointermove = ev => { if (ev.pointerType === 'mouse' || ev.buttons) show(ev); };
+  box.classList.add('scrub');
 }
-/** Last 14 days as bars, with your daily amount as a line. */
-function drawDays(box, days, perDay) {
+document.addEventListener('pointerdown', ev => { if (!ev.target.closest('.scrub')) $$('.scrub').forEach(b => { $$('.tip,.cross,.mark', b).forEach(e => e.style.display = 'none'); $$('[data-i].on', b).forEach(g => g.classList.remove('on')); }); });
+const widthOf = box => Math.max(240, Math.round(box.clientWidth || 320));
+
+/** Money left this pay period: gold = what's actually left each day, dashed = an even pace down to $0 on payday. */
+function drawTrail(box, bd) {
   if (!box) return;
-  const W = Math.max(260, box.clientWidth || 320), H = 120, B = 18, Tp = 8, gap = 4;
-  const max = Math.max(perDay * 1.3, ...days.map(d => d.total), 1), bw = (W - gap * (days.length - 1)) / days.length;
-  const y = v => Tp + (H - Tp - B) * (1 - v / max);
-  box.innerHTML = svgEl(W, H, days.map((d, i) => {
-    const x = i * (bw + gap), h = Math.max(d.total ? 2 : 0, y(0) - y(d.total)), r = Math.min(4, bw / 2, h);
-    return `<g class="bar-hit" data-i="${i}"><rect x="${x}" y="${Tp}" width="${bw}" height="${H - Tp - B}" fill="transparent"/>
-      ${h ? `<path d="M${x},${y(0)} V${y(0) - h + r} Q${x},${y(0) - h} ${x + r},${y(0) - h} H${x + bw - r} Q${x + bw},${y(0) - h} ${x + bw},${y(0) - h + r} V${y(0)}Z" class="day-bar${perDay && d.total > perDay ? ' over' : ''}"/>` : ''}
-      <text x="${x + bw / 2}" y="${H - 4}" text-anchor="middle" class="lbl${d.date === T ? ' strong' : ''}">${fmt(d.date, { weekday: 'narrow' })}</text></g>`;
-  }).join('') + `<line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" class="axis"/>` + (perDay ? `<line x1="0" x2="${W}" y1="${y(perDay)}" y2="${y(perDay)}" class="pace"/>` : ''));
-  const note = $('#daysNote'); if (note) note.textContent = perDay ? `Line = ${M0(perDay)}/day` : '';
-  box.onpointermove = ev => {
-    const g = ev.target.closest('.bar-hit'); if (!g) return hideTip(box);
-    const d = days[+g.dataset.i]; tipAt(box, `<b>${M(d.total)}</b> ${dayName(d.date)}`, +g.dataset.i * (bw + gap) + bw / 2);
-  };
-  box.onpointerleave = () => hideTip(box);
+  const W = widthOf(box), H = 112, Tp = 10, B = 18, n = bd.n;
+  const left = [bd.total, ...bd.days.map(d => bd.total - d.spent)];
+  const lo = Math.min(0, ...left), hi = Math.max(bd.total, ...left, 1);
+  const x = k => (W - 2) * k / Math.max(1, n) + 1, y = v => Tp + (H - Tp - B) * (hi - v) / (hi - lo || 1);
+  const pts = left.map((v, k) => `${x(k).toFixed(1)},${y(v).toFixed(1)}`), last = left.length - 1, over = left[last] < 0;
+  box.innerHTML = svgEl(W, H, `<defs><linearGradient id="tg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="g0"/><stop offset="1" class="g1"/></linearGradient></defs>
+    <line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" class="axis"/>
+    <line x1="${x(0)}" y1="${y(bd.total)}" x2="${x(n)}" y2="${y(0)}" class="pace"/>
+    <path d="M${x(0)},${y(Math.max(0, lo))} L${pts.join(' L')} L${x(last)},${y(Math.max(0, lo))}Z" fill="url(#tg)" class="area${over ? ' over' : ''}"/>
+    <polyline points="${pts.join(' ')}" class="line${over ? ' over' : ''}"/>
+    <circle cx="${x(last)}" cy="${y(left[last])}" r="4.5" class="now${over ? ' over' : ''}"/>
+    <text x="1" y="${H - 3}" class="lbl">${shortDate(bd.start)}</text><text x="${W - 1}" y="${H - 3}" text-anchor="end" class="lbl">Payday ${shortDate(addDays(bd.end, 1))}</text>
+    <line class="cross" y1="${Tp - 4}" y2="${y(lo)}" style="display:none"/><circle class="mark" r="4" style="display:none"/>`);
+  scrub(box, left.map((_, k) => x(k)), k => ({ y: y(left[k]), html: k === 0 ? `<b>${M(bd.total)}</b> to spend this pay period` : `<b>${M(left[k])}</b> left after ${shortDate(bd.days[k - 1].date)}<br><span class="muted">Even pace ${M(bd.total - bd.days[k - 1].pace)}</span>` }), W);
+}
+/** Bars with an optional reference line (your daily amount, your average paycheck). */
+function drawBars(box, bars, ref, refLabel) {
+  if (!box) return;
+  const W = widthOf(box), H = 132, B = 20, Tp = 14, gap = bars.length > 10 ? 4 : 8;
+  const max = Math.max(ref ? ref * 1.25 : 0, ...bars.map(b => b.value), 1), bw = (W - gap * (bars.length - 1)) / Math.max(1, bars.length);
+  const y = v => Tp + (H - Tp - B) * (1 - v / max), cx = i => i * (bw + gap) + bw / 2;
+  box.innerHTML = svgEl(W, H, bars.map((b, i) => {
+    const x = i * (bw + gap), h = Math.max(b.value ? 2 : 0, y(0) - y(b.value)), r = Math.min(5, bw / 2, h);
+    return `<g data-i="${i}">${h ? `<path d="M${x},${y(0)} V${y(0) - h + r} Q${x},${y(0) - h} ${x + r},${y(0) - h} H${x + bw - r} Q${x + bw},${y(0) - h} ${x + bw},${y(0) - h + r} V${y(0)}Z" class="bar ${b.cls || ''}"/>` : ''}
+      <text x="${cx(i)}" y="${H - 4}" text-anchor="middle" class="lbl${b.strong ? ' strong' : ''}">${b.label}</text></g>`;
+  }).join('') + `<line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" class="axis"/>` + (ref ? `<line x1="0" x2="${W}" y1="${y(ref)}" y2="${y(ref)}" class="pace"/><text x="${W}" y="${y(ref) - 4}" text-anchor="end" class="lbl">${refLabel}</text>` : ''));
+  scrub(box, bars.map((_, i) => cx(i)), i => ({ html: bars[i].tip }), W);
+}
+/** A value over time (net worth, pension). `step` draws it as a staircase: it only changes on paydays. */
+function drawArea(box, pts, { step = false, cls = '', label } = {}) {
+  if (!box) return;
+  if (pts.length < 2) { box.innerHTML = `<p class="hint">${label || 'Not enough history yet.'}</p>`; return; }
+  const W = widthOf(box), H = 120, Tp = 12, B = 18, t0 = parse(pts[0].date).getTime(), t1 = parse(pts[pts.length - 1].date).getTime();
+  const vals = pts.map(p => p.v), lo0 = Math.min(...vals), hi0 = Math.max(...vals), padV = (hi0 - lo0) * .12 || Math.abs(hi0) * .1 || 100;
+  const lo = step ? Math.min(0, lo0) : lo0 - padV, hi = hi0 + padV * (step ? .6 : 1);
+  const x = p => 2 + (parse(p.date).getTime() - t0) / (t1 - t0 || 1) * (W - 4), y = v => Tp + (H - Tp - B) * (hi - v) / (hi - lo || 1);
+  let d = `M${x(pts[0])},${y(pts[0].v)}`;
+  pts.slice(1).forEach((p, i) => { d += step ? ` H${x(p)} V${y(p.v)}` : ` L${x(p)},${y(p.v)}`; });
+  box.innerHTML = svgEl(W, H, `<defs><linearGradient id="ag${cls}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="g0"/><stop offset="1" class="g1"/></linearGradient></defs>
+    ${lo < 0 && hi > 0 ? `<line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" class="axis"/>` : ''}
+    <path d="${d} V${H - B} H${x(pts[0])}Z" fill="url(#ag${cls})" class="area"/><path d="${d}" class="line"/>
+    <text x="1" y="${H - 3}" class="lbl">${shortDate(pts[0].date)}</text><text x="${W - 1}" y="${H - 3}" text-anchor="end" class="lbl">${shortDate(pts[pts.length - 1].date)}</text>
+    <line class="cross" y1="${Tp - 4}" y2="${H - B}" style="display:none"/><circle class="mark" r="4" style="display:none"/>`);
+  box.classList.add(...(cls ? [cls] : []));
+  scrub(box, pts.map(x), i => ({ y: y(pts[i].v), html: pts[i].tip }), W);
+}
+/** Next N days: paydays (gold flags) and everything due, as dots sized by amount. */
+function drawTimeline(box, items, from, days) {
+  if (!box) return;
+  const W = widthOf(box), H = 104, base = 70, x = d => 10 + (W - 20) * daysBetween(from, d) / days;
+  const big = Math.max(1, ...items.filter(e => e.type !== 'pay').map(e => Math.abs(e.amount)));
+  const stackAt = {}, marks = items.map(e => {
+    if (e.type === 'pay') return { e, x: x(e.date), y: 18 };
+    const k = e.date, n = stackAt[k] = (stackAt[k] || 0) + 1, r = 4 + 8 * Math.sqrt(Math.abs(e.amount) / big);
+    return { e, x: x(e.date), y: base - 4 - (n - 1) * 16 - r, r };
+  });
+  const ticks = [0, 7, 14, 21, 28].filter(t => t <= days).map(t => `<line x1="${x(addDays(from, t))}" x2="${x(addDays(from, t))}" y1="${base}" y2="${base + 5}" class="axis"/><text x="${x(addDays(from, t))}" y="${H - 6}" text-anchor="${t === 0 ? 'start' : 'middle'}" class="lbl">${t === 0 ? 'Today' : shortDate(addDays(from, t))}</text>`).join('');
+  box.innerHTML = svgEl(W, H, `<line x1="4" x2="${W - 4}" y1="${base}" y2="${base}" class="axis strong"/>${ticks}
+    ${marks.map((m, i) => m.e.type === 'pay'
+      ? `<g data-i="${i}" class="flag"><line x1="${m.x}" x2="${m.x}" y1="12" y2="${base}" class="pay-pole"/><path d="M${m.x},12 h16 l-4,5 4,5 h-16z" class="pay-flag"/></g>`
+      : `<g data-i="${i}"><circle cx="${m.x}" cy="${m.y}" r="${m.r}" class="tl ${m.e.type}"/></g>`).join('')}`);
+  scrub(box, marks.map(m => m.x), i => { const e = marks[i].e; return { html: `<b>${e.type === 'pay' ? '+' : ''}${M(Math.abs(e.amount))}</b> ${esc(e.name)}<br><span class="muted">${dayName(e.date)} · ${TYPE_LABEL[e.type]}</span>` }; }, W);
 }
 
-/* ---------- typed quick add ---------- */
-function typePreview() {
-  const f = $('#typeAdd'), out = $('#typePreview'); if (!f || !out) return;
-  const q = parseQuick(f.q.value, S.spends, payer());
-  out.innerHTML = !q ? '' : `<span class="pv-amt">${M(q.amount - q.back)}</span> ${q.note ? `<b>${esc(q.note)}</b>` : ''}
-    <select name="cat" aria-label="Category">${opts(SPEND_CATS, q.cat)}</select>
-    ${q.back ? `<span class="pos small">↩ ${M(q.back)} ${esc(payer())}</span>` : ''}`;
+/* ---------- Today ---------- */
+const RANGES = { period: 'Pay period', month: 'Month', last: 'Last month', d90: '90 days' };
+function rangeDates() {
+  if (S.range === 'last') return [monthStart(T, -1), monthStart(T)];
+  if (S.range === 'month') return [monthStart(T), monthStart(T, 1)];
+  if (S.range === 'd90') return [addDays(T, -89), addDays(T, 1)];
+  const p = payPeriod(payInfo(S), T); return [p.start, p.next];
+}
+function vToday() {
+  if (!RANGES[S.range]) S.range = 'period';
+  let h = '';
+  if (isSetUp(S)) {
+    const b = budget(S, T), bd = burnDown(S, T), p = b.period;
+    h += `<section class="hero">${RIDGE}
+      <p class="eyebrow">Safe to spend today</p>
+      <button class="hero-num${b.safeToday < -0.005 ? ' neg' : ''}" data-act="explain" aria-label="How this is worked out">${M(b.safeToday)}</button>
+      <p class="hero-sub">${b.left >= 0 ? `<b>${M0(b.left)}</b> left · ${plural(p.daysLeft, 'day')} to payday` : `<b class="neg">${M0(-b.left)} over</b> · payday ${shortDate(p.next)}`}</p>
+      <div class="chart trail" id="trail" role="img" aria-label="${M0(Math.max(0, b.left))} left of ${M0(Math.max(0, b.thisPeriod))} this pay period"></div>
+      <p class="pace ${bd.ahead < 0 ? 'bad' : 'good'}">${M0(Math.abs(bd.ahead))} ${bd.ahead < 0 ? 'over' : 'under'} an even pace</p></section>`;
+    AFTER.push(() => drawTrail($('#trail'), bd));
+  } else {
+    h += `<section class="hero">${RIDGE}<p class="eyebrow">Safe to spend today</p><p class="hero-sub">Add your last couple of paychecks to start.</p>
+      <div class="btns"><button class="btn-gold" data-act="pastePay">Paste pay history</button><button class="btn" data-act="addPay">Add a paycheck</button></div></section>`;
+  }
+  h += `<section class="card add-card">${smartAdd('todayAdd')}</section>`;
+  const perDay = isSetUp(S) ? Math.max(0, budget(S, T).perDay) : 0, days = dailyTotals(S, T, 14);
+  h += card('Last 14 days', `<div class="chart" id="days"></div>`, `<span class="total">${M0(days.reduce((t, d) => t + d.total, 0))}</span>`);
+  AFTER.push(() => drawBars($('#days'), days.map(d => ({ value: d.total, label: fmt(d.date, { weekday: 'narrow' }), strong: d.date === T, cls: perDay && d.total > perDay ? 'over' : '', tip: `<b>${M(d.total)}</b> ${d.date === T ? 'today' : dayName(d.date)}` })), perDay, perDay ? `${M0(perDay)}/day` : ''));
+  const [from, to] = rangeDates(), sp = spendingBetween(S, from, to), isMonth = S.range === 'month';
+  const cats = Object.keys(SPEND_CATS).map(c => ({ c, v: sp.byCat[c] || 0, lim: isMonth ? +S.limits[c] || 0 : 0 })).filter(x => x.v > 0 || x.lim > 0).sort((a, b) => b.v - a.v);
+  const top = Math.max(1, ...cats.map(x => Math.max(x.v, x.lim)));
+  h += `<div class="seg" role="group" aria-label="Time range">${Object.entries(RANGES).map(([k, l]) => `<button data-act="range" data-v="${k}" aria-pressed="${S.range === k}">${l}</button>`).join('')}</div>`;
+  h += card('Where it went', `<p class="big-line"><b>${M0(sp.total)}</b> <span class="muted">· ${M0(sp.perDay)}/day · ${shortDate(from)}–${shortDate(addDays(to, -1))}</span></p>
+    ${sp.total ? `<div class="share">${cats.filter(x => x.v > 0).map(x => `<button data-act="cat" data-v="${x.c}" style="flex-grow:${x.v};--c:var(--c-${x.c})" aria-label="${SPEND_CATS[x.c]} ${M0(x.v)}"></button>`).join('')}</div>` : ''}
+    <div class="rows">${cats.map(x => { const over = x.lim && x.v > x.lim; return `<button class="row cat-row" data-act="cat" data-v="${x.c}">${dot(x.c)}<span class="row-main"><span class="row-t">${SPEND_CATS[x.c]}</span><span class="meter"><i class="${over ? 'over' : ''}" style="width:${(x.lim ? Math.min(1, x.v / x.lim) : x.v / top) * 100}%;--c:var(--c-${x.c})"></i></span></span><span class="row-r"><b class="${over ? 'neg' : ''}">${M0(x.v)}</b>${x.lim ? `<small>of ${M0(x.lim)}</small>` : `<small>${sp.total ? Math.round(x.v / sp.total * 100) : 0}%</small>`}</span></button>`; }).join('') || '<p class="hint">Nothing logged in this range.</p>'}</div>
+    ${isMonth ? '' : '<p class="hint">Tap a category to set a monthly limit (shown on Month).</p>'}`);
+  const byDay = {};
+  for (const s of sp.list.slice().sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : (b.at || 0) - (a.at || 0))) (byDay[s.date] = byDay[s.date] || []).push(s);
+  h += card('Purchases', Object.entries(byDay).map(([d, list]) => `<div class="day-head"><span>${d === T ? 'Today' : dayName(d)}</span><span>${M(list.reduce((t, s) => t + yourShare(s), 0))}</span></div>${list.map(spendRow).join('')}`).join('') || '<p class="hint">Nothing logged yet.</p>');
+  return h;
+}
+function spendRow(s) {
+  return row(`data-edit="spend" data-id="${s.id}"`, esc(s.note) || SPEND_CATS[s.cat] || 'Purchase', `${SPEND_CATS[s.cat] || 'Other'}${+s.back ? ` · <span class="good">↩ ${M(+s.back)} ${esc(payer())}</span>` : ''}`, M(yourShare(s)), +s.back ? `of ${M(+s.amount)}` : '', dot(s.cat));
+}
+
+/* ---------- typed add: "23 chipotle", "200 costco half", "64 kroger sidney 30" ---------- */
+function smartAdd(id) {
+  const regs = regulars(S.spends, T);
+  return `<form class="smart" id="${id}" autocomplete="off">
+    <div class="smart-row"><input name="q" type="text" enterkeyhint="done" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="23 chipotle · 200 costco half" aria-label="What did you spend?"><button class="btn-gold" type="submit">Add</button></div>
+    <div class="pv" data-pv hidden></div>
+    ${regs.length ? `<div class="regs">${regs.map(r => `<button type="button" class="chip" data-act="again" data-note="${esc(r.note)}"><b>${esc(r.note)}</b> ${M(r.amount)}</button>`).join('')}</div>` : ''}</form>`;
+}
+function pvSync(f) {
+  const q = parseQuick(nm(f, 'q').value, S.spends, payer()), pv = f.querySelector('[data-pv]'); if (!pv) return;
+  if (!q) { pv.hidden = true; return; }
+  if (!pv.dataset.built) {
+    pv.innerHTML = `<span class="pv-amt"></span><select name="cat" class="pill" aria-label="Category">${opts(SPEND_CATS)}</select>
+      <label class="pill pill-in">↩ ${esc(payer())} $<input name="back" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0" aria-label="Paid back by ${esc(payer())}"></label>
+      <input name="date" type="date" class="pill" value="${T}" aria-label="Date">`;
+    pv.dataset.built = 1;
+  }
+  pv.hidden = false;
+  const cat = nm(f, 'cat'), bk = nm(f, 'back');
+  if (!cat.dataset.manual) cat.value = q.cat;
+  if (!bk.dataset.manual) bk.value = q.back || '';
+  const back = Math.min(q.amount, Math.max(0, parseFloat(bk.value) || 0));
+  pv.querySelector('.pv-amt').innerHTML = `${M(q.amount - back)}${q.note ? ` <span>${esc(q.note)}</span>` : ''}`;
 }
 function addTyped(f) {
-  const q = parseQuick(f.q.value, S.spends, payer());
-  if (!q) { toast('Start with an amount, like 23 chipotle'); return; }
-  q.cat = f.cat?.value || q.cat;
-  const s = { id: uid(), date: T, amount: q.amount, ...(q.back ? { back: q.back } : {}), cat: q.cat, note: q.note, at: Date.now() };
-  S.spends.push(s); S.lastCat = q.cat; persist();
-  f.q.value = ''; render();
-  undoToast(`Added ${M(q.amount - q.back)} · ${q.note || SPEND_CATS[q.cat]}`, s.id);
+  const q = parseQuick(nm(f, 'q').value, S.spends, payer()), v = n => nm(f, n)?.value;
+  if (!q) { toast('Start with an amount, like 23 chipotle'); nm(f, 'q').focus(); return false; }
+  const back = Math.min(q.amount, Math.max(0, parseFloat(v('back')) || 0)), cat = v('cat') || q.cat, date = validDate(v('date')) ? v('date') : T;
+  const s = { id: uid(), date, amount: q.amount, ...(back ? { back: r2(back) } : {}), cat, note: q.note, at: Date.now() };
+  S.spends.push(s); S.lastCat = cat; persist(); render();
+  toast(`Added ${M(q.amount - back)} · ${q.note || SPEND_CATS[cat]}`, () => { S.spends = S.spends.filter(x => x.id !== s.id); });
+  return true;
 }
-function undoToast(text, id) {
-  const el = $('#toast'); el.innerHTML = `${esc(text)} <button class="undo" type="button">Undo</button>`; el.classList.add('show', 'act');
-  el.querySelector('.undo').onclick = () => { S.spends = S.spends.filter(x => x.id !== id); persist(); render(); el.classList.remove('show', 'act'); };
-  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show', 'act'), 4500);
-}
-document.addEventListener('input', ev => { if (ev.target.closest && ev.target.closest('#typeAdd') && ev.target.name === 'q') typePreview(); });
-document.addEventListener('submit', ev => { if (ev.target.id === 'typeAdd') { ev.preventDefault(); addTyped(ev.target); } });
+document.addEventListener('input', ev => {
+  const f = ev.target.closest && ev.target.closest('.smart'); if (!f) return;
+  if (ev.target.name === 'back') ev.target.dataset.manual = ev.target.value ? '1' : '';
+  pvSync(f);
+});
+document.addEventListener('change', ev => { const f = ev.target.closest && ev.target.closest('.smart'); if (f && ev.target.name === 'cat') { ev.target.dataset.manual = '1'; pvSync(f); } });
+document.addEventListener('submit', ev => { if (ev.target.id === 'todayAdd') { ev.preventDefault(); addTyped(ev.target); } });
 
-function updSpending() {
-  const T0 = T;
-  if (isSetUp(S) && $('#safe')) {
-    const b = budget(S, T0), p = b.period;
-    const safe = $('#safe'); safe.textContent = M(b.safeToday); safe.classList.toggle('neg', b.safeToday < -0.005);
-    $('#safeSub').innerHTML = b.spendableNow <= 0 ? `<span class="neg">Bills and savings use your whole paycheck.</span>`
-      : b.left >= 0 ? `<b>${M(b.left)}</b> left · payday ${dayName(p.next)}`
-      : `<span class="neg">You’re ${M(-b.left)} over for this pay period.</span> Payday is ${dayName(p.next)}.`;
-    const bd = burnDown(S, T0);
-    drawBurn($('#burn'), bd);
-    $('#meterTxt').innerHTML = `${M(b.spent)} of ${M(Math.max(0, b.thisPeriod))} spent · <b class="${bd.ahead < 0 ? 'neg' : 'pos'}">${M(Math.abs(bd.ahead))} ${bd.ahead < 0 ? 'over' : 'under'} pace</b>`;
-    $('#how').innerHTML = [[b.payIsActual ? 'This paycheck' : 'Average paycheck', b.payNow], ['Bills', -b.perCheck.bills], ['Debt payments', -b.perCheck.debt], ['Investing (from checking)', -b.perCheck.invest], ['Goals', -b.perCheck.goals]]
-      .map(([l, v]) => `<div class="kv"><span>${l}</span><b>${v < 0 ? '−' + M(-v) : M(v)}</b></div>`).join('')
-      + `<div class="kv total"><span>To spend</span><b>${M(b.spendableNow)}</b></div>`
-      + (b.partial < 1 ? `<div class="kv"><span>Started mid-period (${Math.round(b.partial * p.days)} of ${p.days} days)</span><b>${M(b.thisPeriod)}</b></div>` : '')
-      + `<div class="kv"><span>Spent before today</span><b>${b.spent - b.spentToday > 0.005 ? '−' + M(b.spent - b.spentToday) : M(0)}</b></div>
-         <div class="kv"><span>Per day, after today’s purchases</span><b>${M(b.safeToday)}</b></div>`;
+/* ---------- Pay ---------- */
+const freqWord = f => ({ weekly: 'Every week', biweekly: 'Every 2 weeks', semimonthly: 'Twice a month', monthly: 'Monthly' }[f] || '');
+const dedSum = deds => Object.values(deds || {}).reduce((t, v) => t + (+v || 0), 0);
+/**
+ * A typical check, averaged over the checks the pay average uses (those with gross pay). Itemized checks use their own
+ * deductions; the rest split gross − take-home into your usual pension, then taxes/health/other by your usual mix.
+ */
+function typicalCheck(info) {
+  const u = usualDeds(S), mix = {}, groupOf = Object.fromEntries(S.deductionTypes.map(t => [t.id, t.group]));
+  for (const t of S.deductionTypes) if (t.group !== 'retirement') mix[t.group] = (mix[t.group] || 0) + (u[t.id] || 0);
+  const mixT = Object.values(mix).reduce((a, b) => a + b, 0), list = (info.recent || info.list).filter(p => +p.gross > 0);
+  if (!list.length) return { n: 0, gross: info.amount + mixT + usualPension(S), groups: { ...mix, retirement: usualPension(S) }, net: info.amount };
+  const tot = {}, add = (g, v) => { tot[g] = (tot[g] || 0) + v / list.length; };
+  for (const p of list) {
+    const ded = Math.max(0, +p.gross - +p.amount);
+    if (hasItemized(p)) { let seen = 0; for (const [id, v] of Object.entries(p.deds)) if (groupOf[id]) { add(groupOf[id], +v); seen += +v; } if (ded - seen > 0.5) add('other', ded - seen); }
+    else { const pen = Math.min(ded, usualPension(S)), rest = ded - pen; add('retirement', pen); if (mixT) for (const [g, v] of Object.entries(mix)) add(g, rest * v / mixT); else add('other', rest); }
   }
-  drawDays($('#daysChart'), dailyTotals(S, T0, 14), isSetUp(S) ? Math.max(0, budget(S, T0).perDay) : 0);
-  $('#regulars').innerHTML = regulars(S.spends, T0).map(r => `<button class="chip-reg" data-act="again" data-note="${esc(r.note)}"><b>${esc(r.note)}</b> ${M(r.amount)}</button>`).join('');
-  typePreview();
-  const [from, to] = rangeDates(), sp = spendingBetween(S, from, to), isMonth = S.range === 'month';
-  $('#spStats').innerHTML = `<div class="stat"><span>Spent</span><b>${M(sp.total)}</b><small>${shortDate(from)} – ${shortDate(addDays(to, -1))}</small></div>
-    <div class="stat"><span>Per day</span><b>${M(sp.perDay)}</b></div><div class="stat"><span>Purchases</span><b>${sp.list.length}</b></div>`;
-  if (S.editLimits) {
-    $('#catBars').innerHTML = `<p class="small muted">Per month. 0 means no limit.</p>` + Object.entries(SPEND_CATS).map(([c, l]) => `<div class="bar-row"><span>${l}</span>${moneyIn('limit.' + c, S.limits[c] || 0, l + ' monthly limit')}<span></span></div>`).join('');
-  } else {
-    const cats = Object.keys(SPEND_CATS).map(c => [c, sp.byCat[c] || 0, isMonth ? +S.limits[c] || 0 : 0]).filter(([, v, lim]) => v > 0 || lim > 0).sort((a, b) => b[1] - a[1]);
-    const max = Math.max(1, ...cats.map(([, v, lim]) => Math.max(v, lim)));
-    $('#catBars').innerHTML = cats.map(([c, v, lim]) => {
-      const over = lim > 0 && v > lim;
-      return `<div class="bar-row"><span>${SPEND_CATS[c]}</span><div class="bar" title="${lim ? `${M(v)} of ${M(lim)}` : M(v)}"><div class="${over ? 'over' : ''}" style="width:${(lim ? Math.min(v, lim) / lim * 100 : v / max * 100)}%"></div></div>
-        <b class="${over ? 'neg' : ''}">${M0(v)}${lim ? `<small> / ${M0(lim)}</small>` : ''}</b></div>`;
-    }).join('') || '<p class="small muted">No purchases in this range yet.</p>';
-  }
-  const byDay = {};
-  for (const s of sp.list.slice().sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : b.at - a.at)) (byDay[s.date] = byDay[s.date] || []).push(s);
-  $('#spList').innerHTML = Object.entries(byDay).map(([d, list]) => `<div class="day-group"><div class="day-head"><span>${d === T0 ? 'Today' : dayName(d)}</span><b>${M(list.reduce((t, s) => t + +s.amount, 0))}</b></div>${list.map(spendRow).join('')}</div>`).join('')
-    || '<p class="empty">Nothing logged yet.</p>';
+  return { n: list.length, gross: list.reduce((t, p) => t + +p.gross, 0) / list.length, groups: tot, net: list.reduce((t, p) => t + +p.amount, 0) / list.length };
 }
-
-/* ---------- Income ---------- */
-function vIncome() {
-  const info = payInfo(S), list = info.list.slice().reverse();
-  const autoLabel = `Automatic${info.detected ? `: ${freqWord(info.detected)}` : ' (needs 2 paychecks)'}`;
-  return `<section class="panel"><div class="stats" id="payStats"></div><p class="small" id="payNote"></p></section>
-    <section class="panel" id="dedSummary"></section>
-    <div class="grid g2">
-      <section class="panel"><div class="panel-head"><h2>Pay settings</h2></div>
-        <div class="fields">
-          ${field('How often you’re paid', `<select data-bind="payFreq" data-rr>${opts({ auto: autoLabel, weekly: 'Every week', biweekly: 'Every 2 weeks', semimonthly: 'Twice a month (15th & last day)', monthly: 'Once a month' }, S.payFreq || 'auto')}</select>`)}
-          ${field('Average uses', `<select data-bind="avgOver" data-rr>${opts({ all: 'Every paycheck', year: 'Last 12 months', 3: 'Last 3 paychecks', 12: 'Last 12 paychecks' }, String(S.avgOver || 'all'))}</select>`)}</div></section>
-      <section class="panel"><div class="panel-head"><h2>Recent paychecks</h2><p>Line = average</p></div><div class="days pay-chart" id="payChart"></div></section></div>
-    <section class="panel"><div class="panel-head"><h2>All paychecks</h2><button class="btn sm" data-act="pastePay">Paste pay history</button></div>
-      ${list.map(p => `<div class="pay-row tap" data-edit="pc" data-id="${p.id}" role="button" tabindex="0">
-        <span class="pay-date">${dayName(p.date)}${p.note ? ` <span class="tag">${esc(p.note)}</span>` : ''}</span>
-        <span class="small muted">${+p.gross ? `Gross ${M(+p.gross)}` : ''}${dedSum(p.deds) ? ` · deductions −${M(dedSum(p.deds))}` : ''}</span>
-        <b>${M(+p.amount)}</b>
-        <span class="chev" aria-hidden="true">›</span></div>`).join('') || '<p class="empty">No paychecks yet.</p>'}</section>
-    <section class="panel"><div class="panel-head"><h2>Your deductions</h2><button class="btn sm" data-act="addDed">+ Add deduction</button></div>
-      <p class="small muted" style="margin-bottom:6px">New paychecks start with these amounts. Retirement goes to your Pension.</p>
-      <div class="ded-row ded-head"><span>Deduction</span><span>Usual amount</span><span>Group</span><span></span></div>
-      ${S.deductionTypes.map(t => `<div class="ded-row"><input type="text" aria-label="Deduction name" data-bind="ded.${t.id}.name" value="${esc(t.name)}">
-        ${moneyIn(`ded.${t.id}.usual`, t.usual || 0, t.name + ' usual amount')}
-        <select aria-label="Group" data-bind="ded.${t.id}.group" data-rr>${opts(DED_GROUPS, t.group)}</select>${del('delDed', t.id, t.name)}</div>`).join('') || '<p class="small muted">No deductions listed.</p>'}
-      <p class="small" id="usualTotal"></p></section>`;
-}
-function updIncome() {
+function vPay() {
   const info = payInfo(S), ok = isSetUp(S);
   const next = ok ? paydays(info, addDays(T, 1), addDays(T, 40)).find(d => !info.last || d > info.last) : null;
   const perYear = PAY_FREQ[info.freq]?.perYear || 0;
-  $('#payStats').innerHTML = `<div class="stat"><span>Average paycheck</span><b>${info.amount ? M(info.amount) : '—'}</b><small>${info.source === 'paychecks' ? `last ${plural(info.used, 'paycheck')}` : info.source === 'estimate' ? 'your earlier estimate' : 'add a paycheck'}</small></div>
-    <div class="stat"><span>Lowest – highest</span><b>${info.used > 1 ? `${M0(info.min)} – ${M0(info.max)}` : '—'}</b></div>
-    <div class="stat"><span>How often</span><b class="cap">${info.freq ? freqWord(info.freq) : '—'}</b><small>${info.freq && S.payFreq === 'auto' ? 'auto' : info.freq ? 'set by you' : 'needs 2 paychecks'}</small></div>
-    <div class="stat"><span>Next paycheck</span><b>${next ? dayName(next) : '—'}</b><small>${next ? `about ${M0(info.amount)}` : ''}</small></div>
-    <div class="stat"><span>About per month</span><b>${perYear ? M0(info.amount * perYear / 12) : '—'}</b></div>`;
-  $('#payNote').innerHTML = info.source === 'estimate' ? `Using your earlier estimate (${M(info.amount)}) until you add paychecks.`
-    : info.list.length === 1 && !info.freq ? 'Add one more paycheck to set your pay schedule.'
-    : info.source === 'paychecks' ? '' : '';
-  const ds = deductionSummary(S), box = $('#dedSummary');
-  if (!ds) box.innerHTML = `<div class="panel-head"><h2>Where your gross pay goes</h2></div><p class="small muted">Add gross pay to a paycheck to see this.</p>`;
-  else {
-    const gross = ds.gross || ds.total + ds.net, parts = [['tax', ds.byGroup.tax || 0], ['health', ds.byGroup.health || 0], ['retirement', ds.byGroup.retirement || 0], ['other', ds.byGroup.other || 0], ['net', ds.net]];
-    const pct = v => gross ? ` <small>${Math.round(v / gross * 1000) / 10}%</small>` : '';
-    box.innerHTML = `<div class="panel-head"><h2>Where your gross pay goes</h2><p>Avg of ${plural(ds.count, 'paycheck')}</p></div>
-      <div class="gross-bar">${parts.filter(([, v]) => v > 0).map(([k, v]) => `<div class="seg-${k}" style="flex-grow:${v}" title="${k === 'net' ? 'Take-home' : DED_GROUPS[k]}: ${M(v)}"></div>`).join('')}</div>
-      <div class="stats">${ds.gross ? `<div class="stat"><span>Gross pay</span><b>${M(ds.gross)}</b></div>` : ''}
-        ${parts.filter(([k, v]) => v > 0).map(([k, v]) => `<div class="stat key-${k}"><span>${k === 'net' ? 'Take-home' : DED_GROUPS[k]}</span><b>${M(v)}</b>${k === 'tax' && ds.taxRate ? `<small>${Math.round(ds.taxRate * 1000) / 10}% of gross</small>` : gross ? `<small>${Math.round(v / gross * 1000) / 10}% of gross</small>` : ''}</div>`).join('')}</div>
-      <details><summary class="small">Details</summary>${ds.byType.filter(t => t.avg > 0).sort((a, b) => b.avg - a.avg).map(t => `<div class="kv"><span>${esc(t.name)} <span class="muted small">${DED_GROUPS[t.group]}</span></span><b>${M(t.avg)}</b></div>`).join('')}
-        <div class="kv total"><span>All deductions</span><b>${M(ds.total)}</b></div></details>`;
-  }
-  payCalc($('#payAdd'));
-  const ut = Object.values(usualDeds(S)).reduce((a, b) => a + b, 0); $('#usualTotal').innerHTML = `Total: <b>${M(ut)}</b> per paycheck`;
-  const recent = info.list.slice(-12), top = Math.max(1, ...recent.map(p => +p.amount)) * 1.1;
-  $('#payChart').style.gridTemplateColumns = `repeat(${Math.max(recent.length, 1)},1fr)`;
-  $('#payChart').innerHTML = recent.length ? recent.map(p => `<div class="day" title="${dayName(p.date)}: ${M(+p.amount)}${p.note ? ' · ' + esc(p.note) : ''}"><div class="col"><div style="height:${p.amount / top * 100}%"></div></div><span>${fmt(p.date, { month: 'numeric', day: 'numeric' })}</span></div>`).join('')
-    + `<i class="line" style="bottom:calc(18px + ${info.amount / top} * (100% - 18px))"></i>` : '<p class="small muted">Your paychecks will show here.</p>';
-}
-
-/* ---------- Calendar ---------- */
-function vCalendar() {
-  S.calMonth = validDate(S.calMonth) ? S.calMonth : monthStart(T);
-  S.calDay = validDate(S.calDay) ? S.calDay : T;
-  return `<section class="panel">
-      <div class="cal-head"><button class="icon-btn" data-act="calMove" data-v="-1" aria-label="Previous month">‹</button><h2>${monthYear(S.calMonth)}</h2><button class="icon-btn" data-act="calMove" data-v="1" aria-label="Next month">›</button><button class="btn sm" data-act="calToday">Today</button></div>
-      <div class="legend">${['pay', 'bill', 'debt', 'card', 'invest'].map(t => `<span><i class="dot ${t}"></i>${TYPE_LABEL[t]}</span>`).join('')}<span><i class="dot spent"></i>Spent</span></div>
-      <div class="stats" id="calTotals"></div>
-      <div class="cal" id="cal" role="grid"></div>
-      <p class="small" id="calLow"></p></section>
-    <section class="panel" id="calDay"></section>`;
-}
-function updCalendar() {
-  const cal = calendarMonth(S, S.calMonth, T), fc = isSetUp(S) ? forecast(S, T, 90) : null, buf = +S.buffer || 0;
-  const t = cal.totals;
-  $('#calTotals').innerHTML = [['Paychecks', t.pay, 'pos'], ['Bills', t.bill], ['Loans', t.debt], ['Cards due', t.card], ['Investing', t.invest], ['Spent', t.spent]].filter(([l, v]) => v || ['Paychecks', 'Bills', 'Spent'].includes(l)).map(([l, v, c]) => `<div class="stat"><span>${l}</span><b class="${c || ''}">${M0(v)}</b></div>`).join('');
-  $('#cal').innerHTML = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => `<div class="cal-dow">${d}</div>`).join('') + cal.days.map(d => {
-    const bal = fc ? fc.byDay[d.date] : undefined;
-    return `<button class="cal-day${d.inMonth ? '' : ' out'}${d.isToday ? ' today' : ''}${d.date === S.calDay ? ' sel' : ''}${bal !== undefined && bal < buf ? ' low' : ''}" data-act="calPick" data-v="${d.date}" aria-label="${dayName(d.date)}">
-      <span class="cal-num">${+d.date.slice(8)}</span>
-      <span class="cal-items">${d.events.filter(e => e.type !== 'goal').map(e => `<span class="ev ${e.type}"><span class="ev-name">${esc(e.name)}</span> <span class="ev-amt">${M0(Math.abs(e.amount))}</span></span>`).join('')}</span>
-      <span class="cal-dots">${d.events.filter(e => e.type !== 'goal').map(e => `<i class="dot ${e.type}"></i>`).join('')}${d.spent ? '<i class="dot spent"></i>' : ''}</span>
-      ${d.spent ? `<span class="cal-spent">${M0(d.spent)} spent</span>` : ''}</button>`;
-  }).join('');
-  $('#calLow').innerHTML = !fc ? '<span class="muted">Add paychecks on Income to see paydays here.</span>'
-    : `${fc.updated ? '' : '<span class="muted">Add your checking balance on Accounts for real numbers. </span>'}Lowest checking in 90 days: <b class="${fc.low.bal < buf ? 'neg' : ''}">${M(fc.low.bal)}</b> on ${dayName(fc.low.date)}${fc.low.bal < buf ? ` · below your ${M0(buf)} minimum (red days)` : ''}`;
-  const day = cal.days.find(x => x.date === S.calDay) || { date: S.calDay, events: calendarMonth(S, S.calDay, T).days.find(x => x.date === S.calDay)?.events || [] };
-  const purchases = S.spends.filter(s => s.date === S.calDay), bal = fc ? fc.byDay[S.calDay] : undefined;
-  $('#calDay').innerHTML = `<div class="panel-head"><h2>${fmt(S.calDay, { weekday: 'long', month: 'long', day: 'numeric' })}</h2>${bal !== undefined ? `<p>Checking: <b class="${bal < buf ? 'neg' : ''}">${M(bal)}</b>${S.calDay > T ? ' (est.)' : ''}</p>` : ''}</div>
-    ${day.events.map(e => `<div class="kv"><span><i class="dot ${e.type}"></i>${esc(e.name)} <span class="muted small">${TYPE_LABEL[e.type]}</span></span><b class="${e.amount > 0 ? 'pos' : ''}">${e.amount > 0 ? '+' : '−'}${M(Math.abs(e.amount))}</b></div>`).join('')}
-    ${purchases.map(spendRow).join('')}
-    ${!day.events.length && !purchases.length ? '<p class="small muted">Nothing scheduled or spent this day.</p>' : ''}`;
+  let h = `<section class="hero">${RIDGE}<p class="eyebrow">Average paycheck</p><p class="hero-num">${info.amount ? M(info.amount) : '—'}</p>
+    <p class="hero-sub">${info.freq ? freqWord(info.freq) : 'Add 2 paychecks'}${next ? ` · next <b>${dayName(next)}</b>` : ''}</p>
+    <div class="trio"><span><small>Low</small><b>${info.used ? M0(info.min) : '—'}</b></span><span><small>High</small><b>${info.used ? M0(info.max) : '—'}</b></span><span><small>Per month</small><b>${perYear ? M0(info.amount * perYear / 12) : '—'}</b></span></div></section>`;
+  const recent = info.list.slice(-12);
+  h += card('Paychecks', `<div class="chart" id="payChart"></div>`, `<span class="muted small">line = average</span>`);
+  AFTER.push(() => drawBars($('#payChart'), recent.map(p => ({ value: +p.amount, label: fmt(p.date, { month: 'numeric', day: 'numeric' }), cls: 'pay',
+    tip: `<b>${M(+p.amount)}</b> ${dayName(p.date)}${+p.gross ? `<br><span class="muted">Gross ${M(+p.gross)}${p.hours ? ` · ${p.hours} h` : ''}</span>` : ''}` })), info.amount, `avg ${M0(info.amount)}`));
+  const tc = typicalCheck(info), G = { tax: 'Taxes', health: 'Health', retirement: 'Pension', other: 'Other', net: 'Take-home' };
+  const parts = [['net', tc.net], ['tax', tc.groups.tax || 0], ['health', tc.groups.health || 0], ['retirement', tc.groups.retirement || 0], ['other', tc.groups.other || 0]].filter(([, v]) => v > 0.5);
+  h += card('Where a check goes', `<p class="big-line"><b>${M0(tc.gross)}</b> <span class="muted">gross · ${tc.n ? `avg of ${plural(tc.n, 'check')}` : 'usual amounts'}</span></p>
+    <div class="share">${parts.map(([k, v]) => `<span style="flex-grow:${v};--c:var(--g-${k})" title="${G[k]} ${M0(v)}"></span>`).join('')}</div>
+    <div class="rows">${parts.map(([k, v]) => k === 'retirement' ? row('data-act="nav" data-v="stash"', 'Pension', 'counts as investing · see Stash', M(v), `${Math.round(v / tc.gross * 100)}%`, `<i class="dot" style="--c:var(--g-${k})"></i>`)
+      : `<div class="row static"><i class="dot" style="--c:var(--g-${k})"></i><span class="row-main"><span class="row-t">${G[k]}</span></span><span class="row-r"><b>${M(v)}</b><small>${Math.round(v / tc.gross * 100)}%</small></span></div>`).join('')}</div>`);
+  h += card('All paychecks', info.list.slice().reverse().map(p => row(`data-edit="pc" data-id="${p.id}"`, dayName(p.date), [+p.gross ? `Gross ${M(+p.gross)}` : '', dedSum(p.deds) ? 'itemized' : '', esc(p.note)].filter(Boolean).join(' · '), M(+p.amount), `pension ${M(pensionOf(S, p))}`)).join('') || '<p class="hint">No paychecks yet.</p>',
+    `<button class="btn-ghost" data-act="pastePay">Paste history</button>`);
+  const autoLabel = `Auto${info.detected ? ` · ${freqWord(info.detected).replace('Every ', '').toLowerCase()}` : ''}`;
+  const usual = Object.values(usualDeds(S)).reduce((a, b) => a + b, 0);
+  h += card('Paystub', `<label class="row select-row"><span class="row-main"><span class="row-t">Pay schedule</span></span><select data-bind="payFreq">${opts({ auto: autoLabel, weekly: 'Every week', biweekly: 'Every 2 weeks', semimonthly: 'Twice a month', monthly: 'Monthly' }, S.payFreq || 'auto')}</select></label>
+    <label class="row select-row"><span class="row-main"><span class="row-t">Average uses</span></span><select data-bind="avgOver">${opts({ all: 'Every paycheck', year: 'Last 12 months', 3: 'Last 3', 12: 'Last 12' }, String(S.avgOver || 'all'))}</select></label>
+    <div class="sub-head"><span>Usual deductions</span><b>${M(usual)}</b></div>
+    ${Object.entries(DED_GROUPS).map(([g, gl]) => S.deductionTypes.filter(t => t.group === g).map(t => row(`data-edit="ded" data-id="${t.id}"`, esc(t.name), gl + (g === 'retirement' ? ' · pension' : ''), M(+t.usual || 0))).join('')).join('')}`,
+    addBtn('addDed', 'Deduction'));
+  return h;
 }
 
 /* ---------- Bills ---------- */
-const byNext = list => list.slice().sort((a, b) => (nextDate(a, T) || '9') < (nextDate(b, T) || '9') ? -1 : 1);
+function upcoming(days) {
+  const ev = events(S, T, addDays(T, days + 1), null, T);
+  return Object.entries(ev).flatMap(([date, list]) => list.filter(e => e.type !== 'goal').map(e => ({ ...e, date }))).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+}
 function vBills() {
-  return `<section class="panel"><p id="billSummary"></p></section>
-    <section class="panel"><div class="panel-head"><h2>Your bills</h2><button class="btn sm" data-act="addBill">+ Add bill</button></div>
-      ${byNext(S.bills).map(b => `<div class="item">
-        <div class="item-top"><input type="text" class="item-name" aria-label="Bill name" data-bind="bill.${b.id}.name" value="${esc(b.name)}">${del('delBill', b.id, b.name)}</div>
-        <div class="fields">${field('Amount', moneyIn(`bill.${b.id}.amount`, b.amount))}${field(`${esc(payer())} pays back`, moneyIn(`bill.${b.id}.back`, b.back || 0))}${field('How often', `<select data-bind="bill.${b.id}.freq">${opts(FREQ, b.freq)}</select>`)}
-          ${field('Next due', dateIn(`bill.${b.id}.due`, b.due))}${field('Category', `<select data-bind="bill.${b.id}.cat">${opts(BILL_CATS, b.cat)}</select>`)}</div>
-        <p class="small muted" data-next="${b.id}"></p></div>`).join('') || '<p class="empty">No bills yet.</p>'}</section>`;
-}
-function nextNote(item, amount, freq) {
-  const nx = nextDate({ freq, due: item.due }, T);
-  return (nx ? `Next ${dayName(nx)}` : 'Add a date to put it on the calendar') + (freq !== 'monthly' && amount ? ` · about ${M(monthlyOf({ amount, freq }))} a month` : '');
-}
-function updBills() {
-  const b = budget(S, T), byCat = {};
+  const DAYS = 30, items = upcoming(DAYS), out = items.filter(e => e.type !== 'pay'), due = out.reduce((t, e) => t + Math.abs(e.amount), 0);
+  const nx = out[0], b = isSetUp(S) ? budget(S, T) : null;
+  let h = `<section class="hero">${RIDGE}<p class="eyebrow">Due in the next 30 days</p><p class="hero-num">${M0(due)}</p>
+    <p class="hero-sub">${nx ? `Next: <b>${esc(nx.name.replace(/ due$/, ''))}</b> ${M0(Math.abs(nx.amount))} · ${nx.date === T ? 'today' : dayName(nx.date)}` : 'Nothing due.'}</p>
+    <div class="chart timeline" id="timeline" role="img" aria-label="Paydays and bills over the next 30 days"></div>
+    <div class="legend">${[['pay', 'Payday'], ['bill', 'Bill'], ['card', 'Card'], ['debt', 'Loan'], ['invest', 'Investing']].filter(([k]) => k === 'pay' || items.some(e => e.type === k)).map(([k, l]) => `<span><i class="dot" style="--c:var(--t-${k})"></i>${l}</span>`).join('')}</div></section>`;
+  AFTER.push(() => drawTimeline($('#timeline'), items, T, DAYS));
+  h += vCalendar();
+  const byCat = {};
   for (const x of S.bills) byCat[x.cat] = (byCat[x.cat] || 0) + monthlyOf({ amount: yourShare(x), freq: x.freq });
-  $('#billSummary').innerHTML = S.bills.length ? `<b>${M(b.monthly.bills)}</b> a month${isSetUp(S) ? ` · <b>${M(b.perCheck.bills)}</b> per paycheck` : ''}
-    <span class="muted">${Object.entries(byCat).sort((a, c) => c[1] - a[1]).map(([c, v]) => `${BILL_CATS[c] || 'Other'} ${M0(v)}`).join(' · ')}</span>` : 'No bills yet.';
-  for (const x of S.bills) { const el = $(`[data-next="${x.id}"]`); if (el) el.textContent = nextNote(x, x.amount, x.freq) + (+x.back ? ` · your share ${M(yourShare(x))}` : ''); }
-}
-
-/* ---------- Debt ---------- */
-const LOAN_KINDS = Object.fromEntries(Object.entries(DEBT_KINDS).filter(([k]) => k !== 'card'));
-function vDebt() {
-  return `<section class="panel"><div class="stats" id="debtStats"></div><p class="small" id="debtTip"></p></section>
-    <section class="panel"><div class="panel-head"><h2>Credit cards</h2><button class="btn sm" data-act="addCard">+ Card</button></div>
-      ${cards(S).map(c => `<div class="card-row">
-        <input type="text" aria-label="Card name" data-bind="debt.${c.id}.name" value="${esc(c.name)}">
-        ${field('Owed now', moneyIn(`debt.${c.id}.owed`, c.owed))}${field('Due', dateIn(`debt.${c.id}.due`, c.due))}
-        ${del('delDebt', c.id, c.name)}<span class="small muted" data-card="${c.id}"></span></div>`).join('') || '<p class="empty">No cards.</p>'}</section>
-    <section class="panel"><div class="panel-head"><h2>Loans</h2><button class="btn sm" data-act="addDebt">+ Loan</button></div>
-      ${byNext(loans(S).map(d => ({ ...d, freq: d.freq || 'monthly' }))).map(d => `<div class="item">
-        <div class="item-top"><input type="text" class="item-name" aria-label="Loan name" data-bind="debt.${d.id}.name" value="${esc(d.name)}"><select aria-label="Kind" data-bind="debt.${d.id}.kind" data-rr>${opts(LOAN_KINDS, d.kind)}</select>${del('delDebt', d.id, d.name)}</div>
-        <div class="fields">${field('Still owe', moneyIn(`debt.${d.id}.owed`, d.owed))}${field('Interest rate %', `<input type="number" step="0.01" data-bind="debt.${d.id}.apr" data-num value="${d.apr ?? 0}">`)}
-          ${field('Payment', moneyIn(`debt.${d.id}.payment`, d.payment))}${field('How often', `<select data-bind="debt.${d.id}.freq">${opts(FREQ, d.freq)}</select>`)}${field('Next due', dateIn(`debt.${d.id}.due`, d.due))}</div>
-        <p class="small" data-payoff="${d.id}"></p></div>`).join('') || '<p class="empty">No loans.</p>'}</section>`;
+  const byNext = list => list.slice().sort((a, c) => (nextDate(a, T) || '9') < (nextDate(c, T) || '9') ? -1 : 1);
+  h += card('Bills', `${S.bills.length ? `<p class="big-line"><b>${M0(b ? b.monthly.bills : Object.values(byCat).reduce((a, c) => a + c, 0))}</b> <span class="muted">a month${b ? ` · ${M0(b.perCheck.bills)} per paycheck` : ''}</span></p>` : ''}
+    ${byNext(S.bills).map(x => { const n = nextDate(x, T); return row(`data-edit="bill" data-id="${x.id}"`, esc(x.name), `${n ? `${dayName(n)} · ` : ''}${FREQ[x.freq]?.label || ''}${+x.back ? ` · <span class="good">${esc(payer())} pays ${M0(+x.back)}</span>` : ''}`, M(yourShare(x)), +x.back ? `of ${M(+x.amount)}` : ''); }).join('') || '<p class="hint">No bills yet.</p>'}`, addBtn('addBill'));
+  const s = debtSummary(S, T);
+  const cardRows = cards(S).map(c => { const d = +c.owed > 0 && validDate(c.due) ? nextDate({ freq: 'monthly', due: c.due }, T) : null; return row(`data-edit="debt" data-id="${c.id}"`, esc(c.name), d ? `Pay by ${dayName(d)}` : +c.owed > 0 ? 'Add the due date' : 'Nothing owed', M(+c.owed || 0), 'card'); }).join('');
+  const loanRows = loans(S).map(d => row(`data-edit="debt" data-id="${d.id}"`, esc(d.name), payoffText(d), M(+d.owed || 0), `${M0(+d.payment || 0)}/${(FREQ[d.freq || 'monthly']?.label || 'mo').toLowerCase().replace('every 2 weeks', '2 wk')}`)).join('');
+  h += card('Cards & loans', `${cards(S).length || loans(S).length ? `<p class="big-line"><b>${M0(s.cardsOwed + s.owed)}</b> <span class="muted">owed${s.nextCard ? ` · ${esc(s.nextCard.c.name)} due ${shortDate(s.nextCard.d)}` : ''}</span></p>` : ''}${cardRows}${loanRows}`
+    + (!cardRows && !loanRows ? '<p class="hint">Cards are paid in full each month: just what you owe and when.</p>' : ''), addBtn('addDebt'));
+  return h;
 }
 function payoffText(d) {
-  if (!(+d.owed > 0)) return '<span class="pos">Paid off</span>';
-  const p = debtPayoff(d), monthly = monthlyOf({ amount: d.payment, freq: d.freq || 'monthly' });
-  if (p.months === Infinity) return `<span class="neg">${monthly > 0 ? 'Payment doesn’t cover the interest.' : 'Add a payment to see the payoff date.'}</span>`;
-  return `Paid off <b>${monthYear(addDays(T, Math.round(p.months * 30.44)))}</b> (${plural(p.months, 'month')})${p.interest > 0.5 ? ` · <span class="neg">${M0(p.interest)}</span> in interest` : ''}`;
+  if (!(+d.owed > 0)) return '<span class="good">Paid off</span>';
+  const p = debtPayoff(d);
+  if (p.months === Infinity) return '<span class="neg">Payment doesn’t cover interest</span>';
+  return `Paid off ${monthYear(addDays(T, Math.round(p.months * 30.44)))}${p.interest > 0.5 ? ` · ${M0(p.interest)} interest` : ''}`;
 }
-function updDebt() {
-  const s = debtSummary(S, T), hasLoans = loans(S).length;
-  $('#debtStats').innerHTML = `<div class="stat"><span>Cards owed</span><b>${M(s.cardsOwed)}</b><small>${s.nextCard ? `${esc(s.nextCard.c.name)} due ${shortDate(s.nextCard.d)}` : 'paid in full'}</small></div>`
-    + (hasLoans ? `<div class="stat"><span>Loans owed</span><b class="${s.owed ? 'neg' : ''}">${M(s.owed)}</b></div><div class="stat"><span>Loan payments</span><b>${M(s.monthly)}</b><small>a month</small></div>
-    <div class="stat"><span>Interest left</span><b>${isFinite(s.interest) ? M0(s.interest) : '—'}</b></div>
-    <div class="stat"><span>Loans paid off</span><b>${!s.owed ? 'Now' : isFinite(s.months) ? monthYear(addDays(T, Math.round(s.months * 30.44))) : 'Never'}</b></div>` : '');
-  for (const c of cards(S)) { const el = $(`[data-card="${c.id}"]`); if (el) { const d = +c.owed > 0 && validDate(c.due) ? nextDate({ freq: 'monthly', due: c.due }, T) : null; el.textContent = d ? `Pay ${M(+c.owed)} by ${dayName(d)}` : +c.owed > 0 ? 'Add the due date' : 'Nothing owed'; } }
-  $('#debtTip').innerHTML = s.highest && +s.highest.apr > 0 && loans(S).filter(d => +d.owed > 0).length > 1 ? `Pay extra on <b>${esc(s.highest.name)}</b> first (${s.highest.apr}%).` : '';
-  for (const d of loans(S)) { const el = $(`[data-payoff="${d.id}"]`); if (el) el.innerHTML = payoffText(d) + `<span class="muted"> · ${nextNote(d, d.payment, d.freq || 'monthly')}</span>`; }
-}
-
-/* ---------- Investing ---------- */
-function vInvest() {
-  return `<section class="panel"><div class="stats" id="invStats"></div></section>
-    <section class="panel"><div class="panel-head"><h2>Your investments</h2><button class="btn sm" data-act="addInv">+ Add investment</button></div>
-      ${S.investments.map(i => `<div class="item">
-        <div class="item-top"><input type="text" class="item-name" aria-label="Investment name" data-bind="inv.${i.id}.name" value="${esc(i.name)}"><select aria-label="Kind" data-bind="inv.${i.id}.kind">${opts(INVEST_KINDS, i.kind)}</select>${del('delInv', i.id, i.name)}</div>
-        <div class="fields">${field('Balance now', moneyIn(`inv.${i.id}.balance`, i.balance))}${field('You put in', moneyIn(`inv.${i.id}.contrib`, i.contrib))}
-          ${field('How often', `<select data-bind="inv.${i.id}.freq">${opts(FREQ, i.freq || 'monthly')}</select>`)}${i.payroll ? '' : field('Next contribution', dateIn(`inv.${i.id}.due`, i.due))}</div>
-        <label class="check"><input type="checkbox" data-bind="inv.${i.id}.payroll" ${i.payroll ? 'checked' : ''}>Comes out of my paycheck (like a 401(k))</label>
-        <p class="small muted" data-inv="${i.id}"></p></div>`).join('') || '<p class="empty">No investments yet.</p>'}</section>`;
-}
-function updInvest() {
-  const b = budget(S, T), w = worth(S), fromChecking = b.monthly.invest, payroll = b.monthly.payrollInvest;
-  $('#invStats').innerHTML = `<div class="stat"><span>Invested now</span><b>${M(w.invested)}</b></div>
-    <div class="stat"><span>Each month</span><b>${M(fromChecking + payroll)}</b><small>${M0(payroll)} paycheck · ${M0(fromChecking)} checking</small></div>
-    <div class="stat"><span>Per year</span><b>${M0((fromChecking + payroll) * 12)}</b></div>`
-;
-  for (const i of S.investments) {
-    const el = $(`[data-inv="${i.id}"]`); if (!el) continue;
-    el.textContent = i.auto ? 'Fills in from your pension deductions.' + (i.updatedAt ? ` Updated ${shortDate(iso(new Date(i.updatedAt)))}.` : '')
-      : i.payroll ? 'Comes out of your paycheck.' + (i.updatedAt ? ` Updated ${shortDate(iso(new Date(i.updatedAt)))}.` : '')
-      : +i.contrib > 0 ? nextNote(i, i.contrib, i.freq || 'monthly') + ' · from checking' : 'No regular contribution.';
-  }
+function vCalendar() {
+  S.calMonth = validDate(S.calMonth) ? S.calMonth : monthStart(T);
+  S.calDay = validDate(S.calDay) ? S.calDay : T;
+  const cal = calendarMonth(S, S.calMonth, T), fc = isSetUp(S) ? forecast(S, T, 90) : null, buf = +S.buffer || 0;
+  const grid = ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(d => `<span class="dow">${d}</span>`).join('') + cal.days.map(d => {
+    const bal = fc ? fc.byDay[d.date] : undefined, ev = d.events.filter(e => e.type !== 'goal');
+    return `<button class="cd${d.inMonth ? '' : ' out'}${d.isToday ? ' today' : ''}${d.date === S.calDay ? ' sel' : ''}${bal !== undefined && bal < buf ? ' low' : ''}" data-act="calPick" data-v="${d.date}" aria-label="${dayName(d.date)}">
+      <span class="n">${+d.date.slice(8)}</span><span class="dots">${ev.slice(0, 4).map(e => `<i style="--c:var(--t-${e.type})"></i>`).join('')}${d.spent ? '<i class="sp"></i>' : ''}</span></button>`;
+  }).join('');
+  const day = cal.days.find(x => x.date === S.calDay), purchases = S.spends.filter(s => s.date === S.calDay), bal = fc ? fc.byDay[S.calDay] : undefined;
+  const evs = (day ? day.events : calendarMonth(S, S.calDay, T).days.find(x => x.date === S.calDay)?.events || []).filter(e => e.type !== 'goal');
+  return card(`<button class="icon-btn" data-act="calMove" data-v="-1" aria-label="Previous month">${IC.back}</button>${fmt(S.calMonth, { month: 'long' })}<button class="icon-btn flip" data-act="calMove" data-v="1" aria-label="Next month">${IC.back}</button>`,
+    `<div class="cal">${grid}</div>
+    <p class="hint">${!fc ? 'Add paychecks to see paydays.' : !fc.updated ? 'Set your checking balance on Stash to see where it’s headed.' : `Lowest checking (90 days): <b class="${fc.low.bal < buf ? 'neg' : ''}">${M0(fc.low.bal)}</b> on ${shortDate(fc.low.date)}${fc.low.bal < buf ? ` · under your ${M0(buf)} minimum` : ''}`}</p>
+    <div class="day-head"><span>${S.calDay === T ? 'Today' : fmt(S.calDay, { weekday: 'long', month: 'short', day: 'numeric' })}</span><span>${bal !== undefined ? `checking ${S.calDay > T ? '≈' : ''}${M0(bal)}` : ''}</span></div>
+    ${evs.map(e => `<div class="row static"><i class="dot" style="--c:var(--t-${e.type})"></i><span class="row-main"><span class="row-t">${esc(e.name)}</span><span class="row-s">${TYPE_LABEL[e.type]}${e.info ? ' · already counted as spending' : ''}</span></span><span class="row-r"><b class="${e.amount > 0 ? 'good' : ''}">${e.amount > 0 ? '+' : '−'}${M(Math.abs(e.amount))}</b></span></div>`).join('')}
+    ${purchases.map(spendRow).join('')}${!evs.length && !purchases.length ? '<p class="hint">Nothing this day.</p>' : ''}`,
+    `<button class="btn-ghost" data-act="calToday">Today</button>`, 'cal-card');
 }
 
-/* ---------- Goals ---------- */
-function vGoals() {
-  return `<section class="panel row-between"><p id="goalSummary"></p><button class="btn primary" data-act="addGoal">+ Add goal</button></section>
-    <div class="grid g3">${S.goals.map(g => `<section class="panel goal">
-      <div class="goal-head"><input type="text" aria-label="Goal name" data-bind="goal.${g.id}.name" value="${esc(g.name)}">${del('delGoal', g.id, g.name)}</div>
-      <div class="fields">${field('Goal', moneyIn(`goal.${g.id}.target`, g.target))}${field('Saved so far', moneyIn(`goal.${g.id}.saved`, g.saved))}${field('Want it by', dateIn(`goal.${g.id}.date`, g.date))}</div>
-      <div class="progress"><div data-gbar="${g.id}"></div></div>
-      ${field('Put in each paycheck', moneyIn(`goal.${g.id}.perCheck`, g.perCheck), 'per')}
-      <p class="small" data-gstatus="${g.id}"></p></section>`).join('') || '<p class="empty">No goals yet.</p>'}</div>`;
-}
-function updGoals() {
-  const b = budget(S, T);
-  $('#goalSummary').innerHTML = b.perCheck.goals ? `<b>${M(b.perCheck.goals)}</b> per paycheck to goals` : 'Nothing going to goals yet.';
-  for (const g of S.goals) {
-    const st = goalStatus(g, T, payInfo(S)), el = $(`[data-gstatus="${g.id}"]`); if (!el) continue;
-    $(`[data-gbar="${g.id}"]`).style.width = st.pct + '%';
-    const fix = st.needed > 0 && !st.onTrack ? `<button class="btn sm" data-act="fundGoal" data-id="${g.id}">Use ${M0(Math.ceil(st.needed))} per paycheck</button>` : '';
-    const add = st.per > 0 && !st.done ? `<button class="btn sm" data-act="creditGoal" data-id="${g.id}">+ ${M0(st.per)} saved</button>` : '';
-    const txt = st.done ? '<b class="pos">Fully saved.</b>'
-      : !st.due ? (st.eta ? `Done around <b>${monthYear(st.eta)}</b>.` : 'Add a date.')
-      : !st.per ? `<b>${M(st.needed)}</b> a paycheck to hit ${monthYear(st.due)}.`
-      : st.onTrack ? `On track for <b>${monthYear(st.eta)}</b>.`
-      : `Late: <b class="neg">${st.eta ? monthYear(st.eta) : 'too far out'}</b> (goal ${monthYear(st.due)}).`;
-    el.innerHTML = `${txt}<span class="btn-row">${fix}${add}</span>`;
-  }
-}
-
-/* ---------- Accounts ---------- */
-function vAccounts() {
-  return `<section class="panel"><div class="stats" id="worthStats"></div></section>
-    <div class="grid g2">
-      <section class="panel"><div class="panel-head"><h2>Checking & savings</h2></div>
-        ${S.accounts.map(a => `<div class="acct">
-          <input type="text" aria-label="Account name" data-bind="acct.${a.id}.name" value="${esc(a.name)}">
-          <select aria-label="Kind" data-bind="acct.${a.id}.kind">${opts(CASH_KINDS, a.kind)}</select>
-          ${moneyIn(`acct.${a.id}.balance`, a.balance, a.name + ' balance')}${del('delAcct', a.id, a.name)}
-          <span class="small muted acct-upd" data-upd="${a.id}"></span></div>`).join('')}
-        <button class="btn sm add" data-act="addAcct">+ Add account</button>
-        <p class="small muted" style="margin-top:10px">Investments (below) and loans (on <button class="link" data-act="nav" data-v="bills">Bills</button>) count toward net worth too.</p></section>
-      <section class="panel"><div class="panel-head"><h2>Net worth over time</h2></div><div id="nwChart"></div></section></div>`;
-}
-function updAccounts() {
-  const w = worth(S), b = isSetUp(S) ? budget(S, T) : null;
-  const monthlyOut = b ? b.monthly.bills + b.monthly.debt + Math.max(0, b.monthly.spending) : 0;
-  $('#worthStats').innerHTML = `<div class="stat"><span>Cash</span><b>${M(w.cash)}</b></div><div class="stat"><span>Investments</span><b>${M(w.invested)}</b></div>
-    <div class="stat"><span>Debt</span><b class="${w.owe ? 'neg' : ''}">${M(w.owe)}</b></div><div class="stat"><span>Net worth</span><b class="${w.net < 0 ? 'neg' : 'pos'}">${M(w.net)}</b></div>
-    <div class="stat"><span>Cash cushion</span><b>${monthlyOut > 0 ? (Math.floor(w.cash / monthlyOut * 10) / 10) + ' months' : '—'}</b></div>`;
-  for (const a of S.accounts) { const el = $(`[data-upd="${a.id}"]`); if (el) el.textContent = a.updatedAt ? 'Updated ' + shortDate(iso(new Date(a.updatedAt))) : ''; }
-  $('#nwChart').innerHTML = nwChart();
-}
-function nwChart() {
-  const pts = S.snapshots; if (pts.length < 2) return '<p class="small muted">Update a balance on two different days to see this.</p>';
-  const W = 600, H = 200, P = 8, t0 = parse(pts[0].date).getTime(), t1 = parse(pts[pts.length - 1].date).getTime();
-  const vals = pts.map(p => p.net), pad = (Math.max(...vals) - Math.min(...vals)) * .15 || 100, lo = Math.min(...vals) - pad, hi = Math.max(...vals) + pad;
-  const x = p => P + (parse(p.date).getTime() - t0) / (t1 - t0 || 1) * (W - 2 * P), y = v => P + (hi - v) / (hi - lo) * (H - 2 * P);
-  return `<svg class="nw" viewBox="0 0 ${W} ${H}" role="img" aria-label="Net worth from ${M0(vals[0])} to ${M0(vals[vals.length - 1])}">
-    ${lo < 0 && hi > 0 ? `<line x1="${P}" x2="${W - P}" y1="${y(0)}" y2="${y(0)}" class="zero"/>` : ''}<polyline points="${pts.map(p => `${x(p).toFixed(1)},${y(p.net).toFixed(1)}`).join(' ')}"/>
-    ${pts.map(p => `<circle cx="${x(p).toFixed(1)}" cy="${y(p.net).toFixed(1)}" r="3"><title>${shortDate(p.date)}: ${M0(p.net)}</title></circle>`).join('')}</svg>
-    <div class="row-between small muted"><span>${shortDate(pts[0].date)} · ${M0(vals[0])}</span><span>${shortDate(pts[pts.length - 1].date)} · <b class="${vals[vals.length - 1] < 0 ? 'neg' : 'pos'}">${M0(vals[vals.length - 1])}</b></span></div>`;
+/* ---------- Stash ---------- */
+function vStash() {
+  const w = worth(S), pn = pension(S), info = payInfo(S);
+  const pts = S.snapshots.map(s => ({ date: s.date, v: s.net, tip: `<b>${M0(s.net)}</b> ${shortDate(s.date)}<br><span class="muted">cash ${M0(s.cash)} · invested ${M0(s.invested)} · owe ${M0(s.owe)}</span>` }));
+  let h = `<section class="hero">${RIDGE}<p class="eyebrow">Net worth</p><p class="hero-num${w.net < 0 ? ' neg' : ''}">${M0(w.net)}</p>
+    <div class="trio"><span><small>Cash</small><b>${M0(w.cash)}</b></span><span><small>Invested</small><b>${M0(w.invested)}</b></span><span><small>Owe</small><b>${M0(w.owe)}</b></span></div>
+    <div class="chart" id="nw"></div></section>`;
+  AFTER.push(() => drawArea($('#nw'), pts, { cls: 'nw', label: 'Adds a point each day you open the app.' }));
+  const ppts = [...(pn.before ? [{ date: addDays(pn.points[0]?.date || T, -14), v: pn.before, tip: `<b>${M(pn.before)}</b> before your first logged check` }] : []),
+    ...pn.points.map(p => ({ date: p.date, v: p.total, tip: `<b>${M(p.total)}</b> after ${shortDate(p.date)}<br><span class="muted">+${M(p.amount)} ${p.itemized ? 'from the paystub' : 'usual amount'}</span>` }))];
+  h += `<section class="card pension"><div class="head"><h2>Pension</h2><span class="tag">counts as investing</span></div>
+    <p class="big-num">${M(pn.total)}</p><p class="muted">contributed · ${plural(pn.count, 'paycheck')}${pn.before ? ` + ${M0(pn.before)} before` : ''}</p>
+    <div class="chart" id="pchart"></div>
+    ${row('data-act="pensionUsual"', 'Per paycheck', pn.byType.filter(t => t.usual > 0).map(t => `${esc(t.name.replace(/^Pension /, ''))} ${M(t.usual)}`).join(' + ') || 'Set your pension deductions', M(pn.usual), `≈ ${M0(pn.perYear)}/yr`)}
+    ${pn.perCheck !== pn.usual ? `<p class="hint">Last check: ${M(pn.perCheck)} (itemized).</p>` : ''}
+    ${row('data-act="pensionBefore"', 'Before ' + (pn.points[0] ? shortDate(pn.points[0].date) + ', ' + pn.points[0].date.slice(0, 4) : 'your first check'), 'Contributions before your pay history', M(pn.before))}
+    <p class="hint">Taken out before take-home, so it never comes out of safe-to-spend.</p></section>`;
+  AFTER.push(() => drawArea($('#pchart'), ppts, { step: true, cls: 'inv', label: 'Add paychecks to see it grow.' }));
+  h += card('Cash', S.accounts.map(a => row(`data-edit="acct" data-id="${a.id}"`, esc(a.name), a.updatedAt ? 'Updated ' + shortDate(iso(new Date(a.updatedAt))) : 'Tap to set the balance', M(+a.balance || 0), CASH_KINDS[a.kind] || '')).join('') || '<p class="hint">No accounts.</p>', addBtn('addAcct'));
+  const invs = S.investments.filter(i => i.id !== PENSION_ID);
+  h += card('Investments', invs.map(i => row(`data-edit="inv" data-id="${i.id}"`, esc(i.name), (INVEST_KINDS[i.kind] || 'Other') + (+i.contrib ? ` · ${M0(+i.contrib)} ${(FREQ[i.freq || 'monthly']?.label || '').toLowerCase()}${i.payroll ? ' from pay' : ''}` : ''), M(+i.balance || 0))).join('') || '<p class="hint">401(k), IRA, brokerage, HSA… your pension is above.</p>', addBtn('addInv'));
+  const b = isSetUp(S) ? budget(S, T) : null;
+  h += card('Goals', `${b && b.perCheck.goals ? `<p class="big-line"><b>${M0(b.perCheck.goals)}</b> <span class="muted">per paycheck to goals</span></p>` : ''}` + S.goals.map(g => {
+    const st = goalStatus(g, T, info);
+    const status = st.done ? '<span class="good">Fully saved</span>' : !st.due ? (st.eta ? `Done ~${monthYear(st.eta)}` : 'Add a date') : !st.per ? `${M0(st.needed)}/check to hit ${monthYear(st.due)}` : st.onTrack ? `On track · ${monthYear(st.eta)}` : `<span class="neg">Late: ${st.eta ? monthYear(st.eta) : 'too far out'}</span>`;
+    return `<div class="goal"><button class="row" data-edit="goal" data-id="${g.id}"><span class="row-main"><span class="row-t">${esc(g.name)}</span><span class="row-s">${status}</span></span><span class="row-r"><b>${M0(+g.saved || 0)}</b><small>of ${M0(+g.target || 0)}</small></span></button>
+      <div class="goal-bar"><span class="meter"><i style="width:${st.pct}%;--c:var(--gold)"></i></span>${st.per > 0 && !st.done ? `<button class="chip" data-act="creditGoal" data-id="${g.id}">+${M0(st.per)}</button>` : ''}</div></div>`;
+  }).join('') || '<p class="hint">Emergency fund, a trip, a car…</p>', addBtn('addGoal'));
+  return h;
 }
 
 /* ---------- Settings ---------- */
@@ -547,24 +399,22 @@ function applyLook() {
   const r = document.documentElement;
   if (theme === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', theme);
   const light = theme === 'light' || (theme === 'auto' && matchMedia('(prefers-color-scheme: light)').matches);
-  $('meta[name=theme-color]').setAttribute('content', light ? '#002855' : '#001830');
+  $('meta[name=theme-color]').setAttribute('content', light ? '#F7F7F7' : '#001A38');
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', () => theme === 'auto' && applyLook());
 function vSettings() {
-  return `<div class="grid g2">
-
-    <section class="panel stack"><h2>Paid back by</h2>${field('Name', `<input type="text" data-bind="payer" value="${esc(S.payer || 'Sidney')}">`, 'narrow')}</section>
-    <section class="panel stack"><h2>Checking</h2>
-      ${field('Always keep in checking', moneyIn('buffer', S.buffer), 'narrow')}</section>
-    <section class="panel stack"><h2>Look</h2><div class="fields">
-      ${field('Day or night', `<select id="themeSel">${opts({ dark: 'Night', light: 'Day', auto: 'Match this device' }, theme)}</select>`)}</div></section>
-    <section class="panel stack"><h2>Backup</h2>
-      <p class="small muted">A file copy of all your data.</p>
-      <div class="btn-row"><button class="btn primary" data-act="exportJson">Download backup</button><button class="btn" data-act="copyJson">Copy backup</button><button class="btn" data-act="exportCsv">Purchases as CSV</button></div>
-      ${field('Import a backup', '<input type="file" id="impFile" accept=".json,application/json">')}
-      <textarea id="impText" placeholder="Or paste backup text here"></textarea>
-      <div><button class="btn" data-act="importText">Import pasted backup</button></div></section>
-    <section class="panel stack"><h2>Start over</h2><p class="small muted">Erases everything on this device.</p><div><button class="btn danger" data-act="reset">Start over</button></div></section></div>`;
+  return card('', `<label class="row select-row"><span class="row-main"><span class="row-t">Paid back by</span></span><input type="text" data-bind="payer" value="${esc(payer())}" aria-label="Who pays you back"></label>
+    <label class="row select-row"><span class="row-main"><span class="row-t">Keep in checking</span><span class="row-s">Calendar warns below</span></span><span class="money"><span>$</span><input type="number" inputmode="decimal" step="1" data-bind="buffer" data-num value="${+S.buffer || 0}" aria-label="Minimum in checking"></span></label>
+    <div class="row static"><span class="row-main"><span class="row-t">Look</span></span><div class="seg mini">${Object.entries({ dark: 'Night', light: 'Day', auto: 'Auto' }).map(([k, l]) => `<button data-act="theme" data-v="${k}" aria-pressed="${theme === k}">${l}</button>`).join('')}</div></div>`)
+    + card('Backup', `<p class="hint">Everything lives only on this phone. Download a copy now and then.</p>
+      <p class="hint">${S.lastBackup ? `Last download: ${dayName(S.lastBackup)}` : 'No backup downloaded yet.'}</p>
+      <div class="btns"><button class="btn-gold" data-act="exportJson">Download backup</button><button class="btn" data-act="copyJson">Copy</button><button class="btn" data-act="exportCsv">Purchases CSV</button></div>
+      <div class="sub-head"><span>Restore</span></div>
+      <label class="btn file-btn">Choose a backup file<input type="file" id="impFile" accept=".json,application/json"></label>
+      <textarea id="impText" placeholder="…or paste backup text here" rows="3"></textarea>
+      <div class="btns"><button class="btn" data-act="importText">Restore pasted backup</button></div>`)
+    + card('', `<div class="btns"><button class="btn danger" data-act="reset">Erase everything on this phone</button></div>`)
+    + `<p class="foot">My Money ${esc(APP_VERSION)} · saved on this device${saveOk ? '' : ' (blocked)'}</p>`;
 }
 function download(name, text, type) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name;
@@ -574,237 +424,299 @@ const csv = rows => rows.map(r => r.map(v => /[",\n]/.test(String(v)) ? `"${Stri
 async function importText(txt) {
   let st = null; try { st = load(JSON.parse(txt)); } catch (e) {}
   if (!st) { toast('That isn’t a backup from this app.'); return; }
-  if (!await confirmAct('Replace everything on this device with this backup?')) return;
-  S = st; S.view = 'spending'; persist(); render(); toast('Backup imported');
+  if (!await confirmSheet('Replace everything on this phone with this backup?', 'Restore')) return;
+  S = st; S.view = 'today'; persist(); render(); toast('Backup restored');
 }
 
-/* ---------- dialogs ---------- */
-function modal(html, onOpen) {
-  return new Promise(res => {
-    const o = document.createElement('div'); o.className = 'modal-bg';
-    o.innerHTML = `<div class="modal" role="dialog" aria-modal="true">${html}</div>`;
-    const done = v => { o.remove(); document.removeEventListener('keydown', key); res(v); };
-    const key = ev => { if (ev.key === 'Escape') done(null); };
-    o.addEventListener('click', ev => { const b = ev.target.closest('[data-m]'); if (b) { ev.stopPropagation(); done(b.dataset.m === '1' ? o : b.dataset.m === 'del' ? 'del' : null); } else if (ev.target === o) done(null); });
-    o.addEventListener('submit', ev => { ev.preventDefault(); ev.stopPropagation(); done(o); });
-    document.addEventListener('keydown', key); document.body.appendChild(o); (onOpen || (() => o.querySelector('[data-m="1"]').focus()))(o);
+/* ---------- sheets: Cancel · title · action in the header, so the keyboard never hides the button ---------- */
+const vv = window.visualViewport;
+function vvSync() {
+  const h = vv ? vv.height : innerHeight, kb = vv ? Math.max(0, innerHeight - vv.height - vv.offsetTop) : 0;
+  document.documentElement.style.setProperty('--vvh', h + 'px'); document.documentElement.style.setProperty('--kb', kb + 'px');
+}
+vv?.addEventListener('resize', vvSync); vv?.addEventListener('scroll', vvSync); vvSync();
+let openSheet = null;
+/**
+ * Open a bottom sheet. onSave(body) → false keeps it open. onDelete shows a Delete button that asks once more on the same button.
+ */
+function sheet({ title, body, action = 'Save', onSave, onDelete, onOpen, cancel = 'Cancel' }) {
+  closeSheet();
+  const bg = document.createElement('div'); bg.className = 'sheet-bg';
+  bg.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+    <div class="sheet-head"><button type="button" class="link" data-s="cancel">${cancel}</button><h2>${title}</h2>${action ? `<button type="button" class="btn-gold sm" data-s="save">${action}</button>` : '<span></span>'}</div>
+    <form class="sheet-body" autocomplete="off" novalidate>${body}${onDelete ? '<button type="button" class="btn danger wide" data-s="del">Delete</button>' : ''}</form></div>`;
+  const form = bg.querySelector('form');
+  const save = () => { if (!onSave || onSave(form) !== false) closeSheet(); };
+  bg.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-s]');
+    if (ev.target === bg) return closeSheet();
+    if (!b) return;
+    if (b.dataset.s === 'cancel') closeSheet();
+    if (b.dataset.s === 'save') save();
+    if (b.dataset.s === 'del') { if (b.dataset.armed) { onDelete(); closeSheet(); } else { b.dataset.armed = 1; b.textContent = 'Tap again to delete'; } }
   });
+  form.addEventListener('submit', ev => { ev.preventDefault(); save(); });
+  document.body.appendChild(bg); document.body.classList.add('locked'); $('#toast').classList.remove('show', 'act');
+  openSheet = bg; requestAnimationFrame(() => bg.classList.add('in'));
+  if (onOpen) onOpen(form);
+  return form;
 }
-const confirmAct = async msg => !!await modal(`<p>${esc(msg)}</p><div class="btn-row end"><button class="btn" data-m="0">Cancel</button><button class="btn primary" data-m="1">Continue</button></div>`);
-/** Paste the check history table from the payroll site; every check is added at once. */
-async function pastePay() {
-  const sum = found => {
-    const fresh = found.filter(p => !S.paychecks.some(x => x.date === p.date));
-    if (!found.length) return '<span class="muted">Paste the table and the checks show up here.</span>';
-    const avg = payInfo({ ...S, paychecks: S.paychecks.concat(fresh) }).amount;
-    return fresh.length ? `<b>${plural(fresh.length, 'paycheck')}</b> · ${shortDate(fresh[0].date)} to ${shortDate(fresh[fresh.length - 1].date)}${fresh.length < found.length ? ` · ${found.length - fresh.length} already added` : ''}<br>Average take-home: <b>${M(avg)}</b>`
-      : 'All of these are already added.';
-  };
-  const r = await modal(`<h2>Paste pay history</h2>
-    <p class="small muted" style="margin:8px 0 12px">On your payroll site, select the check list (all pages), copy, and paste it here. Each check’s date, gross and take-home are read; nothing else is kept.</p>
-    <textarea name="paste" rows="7" style="width:100%" placeholder="12-04-2026   63.50   2,273.59   1,452.69 …"></textarea>
-    <p class="small" id="pasteSum" style="margin:10px 0">${sum([])}</p>
-    <div class="btn-row end"><button type="button" class="btn" data-m="0">Cancel</button><button type="button" class="btn primary" data-m="1">Add paychecks</button></div>`,
-    o => { const ta = o.querySelector('textarea'); ta.addEventListener('input', () => { o.querySelector('#pasteSum').innerHTML = sum(parsePayTable(ta.value)); }); ta.focus(); });
-  if (!r) return;
-  const fresh = parsePayTable(r.querySelector('textarea').value).filter(p => !S.paychecks.some(x => x.date === p.date));
-  if (!fresh.length) { toast('No new paychecks found'); return; }
-  for (const p of fresh) S.paychecks.push({ id: uid(), ...p, deds: {}, note: '' });
-  if (isSetUp(S)) S.started = S.started || T;
-  persist(); render(); toast(`Added ${plural(fresh.length, 'paycheck')} · average ${M(payInfo(S).amount || 0)}`);
+function closeSheet() { if (openSheet) { openSheet.remove(); openSheet = null; document.body.classList.remove('locked'); } }
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape') closeSheet(); });
+const confirmSheet = (msg, action = 'Continue') => new Promise(res => { let ok = false; sheet({ title: 'Are you sure?', body: `<p class="sheet-msg">${esc(msg)}</p>`, action, onSave: () => { ok = true; } }); const o = openSheet; new MutationObserver((_, mo) => { if (!o.isConnected) { mo.disconnect(); res(ok); } }).observe(document.body, { childList: true }); });
+const focusIn = (form, sel) => { const el = form.querySelector(sel); if (el) { el.focus(); if (el.select && el.type !== 'date') try { el.select(); } catch (e) {} } };
+
+/* ---------- edit any item: one schema per kind ---------- */
+const moneyField = (name, label, v, big) => `<label class="field${big ? ' big' : ''}"><span>${label}</span><span class="money"><span>$</span><input name="${name}" type="number" step="0.01" inputmode="decimal" value="${v === '' || v === undefined || v === null ? '' : +v}" placeholder="0.00"></span></label>`;
+const textField = (name, label, v, ph = '') => `<label class="field"><span>${label}</span><input name="${name}" type="text" value="${esc(v)}" placeholder="${esc(ph)}"></label>`;
+const selectField = (name, label, o, v) => `<label class="field"><span>${label}</span><select name="${name}">${opts(o, v)}</select></label>`;
+const dateField = (name, label, v) => `<label class="field"><span>${label}</span><input name="${name}" type="date" value="${v || ''}"></label>`;
+const LOAN_KINDS = Object.fromEntries(Object.entries(DEBT_KINDS).filter(([k]) => k !== 'card'));
+const INV_KINDS = Object.fromEntries(Object.entries(INVEST_KINDS).filter(([k]) => k !== 'pension'));
+const SCHEMA = {
+  bill: { list: () => S.bills, title: 'Bill', fields: () => [['amount', 'money', 'Amount'], ['back', 'money', `${payer()} pays back`], ['name', 'text', 'Name'], ['due', 'date', 'Next due'], ['freq', 'select', 'How often', FREQ], ['cat', 'select', 'Category', BILL_CATS]] },
+  debt: { list: () => S.debts, title: d => isCard(d) ? 'Credit card' : 'Loan', rerender: 'kind',
+    fields: d => isCard(d) ? [['owed', 'money', 'Owed now'], ['due', 'date', 'Due date'], ['name', 'text', 'Name'], ['kind', 'select', 'Kind', DEBT_KINDS]]
+      : [['owed', 'money', 'Still owe'], ['payment', 'money', 'Payment'], ['name', 'text', 'Name'], ['due', 'date', 'Next due'], ['freq', 'select', 'How often', FREQ], ['apr', 'pct', 'Interest rate %'], ['kind', 'select', 'Kind', DEBT_KINDS]] },
+  inv: { list: () => S.investments, title: 'Investment', rerender: 'payroll',
+    fields: i => [['balance', 'money', 'Balance now'], ['contrib', 'money', 'You put in'], ['name', 'text', 'Name'], ['freq', 'select', 'How often', FREQ], ['payroll', 'check', 'Comes out of my paycheck'], ...(i.payroll ? [] : [['due', 'date', 'Next contribution']]), ['kind', 'select', 'Kind', INV_KINDS]] },
+  acct: { list: () => S.accounts, title: 'Account', fields: () => [['balance', 'money', 'Balance'], ['name', 'text', 'Name'], ['kind', 'select', 'Kind', CASH_KINDS]] },
+  goal: { list: () => S.goals, title: 'Goal', fields: () => [['saved', 'money', 'Saved so far'], ['target', 'money', 'Goal'], ['perCheck', 'money', 'Put in each paycheck'], ['name', 'text', 'Name'], ['date', 'date', 'Want it by']] },
+  ded: { list: () => S.deductionTypes, title: 'Deduction', fields: () => [['usual', 'money', 'Usual amount per check'], ['name', 'text', 'Name'], ['group', 'select', 'Group (Retirement = pension)', DED_GROUPS]] },
+};
+function fieldsHTML(kind, x) {
+  return SCHEMA[kind].fields(x).map(([k, type, label, o], i) =>
+    type === 'money' ? moneyField(k, label, x[k], i === 0)
+    : type === 'pct' ? `<label class="field"><span>${label}</span><input name="${k}" type="number" step="0.01" inputmode="decimal" value="${+x[k] || 0}"></label>`
+    : type === 'text' ? textField(k, label, x[k])
+    : type === 'select' ? selectField(k, label, o, x[k])
+    : type === 'date' ? dateField(k, label, x[k])
+    : `<label class="check"><input type="checkbox" name="${k}" ${x[k] ? 'checked' : ''}>${label}</label>`).join('');
 }
-/** The one Add button: a purchase, a paycheck, or money paid back. */
-function addPaycheck(f) {
-  const pc = readPaycheck(f);
-  if (!(pc.amount > 0)) { toast('Enter gross pay or take-home first'); return false; }
-  const was = isSetUp(S);
-  S.paychecks.push({ id: uid(), ...pc });
-  const pen = pensionOf(S, pc); if (pen > 0) applyPension(S, pen, pen);
-  if (!was && isSetUp(S)) S.started = S.started || T;
-  persist(); toast(`Added ${M(pc.amount)} paycheck${pen > 0 ? ` · ${M(pen)} to your Pension` : ''}`);
-  return true;
-}
-function backOptions() {
-  const recent = S.spends.filter(s => s.date >= addDays(T, -45) && yourShare(s) > 0).sort((a, b) => a.date < b.date ? 1 : -1).slice(0, 30);
-  return recent.map(s => `<option value="s:${s.id}">${shortDate(s.date)} · ${esc(s.note || SPEND_CATS[s.cat] || 'Purchase')} · ${M(+s.amount)}</option>`).join('')
-    + S.bills.map(b => `<option value="b:${b.id}">Bill · ${esc(b.name)} · ${M(+b.amount)}</option>`).join('');
-}
-async function addSpendModal(mode = 'spent') {
-  const tabs = { spent: 'Spent', paid: 'Got paid', back: 'Paid back' };
-  const bodies = {
-    spent: purchaseForm('modalAdd', true),
-    paid: `<form class="stack" id="modalPay" autocomplete="off">${paycheckFields(null, true)}
-      <div class="btn-row end"><button type="button" class="btn" data-m="0">Cancel</button><button type="submit" class="btn primary">Add paycheck</button></div></form>`,
-    back: `<form class="stack" id="modalBack" autocomplete="off">
-      ${backOptions() ? `${field(`What ${esc(payer())} paid you back for`, `<select name="what">${backOptions()}</select>`)}
-      ${field('Amount', `<span class="money-in"><span>$</span><input name="amount" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0.00"></span>`)}
-      <p class="small muted">Takes it off your share of that purchase or bill.</p>
-      <div class="btn-row end"><button type="button" class="btn" data-m="0">Cancel</button><button type="submit" class="btn primary">Add payback</button></div>`
-      : '<p class="muted">Log a purchase or bill first, then add what was paid back.</p>'}</form>`,
-  };
-  const r = await modal(`<div class="seg sheet-tabs" role="tablist">${Object.entries(tabs).map(([k, l]) => `<button type="button" role="tab" data-sheet="${k}" aria-pressed="${k === mode}">${l}</button>`).join('')}</div>
-    ${Object.entries(bodies).map(([k, b]) => `<div class="sheet" data-body="${k}" ${k === mode ? '' : 'hidden'}>${b}</div>`).join('')}`, o => {
-    const show = m => { mode = m; $$('[data-sheet]', o).forEach(b => b.setAttribute('aria-pressed', b.dataset.sheet === m)); $$('[data-body]', o).forEach(d => d.hidden = d.dataset.body !== m); const first = $(`[data-body="${m}"] [name=amount], [data-body="${m}"] [name=gross]`, o); if (first) first.focus(); };
-    o.addEventListener('click', ev => { const t = ev.target.closest('[data-sheet]'); if (t) show(t.dataset.sheet); });
-    const sel = o.querySelector('[name=what]'), amt = o.querySelector('#modalBack [name=amount]');
-    const half = () => { const [k, id] = sel.value.split(':'), x = (k === 's' ? S.spends : S.bills).find(y => y.id === id); if (x) amt.value = r2(yourShare(x) / 2).toFixed(2); };
-    if (sel) { sel.addEventListener('change', half); half(); }
-    show(mode);
-  });
-  if (!r || r === 'del') return;
-  if (mode === 'spent') { if (addPurchase(r.querySelector('#modalAdd'))) { persist(); render(); } else addSpendModal('spent'); return; }
-  if (mode === 'paid') { if (addPaycheck(r.querySelector('#modalPay'))) render(); return; }
-  const f = r.querySelector('#modalBack'); if (!f || !f.what) return;
-  const [k, id] = f.what.value.split(':'), x = (k === 's' ? S.spends : S.bills).find(y => y.id === id), a = parseFloat(f.amount.value);
-  if (!x || !(a > 0)) { toast('Type an amount'); return; }
-  x.back = r2(Math.min(+x.amount, (+x.back || 0) + a));
-  persist(); render(); toast(`${M(a)} from ${payer()} · your share now ${M(yourShare(x))}`);
-}
-async function editPaycheck(id) {
-  const p = S.paychecks.find(x => x.id === id); if (!p) return;
-  const r = await modal(`<form class="stack"><h2>Edit paycheck</h2>${paycheckFields(p, true)}
-      <div class="btn-row end"><button type="button" class="btn danger" data-m="del">Delete</button><button type="button" class="btn" data-m="0">Cancel</button><button type="submit" class="btn primary">Save</button></div></form>`,
-    o => { payCalc(o.querySelector('form')); });
-  const before = pensionOf(S, p);
-  if (r === 'del') { S.paychecks = S.paychecks.filter(x => x !== p); if (before) applyPension(S, -before); }
-  else if (r) {
-    const pc = readPaycheck(r.querySelector('form')); if (!(pc.amount > 0)) { toast('Take-home has to be more than $0'); return; }
-    Object.assign(p, pc); const after = pensionOf(S, p);
-    if (after !== before) applyPension(S, after - before, p === payInfo(S).list.at(-1) ? after : undefined);
+function readFields(kind, x, form) {
+  for (const [k, type] of SCHEMA[kind].fields(x)) {
+    const el = form.elements[k]; if (!el) continue;
+    if (type === 'money' || type === 'pct') x[k] = r2(Math.max(type === 'pct' ? 0 : -Infinity, parseFloat(el.value) || 0));
+    else if (type === 'check') x[k] = el.checked;
+    else if (type === 'date') { if (validDate(el.value)) x[k] = el.value; }
+    else x[k] = type === 'text' ? el.value.trim() || x[k] : el.value;
   }
-  else return;
-  persist(); render();
+  return x;
 }
-async function editSpend(id) {
-  const s = S.spends.find(x => x.id === id); if (!s) return;
-  const r = await modal(`<form class="stack"><h2>Edit purchase</h2><div class="fields">
-      ${field('Amount', `<span class="money-in"><span>$</span><input name="amount" type="number" step="0.01" inputmode="decimal" value="${s.amount}"></span>`)}
-      ${field(`${esc(payer())} paid back`, `<span class="money-in"><span>$</span><input name="back" type="number" step="0.01" min="0" inputmode="decimal" value="${+s.back || ''}" placeholder="0.00"></span>`)}
-      ${field('Category', `<select name="cat">${opts(SPEND_CATS, s.cat)}</select>`)}${field('Date', `<input name="date" type="date" value="${s.date}">`)}</div>
-      <div><button type="button" class="btn sm" data-half>Half paid back</button></div>
-      ${field('Note', `<input name="note" type="text" value="${esc(s.note)}">`)}
-      <div class="btn-row end"><button type="button" class="btn danger" data-m="del">Delete</button><button type="button" class="btn" data-m="0">Cancel</button><button type="submit" class="btn primary">Save</button></div></form>`,
-    () => {});
-  if (r === 'del') S.spends = S.spends.filter(x => x !== s);
-  else if (r) { const f = r.querySelector('form'), a = parseFloat(f.amount.value); if (a > 0) s.amount = r2(a); const bk = backOf(f, s.amount); if (bk) s.back = r2(bk); else delete s.back; s.cat = f.cat.value; s.note = f.note.value.trim(); if (validDate(f.date.value)) s.date = f.date.value; }
-  else return;
-  persist(); render();
+function editItem(kind, id, fresh) {
+  const sc = SCHEMA[kind], x = fresh || sc.list().find(y => y.id === id); if (!x) return;
+  if (kind === 'inv' && x.id === PENSION_ID) return pensionUsualSheet();
+  const work = clone(x), title = typeof sc.title === 'function' ? sc.title(work) : sc.title;
+  sheet({ title: fresh ? `New ${title.toLowerCase()}` : title, action: fresh ? 'Add' : 'Save', body: `<div class="fields" data-fields>${fieldsHTML(kind, work)}</div>`,
+    onOpen: f => {
+      focusIn(f, fresh ? '[name=name]' : 'input[type=number]');
+      if (sc.rerender) f.addEventListener('change', ev => { if (ev.target.name !== sc.rerender) return; readFields(kind, work, f); f.querySelector('[data-fields]').innerHTML = fieldsHTML(kind, work); f.closest('.sheet').querySelector('h2').textContent = typeof sc.title === 'function' ? sc.title(work) : sc.title; });
+    },
+    onSave: f => {
+      readFields(kind, work, f);
+      if (kind === 'acct' && +work.balance !== +x.balance) work.updatedAt = Date.now();
+      if (!work.name) work.name = typeof sc.title === 'function' ? sc.title(work) : sc.title;
+      Object.assign(x, work);
+      if (fresh) sc.list().push(x);
+      persist(); render(); toast(fresh ? `Added ${x.name}` : 'Saved');
+    },
+    onDelete: fresh ? null : () => { const l = sc.list(); l.splice(l.indexOf(x), 1); persist(); render(); toast(`Deleted ${x.name}`); },
+  });
+}
+const NEW = {
+  addBill: () => ['bill', { id: uid(), name: '', amount: 0, freq: 'monthly', due: addDays(T, 7), cat: 'other' }],
+  addDebt: () => ['debt', { id: uid(), name: '', kind: 'card', owed: 0, due: addDays(T, 20) }],
+  addInv: () => ['inv', { id: uid(), name: '', kind: 'brokerage', balance: 0, contrib: 0, freq: 'monthly', due: addDays(T, 14), payroll: false, updatedAt: 0 }],
+  addAcct: () => ['acct', { id: uid(), name: '', kind: 'savings', balance: 0, updatedAt: 0 }],
+  addGoal: () => ['goal', { id: uid(), name: S.goals.length ? '' : 'Emergency fund', target: 1000, saved: 0, date: addDays(T, 365), perCheck: 0 }],
+  addDed: () => ['ded', { id: uid(), name: '', group: 'other', usual: 0 }],
+};
+function pensionUsualSheet() {
+  const types = S.deductionTypes.filter(t => t.group === 'retirement');
+  sheet({ title: 'Pension per check', body: `<p class="sheet-msg">Your usual amounts. Paychecks without itemized deductions (the built-in and pasted ones) use these.</p>
+      <div class="fields">${types.map((t, i) => moneyField('p-' + t.id, esc(t.name), t.usual || 0, i === 0)).join('')}</div>`,
+    onOpen: f => focusIn(f, 'input'),
+    onSave: f => { for (const t of types) t.usual = r2(Math.max(0, parseFloat(f.elements['p-' + t.id].value) || 0)); persist(); render(); toast(`Pension ${M(pension(S).usual)} per check`); } });
+}
+function numberSheet(title, value, onSave, note = '') {
+  sheet({ title, body: `${note ? `<p class="sheet-msg">${note}</p>` : ''}<div class="fields">${moneyField('v', title, value, true)}</div>`, onOpen: f => focusIn(f, 'input'),
+    onSave: f => { onSave(r2(Math.max(0, parseFloat(f.v.value) || 0))); persist(); render(); } });
+}
+function explainSheet() {
+  const b = budget(S, T), p = b.period, line = (l, v, cls = '') => `<div class="kv ${cls}"><span>${l}</span><b>${v}</b></div>`, neg = v => v > 0.005 ? '−' + M(v) : M(0);
+  sheet({ title: 'Safe to spend', action: 'Done', cancel: '', body: `<p class="sheet-msg">What’s left of this paycheck after everything scheduled, split over the days to payday (${dayName(p.next)}).</p>
+    ${line(b.payIsActual ? 'This paycheck' : 'Average paycheck', M(b.payNow))}${line('Bills (your share)', neg(b.perCheck.bills))}${line('Loan payments', neg(b.perCheck.debt))}
+    ${line('Investing from checking', neg(b.perCheck.invest))}${line('Goals', neg(b.perCheck.goals))}${line('To spend this pay period', M(b.spendableNow), 'total')}
+    ${b.partial < 1 ? line(`Started mid-period (${Math.round(b.partial * p.days)} of ${p.days} days)`, M(b.thisPeriod)) : ''}
+    ${line('Spent before today', neg(b.spent - b.spentToday))}${line(`÷ ${plural(p.daysLeft, 'day')} left`, M(b.allowanceToday))}${line('Spent today', neg(b.spentToday))}${line('Safe to spend today', M(b.safeToday), b.safeToday < 0 ? 'total neg' : 'total')}
+    <p class="hint">Pension and other paycheck deductions are already out of take-home, so they aren’t taken out again. Bills and loans are averaged per paycheck to keep the number steady.</p>` });
+}
+function catSheet(c) {
+  const [from, to] = rangeDates(), list = spendingBetween(S, from, to).list.filter(s => s.cat === c).sort((a, b) => a.date < b.date ? 1 : -1);
+  sheet({ title: SPEND_CATS[c], body: `<div class="fields">${moneyField('lim', 'Monthly limit (0 = none)', S.limits[c] || '', true)}</div>
+    <div class="day-head"><span>${RANGES[S.range]}</span><span>${M(list.reduce((t, s) => t + yourShare(s), 0))}</span></div>${list.map(spendRow).join('') || '<p class="hint">Nothing in this range.</p>'}`,
+    onSave: f => { const v = r2(Math.max(0, parseFloat(f.lim.value) || 0)); if (v) S.limits[c] = v; else delete S.limits[c]; persist(); render(); } });
 }
 
-/* ---------- editing ---------- */
-const LISTS = { ded: () => S.deductionTypes, pc: () => S.paychecks, bill: () => S.bills, debt: () => S.debts, inv: () => S.investments, acct: () => S.accounts, goal: () => S.goals };
-function bindTarget(path) {
-  const p = path.split('.');
-  if (p[0] === 'pay') return [S.pay, p[1]];
-  if (p[0] === 'limit') return [S.limits, p[1]];
-  if (p.length === 1) return [S, p[0]];
-  if (p[0] === 'pc') return [S.paychecks.find(x => x.id === p[1]), p[2]];
-  if (p[0] === 'ded') return [S.deductionTypes.find(x => x.id === p[1]), p[2]];
-  return [LISTS[p[0]] && LISTS[p[0]]().find(x => x.id === p[1]), p[2]];
+/* ---------- purchases & paychecks ---------- */
+function editSpend(id) {
+  const s = S.spends.find(x => x.id === id); if (!s) return;
+  sheet({ title: 'Purchase', body: `<div class="fields">${moneyField('amount', 'Amount', s.amount, true)}
+      <label class="field"><span>${esc(payer())} paid back</span><span class="money with-btn"><span>$</span><input name="back" type="number" step="0.01" min="0" inputmode="decimal" value="${+s.back || ''}" placeholder="0.00"><button type="button" class="chip" data-half>Half</button></span></label>
+      ${textField('note', 'What was it', s.note, 'e.g. Chipotle')}${selectField('cat', 'Category', SPEND_CATS, s.cat)}${dateField('date', 'Date', s.date)}</div>`,
+    onOpen: f => { focusIn(f, '[name=amount]'); f.querySelector('[data-half]').onclick = () => { f.back.value = (Math.round((parseFloat(f.amount.value) || 0) * 50) / 100).toFixed(2); }; },
+    onSave: f => { const a = parseFloat(f.amount.value); if (!(a > 0)) { toast('Amount has to be more than $0'); return false; }
+      s.amount = r2(a); const bk = Math.min(s.amount, Math.max(0, parseFloat(f.back.value) || 0)); if (bk) s.back = r2(bk); else delete s.back;
+      s.cat = f.cat.value; s.note = f.note.value.trim(); if (validDate(f.date.value)) s.date = f.date.value; persist(); render(); toast('Saved'); },
+    onDelete: () => { const i = S.spends.indexOf(s); S.spends.splice(i, 1); persist(); render(); toast('Deleted', () => S.spends.splice(i, 0, s)); } });
 }
-function setBind(el) {
-  const path = el.dataset.bind, [o, key] = bindTarget(path); if (!o) return;
-  o[key] = el.type === 'checkbox' ? el.checked : el.hasAttribute('data-num') ? (isFinite(parseFloat(el.value)) ? parseFloat(el.value) : 0) : el.value;
-  if (key === 'balance') { o.updatedAt = Date.now(); snapshot(); }
-  if (path.startsWith('debt.') && key === 'owed') snapshot();
+function paycheckFields(p) {
+  const deds = p ? (p.deds || {}) : usualDeds(S), calc = p && +p.gross > 0 && Math.abs(+p.gross - dedSum(p.deds) - +p.amount) < 0.01;
+  const m = (name, v, extra = '') => `<span class="money"><span>$</span><input name="${name}" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0.00" value="${v ?? ''}" ${extra}></span>`;
+  const groups = Object.entries(DED_GROUPS).map(([g, label]) => { const ts = S.deductionTypes.filter(t => t.group === g); return ts.length ? `<p class="sub-head"><span>${g === 'retirement' ? 'Pension' : label}</span></p><div class="ded-grid">${ts.map(t => `<label class="field"><span>${esc(t.name)}</span>${m('ded-' + t.id, deds[t.id])}</label>`).join('')}</div>` : ''; }).join('');
+  return `<div data-paycheck><div class="fields paycheck-form"><label class="field big"><span>Take-home (what landed)</span>${m('amount', p ? p.amount : '', p && !calc ? 'data-manual="1"' : '')}</label>
+    ${dateField('date', 'Date', p ? p.date : T)}</div>
+    <details class="stub"${p && hasItemized(p) ? ' open' : ''}><summary>Paystub details <span class="muted">${p ? (hasItemized(p) ? 'itemized' : 'uses usual pension') : 'usual amounts filled in'}</span></summary>
+      <div class="fields">${`<label class="field"><span>Gross pay</span>${m('gross', p && +p.gross ? p.gross : '')}</label>`}${textField('note', 'Note', p?.note || '', 'e.g. overtime')}</div>
+      ${groups}<p class="hint" data-ded-check></p></details></div>`;
+}
+/** Keep take-home = gross − deductions while you type (unless you typed take-home yourself). */
+function payCalc(f) {
+  if (!f || !nm(f, 'amount')) return;
+  const val = n => parseFloat(nm(f, n)?.value) || 0;
+  const tot = S.deductionTypes.reduce((t, x) => t + val('ded-' + x.id), 0);
+  const gross = val('gross'), net = nm(f, 'amount');
+  if (gross > 0 && !net.dataset.manual) net.value = (gross - tot).toFixed(2);
+  const pen = S.deductionTypes.filter(t => t.group === 'retirement').reduce((t, x) => t + val('ded-' + x.id), 0);
+  const out = f.querySelector('[data-ded-check]'); if (!out) return;
+  const diff = gross > 0 && net.value !== '' ? gross - tot - parseFloat(net.value) : 0;
+  out.innerHTML = `Deductions <b>${M(tot)}</b> · pension <b>${M(pen)}</b>${gross > 0 ? ` · gross − deductions = <b>${M(gross - tot)}</b>` : ''}${Math.abs(diff) > 0.009 ? `<br><span class="warn">Take-home is ${M(Math.abs(diff))} ${diff > 0 ? 'less' : 'more'} than that.</span>` : ''}`;
+}
+function readPaycheck(f) {
+  const v = n => nm(f, n)?.value || '', gross = parseFloat(v('gross')) || 0, deds = {};
+  for (const t of S.deductionTypes) { const x = parseFloat(v('ded-' + t.id)); if (x > 0) deds[t.id] = r2(x); }
+  let amount = parseFloat(v('amount'));
+  if (!(amount > 0) && gross > 0) amount = gross - dedSum(deds);
+  return { date: validDate(v('date')) ? v('date') : T, amount: r2(amount), gross: gross > 0 ? r2(gross) : 0, deds, note: v('note').trim() };
 }
 document.addEventListener('input', ev => {
-  const pf = ev.target.closest('form') && ev.target.closest('form').querySelector('.paycheck-form') ? ev.target.closest('form') : null;
-  if (pf) { if (ev.target.name === 'amount') { if (ev.target.value) ev.target.dataset.manual = '1'; else delete ev.target.dataset.manual; } payCalc(pf); return; }
+  const f = ev.target.closest && ev.target.closest('[data-paycheck]'); if (!f) return;
+  if (ev.target.name === 'amount') { if (ev.target.value) ev.target.dataset.manual = '1'; else delete ev.target.dataset.manual; }
+  payCalc(f);
 });
+function savePaycheck(f, existing) {
+  const pc = readPaycheck(f);
+  if (!(pc.amount > 0)) { toast('Enter take-home or gross pay'); return false; }
+  const was = isSetUp(S);
+  if (existing) Object.assign(existing, pc); else S.paychecks.push({ id: uid(), ...pc });
+  if (!was && isSetUp(S)) S.started = S.started || T;
+  persist(); render(); toast(`${existing ? 'Saved' : 'Added'} ${M(pc.amount)} paycheck · ${M(pensionOf(S, pc))} to pension`);
+}
+function editPaycheck(id) {
+  const p = S.paychecks.find(x => x.id === id); if (!p) return;
+  sheet({ title: 'Paycheck', body: paycheckFields(p), onOpen: f => { payCalc(nm(f, 'amount').closest('[data-paycheck]')); focusIn(f, '[name=amount]'); }, onSave: f => savePaycheck(f, p),
+    onDelete: () => { const i = S.paychecks.indexOf(p); S.paychecks.splice(i, 1); persist(); render(); toast('Paycheck deleted', () => S.paychecks.splice(i, 0, p)); } });
+}
+/** The one + button: Spent (type it), Got paid, or Paid back. */
+function addSheet(mode = 'spent') {
+  const backOpts = S.spends.filter(s => s.date >= addDays(T, -45) && yourShare(s) > 0).sort((a, b) => a.date < b.date ? 1 : -1).slice(0, 30)
+    .map(s => `<option value="s:${s.id}">${shortDate(s.date)} · ${esc(s.note || SPEND_CATS[s.cat])} · ${M(+s.amount)}</option>`).join('')
+    + S.bills.map(b => `<option value="b:${b.id}">Bill · ${esc(b.name)} · ${M(+b.amount)}</option>`).join('');
+  const tabs = { spent: 'Spent', paid: 'Got paid', back: 'Paid back' };
+  const body = `<div class="seg wide" role="tablist">${Object.entries(tabs).map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${k === mode}">${l}</button>`).join('')}</div>
+    <div data-pane="spent" class="smart">${smartAdd('sheetAdd').replace(/^<form[^>]*>|<\/form>$/g, '').replace('<button class="btn-gold" type="submit">Add</button>', '')}</div>
+    <div data-pane="paid">${paycheckFields(null)}</div>
+    <div data-pane="back">${backOpts ? `<div class="fields"><label class="field"><span>What ${esc(payer())} paid you back for</span><select name="what">${backOpts}</select></label>${moneyField('backAmt', 'Amount', '', true)}</div><p class="hint">Comes off your share of that purchase or bill.</p>` : '<p class="hint">Log a purchase or bill first.</p>'}</div>`;
+  const form = sheet({ title: 'Add', action: 'Add', body,
+    onOpen: f => {
+      const show = m => { mode = m; $$('[data-tab]', f).forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === m)); $$('[data-pane]', f).forEach(d => { d.hidden = d.dataset.pane !== m; }); };
+      f.addEventListener('click', ev => { const t = ev.target.closest('[data-tab]'); if (t) { show(t.dataset.tab); focusIn(f, `[data-pane="${t.dataset.tab}"] ${t.dataset.tab === 'spent' ? '[name=q]' : t.dataset.tab === 'paid' ? '[name=amount]' : '[name=backAmt]'}`); } });
+      const sel = f.elements.what, half = () => { const [k, id] = sel.value.split(':'), x = (k === 's' ? S.spends : S.bills).find(y => y.id === id); if (x) f.elements.backAmt.value = r2(yourShare(x) / 2).toFixed(2); };
+      if (sel) { sel.addEventListener('change', half); half(); }
+      show(mode); focusIn(f, mode === 'spent' ? '[name=q]' : mode === 'paid' ? '[name=amount]' : '[name=backAmt]');
+    },
+    onSave: f => {
+      const pane = f.querySelector(`[data-pane="${mode}"]`);
+      if (mode === 'spent') return addTyped(pane);
+      if (mode === 'paid') return savePaycheck(pane);
+      const sel = f.elements.what; if (!sel) return;
+      const [k, id] = sel.value.split(':'), x = (k === 's' ? S.spends : S.bills).find(y => y.id === id), a = parseFloat(f.elements.backAmt.value);
+      if (!x || !(a > 0)) { toast('Type an amount'); return false; }
+      x.back = r2(Math.min(+x.amount, (+x.back || 0) + a)); persist(); render(); toast(`${M(a)} from ${payer()} · your share now ${M(yourShare(x))}`);
+    } });
+  return form;
+}
+/** Paste the check history table from the payroll site; every check is added at once. */
+function pastePay() {
+  const summary = found => {
+    const fresh = found.filter(p => !S.paychecks.some(x => x.date === p.date));
+    if (!found.length) return 'Paste the table and the checks show up here.';
+    const avg = payInfo({ ...S, paychecks: S.paychecks.concat(fresh) }).amount;
+    return fresh.length ? `<b>${plural(fresh.length, 'paycheck')}</b> · ${shortDate(fresh[0].date)}–${shortDate(fresh[fresh.length - 1].date)}${fresh.length < found.length ? ` · ${found.length - fresh.length} already added` : ''}<br>New average: <b>${M(avg)}</b>` : 'All of these are already added.';
+  };
+  sheet({ title: 'Paste pay history', action: 'Add', body: `<p class="sheet-msg">On your payroll site, select the check list, copy, and paste. Date, gross and take-home are read; pension uses your usual amounts.</p>
+    <textarea name="paste" rows="6" placeholder="12-04-2026   63.50   2,273.59   1,452.69 …"></textarea><p class="hint" data-sum>${summary([])}</p>`,
+    onOpen: f => { f.paste.addEventListener('input', () => { f.querySelector('[data-sum]').innerHTML = summary(parsePayTable(f.paste.value)); }); f.paste.focus(); },
+    onSave: f => {
+      const fresh = parsePayTable(f.paste.value).filter(p => !S.paychecks.some(x => x.date === p.date));
+      if (!fresh.length) { toast('No new paychecks found'); return false; }
+      for (const p of fresh) S.paychecks.push({ id: uid(), ...p, deds: {}, note: '' });
+      if (isSetUp(S)) S.started = S.started || T;
+      persist(); render(); toast(`Added ${plural(fresh.length, 'paycheck')}`);
+    } });
+}
+
+/* ---------- inline settings fields ---------- */
 document.addEventListener('input', ev => {
-  const el = ev.target; if (!el.dataset.bind || el.tagName === 'SELECT' || el.type === 'checkbox') return;
-  if (el.type === 'date' && !el.value) return;
-  setBind(el); persist(); update();
+  const el = ev.target; if (!el.dataset || !el.dataset.bind || el.tagName === 'SELECT') return;
+  S[el.dataset.bind] = el.hasAttribute('data-num') ? (parseFloat(el.value) || 0) : el.value; persist();
 });
 document.addEventListener('change', ev => {
   const el = ev.target;
-  if (el.id === 'themeSel') { theme = el.value; ls.set(THEME_KEY, theme); applyLook(); return; }
   if (el.id === 'impFile') { const f = el.files[0]; if (f) f.text().then(importText); return; }
-  if (!el.dataset.bind || !(el.tagName === 'SELECT' || el.type === 'checkbox')) return;
-  setBind(el);
-  persist();
-  if (el.hasAttribute('data-rr') || el.type === 'checkbox') render(); else update();
-});
-document.addEventListener('submit', ev => {
-  if (ev.target.id === 'payAdd') {
-    ev.preventDefault();
-    const f = ev.target, pc = readPaycheck(f);
-    if (!(pc.amount > 0)) { toast('Enter gross pay or take-home first'); f.amount.focus(); return; }
-    const was = isSetUp(S);
-    S.paychecks.push({ id: uid(), ...pc });
-    const pen = pensionOf(S, pc); if (pen > 0) applyPension(S, pen, pen);
-    if (!was && isSetUp(S)) S.started = S.started || T;
-    persist(); render(); toast(`Added ${M(pc.amount)} paycheck${pen > 0 ? ` · ${M(pen)} to your Pension` : ''}`);
-    const again = $('#payAdd'); if (again) again.amount.focus();
-    return;
-  }
-  if (ev.target.id !== 'quickAdd') return;
-  ev.preventDefault();
-  const f = ev.target;
-  if (addPurchase(f)) { f.amount.value = ''; f.note.value = ''; f.date.value = T; update(); f.amount.focus(); }
+  if (el.dataset && el.dataset.bind && el.tagName === 'SELECT') { S[el.dataset.bind] = el.value; persist(); render(); }
 });
 
+/* ---------- taps ---------- */
 document.addEventListener('click', ev => {
-  const h = ev.target.closest('[data-half]'); if (!h) return;
-  const f = h.closest('form'); f.back.value = (Math.round((parseFloat(f.amount.value) || 0) * 50) / 100).toFixed(2);
+  const r = ev.target.closest('[data-edit]'); if (!r || ev.target.closest('[data-act]') && ev.target.closest('[data-act]') !== r) return;
+  const { edit, id } = r.dataset;
+  if (edit === 'spend') editSpend(id); else if (edit === 'pc') editPaycheck(id); else editItem(edit, id);
 });
-document.addEventListener('click', ev => {
-  const row = !ev.target.closest('button, a, input, select') && ev.target.closest('[data-edit]');
-  if (row) (row.dataset.edit === 'pc' ? editPaycheck : editSpend)(row.dataset.id);
-});
-document.addEventListener('keydown', ev => { const row = ev.target.closest && ev.target.closest('[data-edit]'); if (row && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); row.click(); } });
 document.addEventListener('click', async ev => {
   const el = ev.target.closest('[data-act]'); if (!el) return;
   const { act, v, id } = el.dataset;
-  const confirmDel = async (list, name) => { const x = LISTS[list]().find(y => y.id === id); if (!x || !await confirmAct(`Delete “${x.name}”?`)) return false; const arr = LISTS[list](); arr.splice(arr.indexOf(x), 1); snapshot(); return true; };
+  if (NEW[act]) { const [kind, x] = NEW[act](); return editItem(kind, null, x); }
   switch (act) {
-    case 'nav': S.view = v; persist(false); render(); window.scrollTo(0, 0); return;
-    case 'addSpend': addSpendModal(); return;
-    case 'addPay': addSpendModal('paid'); return;
-    case 'qcat': { qCat = v; const scope = el.closest('form'); $$('[data-act="qcat"]', scope).forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); scope.amount.focus(); return; }
+    case 'nav': if (v === 'settings') S.prev = S.view; S.view = v; persist(false); render(); window.scrollTo(0, 0); return;
+    case 'add': addSheet(); return;
+    case 'addPay': addSheet('paid'); return;
+    case 'explain': explainSheet(); return;
     case 'range': S.range = v; persist(false); render(); return;
-    case 'toggleLimits': S.editLimits = !S.editLimits; persist(false); render(); return;
-    case 'editSpend': editSpend(id); return;
-    case 'delPc': { const p = S.paychecks.find(x => x.id === id); if (!p || !await confirmAct(`Delete the ${M(+p.amount)} paycheck from ${dayName(p.date)}?`)) return; S.paychecks = S.paychecks.filter(x => x !== p); { const pen = pensionOf(S, p); if (pen) applyPension(S, -pen); } break; }
-    case 'editPc': editPaycheck(id); return;
+    case 'cat': catSheet(v); return;
     case 'again': {
       const r = regulars(S.spends, T).find(x => x.note === el.dataset.note); if (!r) return;
       const s = { id: uid(), date: T, amount: r.amount, ...(r.back ? { back: r.back } : {}), cat: r.cat, note: r.note, at: Date.now() };
-      S.spends.push(s); persist(); render(); undoToast(`Added ${M(r.amount - r.back)} · ${r.note}`, s.id); return;
+      S.spends.push(s); closeSheet(); persist(); render(); toast(`Added ${M(r.amount - r.back)} · ${r.note}`, () => { S.spends = S.spends.filter(x => x.id !== s.id); }); return;
     }
     case 'pastePay': pastePay(); return;
-    case 'addDed': S.deductionTypes.push({ id: uid(), name: 'New deduction', group: 'other', usual: 0 }); break;
-    case 'delDed': if (!await confirmDel('ded')) return; break;
-    case 'delSpend': S.spends = S.spends.filter(x => x.id !== id); toast('Deleted'); break;
+    case 'pensionUsual': pensionUsualSheet(); return;
+    case 'pensionBefore': numberSheet('Contributed before', S.pensionBefore || '', n => { S.pensionBefore = n; }, 'Pension you paid in before your first paycheck in the app. Check your PERS statement.'); return;
     case 'calMove': S.calMonth = monthStart(S.calMonth, +v); persist(false); render(); return;
     case 'calToday': S.calMonth = monthStart(T); S.calDay = T; persist(false); render(); return;
     case 'calPick': S.calDay = v; if (v.slice(0, 7) !== S.calMonth.slice(0, 7)) S.calMonth = monthStart(v); persist(false); render(); return;
-    case 'addBill': S.bills.push({ id: uid(), name: 'New bill', amount: 0, freq: 'monthly', due: addDays(T, 7), cat: 'other' }); break;
-    case 'addDebt': S.debts.push({ id: uid(), name: 'New loan', kind: 'student', owed: 0, apr: 0, payment: 0, freq: 'monthly', due: addDays(T, 14) }); break;
-    case 'addCard': S.debts.push({ id: uid(), name: 'New card', kind: 'card', owed: 0, due: addDays(T, 20) }); break;
-    case 'addInv': S.investments.push({ id: uid(), name: 'New investment', kind: 'brokerage', balance: 0, contrib: 0, freq: 'monthly', due: addDays(T, 14), payroll: false, updatedAt: 0 }); break;
-    case 'addAcct': S.accounts.push({ id: uid(), name: 'New account', kind: 'savings', balance: 0, updatedAt: 0 }); break;
-    case 'addGoal': S.goals.push({ id: uid(), name: S.goals.length ? 'New goal' : 'Emergency fund', target: 1000, saved: 0, date: addDays(T, 365), perCheck: 0 }); break;
-    case 'delBill': if (!await confirmDel('bill')) return; break;
-    case 'delDebt': if (!await confirmDel('debt')) return; break;
-    case 'delInv': if (!await confirmDel('inv')) return; break;
-    case 'delAcct': if (!await confirmDel('acct')) return; break;
-    case 'delGoal': if (!await confirmDel('goal')) return; break;
-    case 'fundGoal': { const g = S.goals.find(x => x.id === id); g.perCheck = Math.ceil(goalStatus(g, T, payInfo(S)).needed); break; }
-    case 'creditGoal': { const g = S.goals.find(x => x.id === id); g.saved = r2(Math.min(+g.target || Infinity, (+g.saved || 0) + (+g.perCheck || 0))); toast(`${g.name}: ${M0(g.saved)} saved`); break; }
-    case 'exportJson': download(`my-money-backup-${T}.json`, JSON.stringify(S, null, 2), 'application/json'); return;
+    case 'creditGoal': { const g = S.goals.find(x => x.id === id); const was = g.saved; g.saved = r2(Math.min(+g.target || Infinity, (+g.saved || 0) + (+g.perCheck || 0))); persist(); render(); toast(`${g.name}: ${M0(g.saved)} saved`, () => { g.saved = was; }); return; }
+    case 'theme': theme = v; ls.set(THEME_KEY, theme); applyLook(); render(); return;
+    case 'exportJson': download(`my-money-backup-${T}.json`, JSON.stringify(S, null, 2), 'application/json'); S.lastBackup = T; persist(false); render(); return;
     case 'exportCsv': download(`my-money-purchases-${T}.csv`, csv([['Date', 'Category', 'Note', 'Amount', 'Paid back', 'Your share'], ...S.spends.slice().sort((a, b) => a.date < b.date ? -1 : 1).map(s => [s.date, SPEND_CATS[s.cat] || 'Other', s.note || '', s.amount, +s.back || 0, yourShare(s)])]), 'text/csv'); return;
     case 'copyJson': try { await navigator.clipboard.writeText(JSON.stringify(S)); toast('Backup copied'); } catch (e) { const t = $('#impText'); t.value = JSON.stringify(S); t.select(); toast('Copy the selected text'); } return;
     case 'importText': importText($('#impText').value); return;
-    case 'reset': if (!await confirmAct('Erase everything on this device?')) return; S = defaultState(); toast('Started over'); break;
-    default: return;
+    case 'reset': if (!await confirmSheet('Erase everything on this phone? Download a backup first.', 'Erase')) return; S = defaultState(); seedPaychecks(S); persist(); render(); toast('Started over'); return;
   }
-  persist(); render();
 });
-// Roll over to a new day if the app stays open past midnight
 document.addEventListener('visibilitychange', () => { if (!document.hidden && todayISO() !== T) render(); });
+let lastW = innerWidth; addEventListener('resize', () => { if (Math.abs(innerWidth - lastW) > 30) { lastW = innerWidth; render(); } });
 
 applyLook();
-if (!readJSON(KEY)?.deductionTypes) persist(false); // save the new name and the deduction list right away, so their IDs stay fixed
+syncPension(S); snapshot(); persist(false);
 render();
