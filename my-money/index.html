@@ -245,6 +245,8 @@ button.hero-num:active{opacity:.8}
 .hero .chart .cross{stroke:var(--hero-ink)}.hero .chart .mark{fill:var(--hero-ink)}.hero .chart .now{stroke:var(--hero-ink)}
 .hero .chart .tip{background:var(--card);color:var(--ink);border-color:var(--line2)}
 .chart.inv .line{stroke:var(--t-invest)}.chart.inv .g0{stop-color:var(--t-invest)}.chart.inv .g1{stop-color:var(--t-invest)}.chart.inv .mark{stroke:var(--t-invest)}
+/* every investment graph matches the pension: one color for investing */
+:is(.invest,.invest-one) .chart .line,:is(.invest,.invest-one) .chart .proj{stroke:var(--t-invest)}:is(.invest,.invest-one) .chart .g0,:is(.invest,.invest-one) .chart .g1{stop-color:var(--t-invest)}:is(.invest,.invest-one) .chart .now{fill:var(--t-invest)}:is(.invest,.invest-one) .chart .mark{stroke:var(--t-invest)}
 .chart .tl{stroke:var(--card);stroke-width:1.5}
 .hero .chart .tl{stroke:var(--hero-ink);stroke-opacity:.5}
 .chart .tl.extra{fill:var(--t-extra)}.chart .tl.bill{fill:var(--t-bill)}.chart .tl.card{fill:var(--t-card)}.chart .tl.debt{fill:var(--t-debt)}.chart .tl.invest{fill:var(--t-invest)}
@@ -269,8 +271,6 @@ button.hero-num:active{opacity:.8}
 .cd .dots i.sp{background:var(--muted);opacity:.6}
 
 /* ---------- pension ---------- */
-.pension{border-color:color-mix(in srgb,var(--t-invest) 40%,var(--line))}
-.pension .big-num{color:var(--t-invest)}
 
 
 /* ---------- sheets ---------- */
