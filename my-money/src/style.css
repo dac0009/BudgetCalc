@@ -399,3 +399,30 @@ textarea{font-family:ui-monospace,Menlo,monospace;font-size:16px;margin-top:10px
   .bnav button{font-size:10px;gap:2px;letter-spacing:-.01em}
   .bnav button svg{width:22px;height:22px}
 }
+
+/* ---------- Look ahead ---------- */
+.ah-legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-size:12px;color:var(--hero-muted)}
+.ah-legend span{display:inline-flex;align-items:center;gap:6px}.ah-legend b{color:var(--hero-ink);font-weight:600}
+.ah-legend.in-card{color:var(--muted);margin:0 0 8px}
+.ah-legend .dot{width:8px;height:8px;border-radius:50%;background:var(--c);display:inline-block}
+.slider{-webkit-appearance:none;appearance:none;width:100%;height:28px;background:transparent;margin:6px 0 0;touch-action:pan-y}
+.slider::-webkit-slider-runnable-track{height:6px;border-radius:99px;background:var(--line2)}
+.slider::-moz-range-track{height:6px;border-radius:99px;background:var(--line2)}
+.slider::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:var(--gold);border:3px solid var(--card);box-shadow:0 1px 4px rgba(0,0,0,.35);margin-top:-10px}
+.slider::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--gold);border:3px solid var(--card)}
+.slider-ends{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+.ah-axis{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin:2px 0 4px}
+.ah-goal{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:12px 0;color:inherit;font:inherit;cursor:pointer}
+.ah-goal-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.ah-goal-top b{font-weight:600}.ah-goal-top span{font-weight:650}
+.ah-track{position:relative;display:block;height:10px;border-radius:99px;background:var(--line);margin:8px 0 6px}
+.ah-track .fill{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:var(--t-invest);opacity:.55}
+.ah-track .eta{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--t-invest);border:2px solid var(--card)}
+.ah-track .eta.late{background:var(--bad)}
+.ah-track .due{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;background:var(--ink);opacity:.6}
+.ah-yrs{margin-bottom:12px}
+.ah-raise{margin-top:12px}.ah-raise span{display:flex;justify-content:space-between}
+.recs{display:grid;gap:8px}
+.rec{border-radius:var(--r-m);background:var(--card2);padding:11px 13px;border-left:3px solid var(--muted)}
+.rec b{font-weight:650}.rec p{margin:3px 0 0;font-size:13px;color:var(--muted);line-height:1.4}
+.rec.good{border-left-color:var(--t-invest)}.rec.warn{border-left-color:var(--bad)}.rec.info{border-left-color:var(--gold)}
+.ah-raise input.slider{border:0;background:transparent;padding:0;height:28px;box-shadow:none}
