@@ -402,4 +402,40 @@ test('a logged paycheck makes the whole pay period count, even if you started us
   assert.equal(f(b.left), f(b.spendableNow - 40));
 });
 
+test('paying a card sets it to $0 and takes that out of checking, with undo', () => {
+  const st = E.defaultState();
+  st.accounts[0].balance = 1000; st.accounts[1].balance = 5000;          // Checking, Savings
+  st.debts.push({ id: 'c', name: 'Chase', kind: 'card', owed: 432.10, due: '2026-12-20' }, { id: 'l', name: 'Car', kind: 'car', owed: 9000, payment: 300 });
+  const r = E.payCard(st, 'c', 123);
+  assert.equal(r.amount, 432.10); assert.equal(st.debts[0].owed, 0);
+  assert.equal(st.accounts[0].balance, 567.90); assert.equal(st.accounts[0].updatedAt, 123); assert.equal(st.accounts[1].balance, 5000);
+  assert.equal(f(E.worth(st).net), f(567.90 + 5000 - 9000));              // owe only the car loan now
+  assert.equal(E.payCard(st, 'c', 124), null);                           // nothing owed: nothing happens
+  assert.equal(E.payCard(st, 'l', 124), null);                           // loans aren't paid this way
+  r.undo(); assert.equal(st.debts[0].owed, 432.10); assert.equal(st.accounts[0].balance, 1000);
+});
+
+test('investments: a balance history, added up across accounts, through today', () => {
+  const st = E.defaultState();
+  const a = { id: 'a', name: 'Roth', kind: 'ira', balance: 1000 }, b = { id: 'b', name: 'Brokerage', kind: 'brokerage', balance: 500 };
+  st.investments.push(a, b);
+  E.recordBalance(a, '2026-10-01'); E.recordBalance(b, '2026-11-01');
+  a.balance = 1200; E.recordBalance(a, '2026-12-01'); a.balance = 1250; E.recordBalance(a, '2026-12-01');   // same day: latest wins
+  assert.equal(a.history.length, 2);
+  assert.deepEqual(E.investHistory(st, '2026-12-08').map(p => [p.date, p.total]),
+    [['2026-10-01', 1000], ['2026-11-01', 1500], ['2026-12-01', 1750], ['2026-12-08', 1750]]);
+  const old = E.load({ version: 2, pay: {}, spends: [], investments: [{ id: 'x', name: 'IRA', kind: 'ira', balance: 800, updatedAt: new Date(2026, 9, 5).getTime() }] });
+  assert.deepEqual(old.investments.find(i => i.id === 'x').history, [{ date: '2026-10-05', balance: 800 }]);
+});
+
+test('adding money to an investment raises the balance and the graph from that day on', () => {
+  const i = { id: 'a', name: 'Roth', kind: 'ira', balance: 1000, history: [{ date: '2026-10-01', balance: 1000 }, { date: '2026-12-01', balance: 1100 }] };
+  i.balance = 1100;
+  E.addToBalance(i, 200, '2026-11-15');                                  // backdated deposit
+  assert.equal(i.balance, 1300);
+  assert.deepEqual(i.history, [{ date: '2026-10-01', balance: 1000 }, { date: '2026-11-15', balance: 1200 }, { date: '2026-12-01', balance: 1300 }]);
+  E.addToBalance(i, 50, '2026-12-01');                                   // same day as a point: adds to it
+  assert.deepEqual(i.history.slice(-1), [{ date: '2026-12-01', balance: 1350 }]); assert.equal(i.balance, 1350);
+});
+
 console.log(`\n${n} tests passed`);
