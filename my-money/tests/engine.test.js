@@ -541,4 +541,23 @@ test('paid with: a card purchase adds to what it owes, checking comes down, Paid
   E.updateSpend(st, g, { amount: 95 }); assert.equal(visa.owed, 0);
 });
 
+test('look ahead: buckets fill in order (dated first), growth pays loans off, recommendations from real numbers', () => {
+  const st = E.load({ ...E.defaultState() }); const T = '2026-12-08';
+  st.accounts.find(a => a.id === 'acct-ally').buckets = [{ id: 'v', name: 'Vacation', balance: 500, target: 3000 }, { id: 'r', name: 'Ring', balance: 0, target: 6000, date: '2027-12-01' }, { id: 'n', name: 'No target', balance: 50 }];
+  E.syncBuckets(st);
+  st.debts.push({ id: 'l', name: 'Loan', kind: 'student', owed: 9000, apr: 5.5, payment: 225, freq: 'monthly', due: '2026-12-20' });
+  const plan = E.bucketPlan(st, T, 500);
+  assert.deepEqual(plan.map(x => [x.name, x.date, x.onTrack]), [['Ring', '2027-12-01', true], ['Vacation', '2028-05-01', null]]);
+  assert.equal(plan[0].perMonthForDue, 500);
+  assert.deepEqual(E.bucketPlan(st, T, 0).map(x => x.date), [null, null]);
+  const g = E.growthPath(st, T, 10, { savePerMonth: 500, raise: 0 });
+  assert.equal(g.pts.length, 121); assert.equal(g.pts[0].date, T);
+  assert.equal(g.pts[12].cash, 550 + 12 * 500);   // cash now (both buckets) + a year of saving
+  const off = g.pts.findIndex(p => p.debt === 0); assert.ok(off > 12 && off < 60);
+  assert.ok(g.pts[120].cash > 550 + 120 * 500);                     // the loan's payment goes to savings once it's paid off
+  assert.ok(E.growthPath(st, T, 10, { savePerMonth: 500, raise: 3 }).pts[120].cash > g.pts[120].cash);
+  const recs = E.recommendations(st, T, { savePerMonth: 500 });
+  assert.ok(recs.some(r => /\+\$50 a month on Loan/.test(r.title)));
+});
+
 console.log(`\n${n} tests passed`);

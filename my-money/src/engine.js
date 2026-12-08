@@ -526,6 +526,110 @@ function burnDown(st, today) {
   return { start, end, total, n, days, ahead: r2(now.pace - now.spent) };
 }
 
+/* ---------- look ahead: an average month, your year, savings buckets, growth, and what to do next ---------- */
+const MO = 30.44;
+const mdy = d => ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+d.slice(5, 7) - 1] + ' ' + +d.slice(8, 10);
+/** An average month from what you really do: take-home, extra income (90-day average), bills, loans, investing, real spending. */
+function monthPicture(st, today) {
+  const b = budget(st, today), m = b.monthly, pace = spendingPace(st, today);
+  const extra = sum(extraBetween(st, addDays(today, -89), addDays(today, 1)), i => num(i.amount)) / 90 * MO;
+  const spending = pace.perDay * MO;
+  const out = m.bills + m.debt + m.invest + m.goals + spending;
+  return { income: m.income, extra, bills: m.bills, debt: m.debt, invest: m.invest + m.goals, spending, free: m.income + extra - out, pace, budget: b };
+}
+/** Your next 12 months, from the paycheck down: gross, taxes, pension, take-home, then where take-home goes. */
+function yearAhead(st, today) {
+  const mp = monthPicture(st, today), b = mp.budget, info = b.info, checks = b.checks;
+  const withGross = (info.recent && info.recent.length ? info.recent : info.list).filter(p => num(p.gross) > 0);
+  const pen = usualPension(st), taxUsual = sum((st.deductionTypes || []).filter(t => t.group === 'tax'), t => num(t.usual));
+  const grossCheck = withGross.length ? sum(withGross, p => num(p.gross)) / withGross.length : b.pay + pen + taxUsual;
+  const dedCheck = Math.max(0, grossCheck - b.pay), penCheck = Math.min(dedCheck, pen);
+  const y = v => r2(v * 12);
+  return { gross: r2(grossCheck * checks), taxes: r2((dedCheck - penCheck) * checks), pension: r2(penCheck * checks), takeHome: r2(b.pay * checks),
+    extra: y(mp.extra), bills: y(mp.bills), debt: y(mp.debt), invest: y(mp.invest), spending: y(mp.spending), save: y(mp.free), checks };
+}
+/** Every bucket (Ally's, or any account's), in your order, with what's left to its target. */
+const allBuckets = st => (st.accounts || []).flatMap(a => (a.buckets || []).map(b => ({ ...b, acct: a.name, acctId: a.id })));
+/**
+ * When each bucket with a target gets there, putting `perMonth` toward savings. Buckets with a date go first (soonest first),
+ * then the rest in your order; one gets the money until it's full, then the next. Dates past 50 years are null.
+ */
+function bucketPlan(st, today, perMonth) {
+  const list = allBuckets(st).filter(b => num(b.target) > 0).map((b, k) => ({ b, k, target: num(b.target), saved: num(b.balance), due: validDate(b.date) ? b.date : null }));
+  const order = list.slice().sort((x, y) => (x.due || '9999') < (y.due || '9999') ? -1 : (x.due || '9999') > (y.due || '9999') ? 1 : x.k - y.k);
+  const left = order.map(x => Math.max(0, x.target - x.saved)), when = order.map((x, i) => left[i] <= 0 ? today : null);
+  const pm = Math.max(0, num(perMonth));
+  for (let m = 1; m <= 600 && pm > 0 && when.some(w => !w); m++) {
+    let pool = pm;
+    for (let i = 0; i < order.length && pool > 0; i++) if (!when[i]) { const put = Math.min(pool, left[i]); left[i] -= put; pool -= put; if (left[i] <= 0.005) when[i] = monthStart(today, m); }
+  }
+  return order.map((x, i) => {
+    const monthsTo = x.due ? Math.max(1, Math.round(daysBetween(today, x.due) / MO)) : null, need = Math.max(0, x.target - x.saved);
+    return { id: x.b.id, acctId: x.b.acctId, name: x.b.name, saved: x.saved, target: x.target, need, due: x.due, date: when[i],
+      done: need <= 0, onTrack: x.due ? !!when[i] && when[i] <= x.due : null, perMonthForDue: monthsTo ? r2(need / monthsTo) : null };
+  });
+}
+/**
+ * Net worth month by month for `years`: you save `savePerMonth` (it grows with your raise), investments grow and get their contributions,
+ * the pension gets each paycheck's amount (also growing with your raise), and loans are paid down. When a loan is paid off,
+ * its payment goes to savings. Card balances are paid in full each month, so they stay where they are.
+ */
+function growthPath(st, today, years = 10, { raise = 3, savePerMonth } = {}) {
+  const mp = monthPicture(st, today), w = worth(st), pen = pension(st), checks = mp.budget.checks;
+  const save0 = savePerMonth === undefined ? Math.max(0, mp.free) : num(savePerMonth);
+  let cash = num(w.cash);
+  const invs = (st.investments || []).filter(i => i.id !== PENSION_ID).map(i => ({ bal: num(i.balance), r: Math.pow(1 + growthOf(i) / 100, 1 / 12) - 1, c: num(i.contrib) > 0 && i.autoContrib !== false ? num(i.contrib) * (FREQ[i.freq || 'monthly']?.perYear || 12) / 12 : 0 }));
+  let penBal = pen.total;
+  const penMonth = usualPension(st) * checks / 12;
+  const ls = loans(st).filter(d => num(d.owed) > 0).map(d => ({ owed: num(d.owed), r: num(d.apr) / 1200, pay: monthlyOf({ amount: d.payment, freq: d.freq || 'monthly' }) }));
+  const cardsOwed = sum(cards(st), c => num(c.owed));
+  const pts = [], snap = m => { const inv = sum(invs, i => i.bal), debt = sum(ls, l => l.owed) + cardsOwed; pts.push({ date: m ? monthStart(today, m) : today, m, cash: r2(cash), invest: r2(inv), pension: r2(penBal), debt: r2(debt), net: r2(cash + inv + penBal - debt) }); };
+  snap(0);
+  for (let m = 1; m <= years * 12; m++) {
+    const g = Math.pow(1 + num(raise) / 100, Math.floor((m - 1) / 12));
+    let freed = 0;
+    for (const l of ls) { if (l.owed <= 0) { freed += l.pay; continue; } const i = l.owed * l.r, p = Math.min(l.pay, l.owed + i); l.owed = Math.max(0, l.owed + i - p); }
+    cash += save0 * g + freed;   // you keep saving the same share as your pay grows
+    for (const i of invs) i.bal = i.bal * (1 + i.r) + i.c;
+    penBal += penMonth * g;
+    snap(m);
+  }
+  return { pts, save0, raise: num(raise) };
+}
+/** Short, specific things to do next, worked out from your numbers. Each: { title, text, tone ('good' | 'warn' | 'info') }. */
+function recommendations(st, today, { savePerMonth, raise = 3 } = {}) {
+  const out = [], mp = monthPicture(st, today), b = mp.budget, w = worth(st);
+  const essentials = mp.bills + mp.debt + mp.spending, save = savePerMonth === undefined ? Math.max(0, mp.free) : num(savePerMonth);
+  if (isSetUp(st) && mp.free < 0) out.push({ tone: 'warn', title: `You're short ${money(-mp.free, 0)} a month`, text: `On average you spend more than you bring in. Your spending averages ${money(mp.spending, 0)} a month; cutting ${money(-mp.free / MO, 0)} a day closes the gap.` });
+  // pace this pay period
+  if (isSetUp(st) && b.period.daysLeft > 0) {
+    const bd = burnDown(st, today);
+    if (bd.ahead < -5) out.push({ tone: 'warn', title: `${money(-bd.ahead, 0)} over an even pace`, text: `Keep it to ${money(Math.max(0, b.left) / Math.max(1, b.period.daysLeft), 0)} a day until payday on ${mdy(b.period.next)} to finish the pay period even.` });
+    else if (bd.ahead > 25) out.push({ tone: 'good', title: `${money(bd.ahead, 0)} under pace this pay period`, text: 'If it holds through payday, that extra can go straight to a bucket.' });
+  }
+  // emergency cushion
+  if (essentials > 0) {
+    const months = num(w.cash) / essentials, target = Math.round(essentials * 3 / 100) * 100;
+    if (months < 3) out.push({ tone: months < 1 ? 'warn' : 'info', title: `Cushion: ${months.toFixed(1)} months of costs`, text: `Three months of bills, loans and spending is about ${money(target, 0)}; you have ${money(w.cash, 0)} in cash.${save > 0 ? ` At ${money(save, 0)} a month you'd get there in about ${Math.max(1, Math.ceil((target - w.cash) / save))} month${Math.ceil((target - w.cash) / save) > 1 ? 's' : ''}.` : ''}` });
+    else out.push({ tone: 'good', title: `Cushion: ${months.toFixed(1)} months of costs`, text: 'More than three months covered. Extra cash can go to goals or investing.' });
+  }
+  // a loan: what an extra $50 a month does
+  const ls = loans(st).filter(d => num(d.owed) > 0 && num(d.payment) > 0).sort((x, y) => num(y.apr) - num(x.apr));
+  if (ls.length) {
+    const d = ls[0], pay = monthlyOf({ amount: d.payment, freq: d.freq || 'monthly' }), base = payoff(d.owed, d.apr, pay), more = payoff(d.owed, d.apr, pay + 50);
+    if (isFinite(base.months) && base.months - more.months >= 1) out.push({ tone: 'info', title: `+$50 a month on ${d.name}`, text: `Paid off ${base.months - more.months} months sooner${base.interest - more.interest >= 1 ? `, saving about ${money(base.interest - more.interest, 0)} in interest` : ''} (${num(d.apr)}% rate).` });
+  }
+  // a raise
+  if (mp.income > 0) out.push({ tone: 'info', title: `A ${num(raise)}% raise ≈ +${money(mp.income * num(raise) / 100, 0)} a month`, text: `Take-home goes from ${money(mp.income, 0)} to about ${money(mp.income * (1 + num(raise) / 100), 0)} a month. Saving all of it adds ${money(mp.income * num(raise) / 100 * 12, 0)} a year.` });
+  // investing a little
+  if (mp.free > 50) {
+    const amt = Math.max(25, Math.round(mp.free * 0.2 / 25) * 25), r = Math.pow(1.07, 1 / 12) - 1;
+    let v = 0; for (let m = 0; m < 120; m++) v = v * (1 + r) + amt;
+    out.push({ tone: 'info', title: `${money(amt, 0)} a month invested`, text: `At about 7% a year that's roughly ${money(v, 0)} in 10 years (${money(amt * 120, 0)} put in).` });
+  }
+  return out;
+}
+
 /* ---------- goals ---------- */
 function goalStatus(g, today, pay) {
   const target = num(g.target), saved = num(g.saved), per = num(g.perCheck);
@@ -875,4 +979,4 @@ function mergeStates(base, loc, rem, localWins) {
 
 function money(n, dp) { const neg = n < 0; const v = Math.abs(n); const s = v.toLocaleString('en-US', { minimumFractionDigits: dp ?? (v % 1 && v < 10000 ? 2 : 0), maximumFractionDigits: dp ?? (v < 10000 ? 2 : 0) }); return (neg ? '−$' : '$') + s; }
 
-if (typeof module !== 'undefined') module.exports = { CHECKING_ID, OTHER_VIA, spendPlaces, defaultVia, applySpend, updateSpend, cardPurchases, INVESTMENTS, defaultInvestments, ensureInvestments, setBalance, GOAL_CATS, spendingPace, goalMoney, goalSaved, emergencyTarget, planGoals, applyContributions, growthOf, projectInvestments, invSeries, ACCOUNTS, defaultAccounts, upgradeAccounts, hasBuckets, syncBuckets, payPlaces, defaultPayFrom, addToBalance, payCard, recordBalance, investHistory, foldPaidBack, extraBetween, collapseDeductions, TAX_ID, PEN_ID, LEGACY_DEDUCTIONS, parseQuick, guessCat, regulars, burnDown, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
+if (typeof module !== 'undefined') module.exports = { monthPicture, yearAhead, allBuckets, bucketPlan, growthPath, recommendations, CHECKING_ID, OTHER_VIA, spendPlaces, defaultVia, applySpend, updateSpend, cardPurchases, INVESTMENTS, defaultInvestments, ensureInvestments, setBalance, GOAL_CATS, spendingPace, goalMoney, goalSaved, emergencyTarget, planGoals, applyContributions, growthOf, projectInvestments, invSeries, ACCOUNTS, defaultAccounts, upgradeAccounts, hasBuckets, syncBuckets, payPlaces, defaultPayFrom, addToBalance, payCard, recordBalance, investHistory, foldPaidBack, extraBetween, collapseDeductions, TAX_ID, PEN_ID, LEGACY_DEDUCTIONS, parseQuick, guessCat, regulars, burnDown, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
