@@ -16,15 +16,37 @@ const BILL_CATS = { housing: 'Housing', utilities: 'Utilities', phone: 'Phone & 
 const DEBT_KINDS = { card: 'Credit card', student: 'Student loan', car: 'Car loan', personal: 'Personal loan', mortgage: 'Mortgage', other: 'Other' };
 const INVEST_KINDS = { pension: 'Pension', '401k': '401(k) / 403(b)', ira: 'IRA / Roth IRA', brokerage: 'Brokerage', hsa: 'HSA', crypto: 'Crypto', other: 'Other' };
 const CASH_KINDS = { checking: 'Checking', savings: 'Savings' };
-const DED_GROUPS = { tax: 'Taxes', health: 'Health insurance', retirement: 'Retirement', other: 'Other' };
-// [name, group, usual amount per paycheck] from your paystub
-const DEFAULT_DEDUCTIONS = [
+const DED_GROUPS = { tax: 'Taxes', retirement: 'Pension' };
+// The old itemized paystub list: only used to fill in missing usual amounts when older saved data is loaded.
+const LEGACY_DEDUCTIONS = [
   ['Federal W/T', 'tax', 139.06], ['FICA Medicare', 'tax', 29.88], ['FICA Social Security', 'tax', 127.74], ['New Jersey W/T', 'tax', 75.42],
   ['NJ Family Leave Ins.', 'tax', 5.23], ['NJ SDI', 'tax', 4.32], ['NJ SUI', 'tax', 2.84], ['NJ SUI (nr)', 'tax', 6.82],
   ['Horizon Direct Access 15', 'health', 213.23],
   ['Pension CI', 'retirement', 13.52], ['Pension PERS', 'retirement', 202.84], ['Pension PERS (back deduction)', 'retirement', 0], ['Pension XTRA CI', 'retirement', 0],
 ];
-const defaultDeductions = () => DEFAULT_DEDUCTIONS.map(([name, group, usual]) => ({ id: uid(), name, group, usual }));
+/** Two lines per paycheck: everything that isn't pension is lumped into Taxes. [id, name, group, usual per paycheck] */
+const TAX_ID = 'ded-tax', PEN_ID = 'ded-pension';
+const DEFAULT_DEDUCTIONS = [[TAX_ID, 'Taxes', 'tax', 604.54], [PEN_ID, 'Pension', 'retirement', 216.36]];
+const defaultDeductions = () => DEFAULT_DEDUCTIONS.map(([id, name, group, usual]) => ({ id, name, group, usual }));
+/**
+ * Fold an itemized deduction list (federal, FICA, state, health… and several pension lines) into Taxes + Pension.
+ * Paychecks keep their totals: each check's deductions are summed into the two lines. Ids are fixed so two
+ * devices that both upgrade still agree.
+ */
+function collapseDeductions(st) {
+  const types = st.deductionTypes || [], isPen = t => t.group === 'retirement';
+  const usual = f => r2(sum(types.filter(f), t => num(t.usual)));
+  const tax = { id: TAX_ID, name: 'Taxes', group: 'tax', usual: usual(t => !isPen(t)) };
+  const pen = { id: PEN_ID, name: 'Pension', group: 'retirement', usual: usual(isPen) };
+  const penIds = new Set(types.filter(isPen).map(t => t.id));
+  for (const p of st.paychecks || []) {
+    if (!p.deds || !Object.keys(p.deds).length) continue;
+    let t = 0, n = 0;
+    for (const [id, v] of Object.entries(p.deds)) if (penIds.has(id) || id === PEN_ID) n += num(v); else t += num(v);
+    p.deds = {}; if (t > 0) p.deds[TAX_ID] = r2(t); if (n > 0) p.deds[PEN_ID] = r2(n);
+  }
+  st.deductionTypes = [tax, pen];
+}
 /** The usual amount for each deduction: what a new paycheck starts with. */
 const usualDeds = st => Object.fromEntries(st.deductionTypes.filter(t => num(t.usual) > 0).map(t => [t.id, num(t.usual)]));
 /* ---------- pension: every retirement-group deduction is investing ---------- */
@@ -142,6 +164,8 @@ function defaultState() {
     ],
     goals: [],            // { id, name, target, saved, date, perCheck }
     spends: [],           // { id, date, amount, back (paid back to you), cat, note, at }
+    incomes: [],          // extra income on top of paychecks: { id, date, amount, name } (side work, gifts, refunds…)
+    dedV2: true,          // deductions are Taxes + Pension
     payer: 'Sidney',      // who usually pays you back
     limits: {},           // spending category -> monthly limit
     snapshots: [],        // { date, cash, invested, owe, net }
@@ -164,13 +188,14 @@ function load(raw) {
     st.view = 'spending';
     st.version = 2;
   }
-  for (const k of ['paychecks', 'bills', 'debts', 'investments', 'accounts', 'goals', 'spends', 'snapshots']) if (!Array.isArray(st[k])) st[k] = [];
+  for (const k of ['paychecks', 'bills', 'debts', 'investments', 'accounts', 'goals', 'spends', 'incomes', 'snapshots']) if (!Array.isArray(st[k])) st[k] = [];
   if (!st.payFreq) st.payFreq = 'auto';
   if (!Array.isArray(st.deductionTypes)) st.deductionTypes = defaultDeductions();
   for (const t of st.deductionTypes) if (t.usual === undefined) {
-    const d = DEFAULT_DEDUCTIONS.find(([n]) => n.toLowerCase() === String(t.name).toLowerCase());
+    const d = LEGACY_DEDUCTIONS.find(([n]) => n.toLowerCase() === String(t.name).toLowerCase());
     t.usual = d ? d[2] : 0;
   }
+  if (!raw.dedV2) { collapseDeductions(st); st.dedV2 = true; }
   if (!st.avgOver || +st.avgOver === 6) st.avgOver = 'all';   // every paycheck is the default (6 was the old one)
   if (!st.limits || typeof st.limits !== 'object') st.limits = {};
   if (!PAY_FREQ[st.pay.freq]) st.pay.freq = 'biweekly';
@@ -282,16 +307,21 @@ function budget(st, today) {
   const counted = partial < 1 ? st.started : period.start;       // purchases before you started aren't in this budget
   const spent = sum(st.spends.filter(s => s.date >= counted && s.date < period.next), yourShare);
   const spentToday = sum(st.spends.filter(s => s.date === today), yourShare);
-  const left = thisPeriod - spent;
+  const extra = r2(sum(extraBetween(st, counted, period.next), i => num(i.amount)));   // extra income lands straight in this period
+  const available = thisPeriod + extra;
+  const left = available - spent;
   const allowanceToday = (left + spentToday) / Math.max(1, period.daysLeft);
   const m = x => x * checks / 12;
   return {
-    pay, payNow, payIsActual: !!actual, info, checks, perCheck: { bills, debt, invest, goals }, spendable, spendableNow, thisPeriod, partial, period, spent, spentToday, left,
+    pay, payNow, payIsActual: !!actual, info, checks, perCheck: { bills, debt, invest, goals }, spendable, spendableNow, thisPeriod, extra, available, partial, period, spent, spentToday, left,
     allowanceToday, safeToday: allowanceToday - spentToday, perDay: spendable / Math.max(1, period.days),
     monthly: { income: m(pay), bills: m(bills), debt: m(debt), invest: m(invest), goals: m(goals), spending: m(spendable),
       payrollInvest: sum(st.investments.filter(i => i.payroll && i.id !== PENSION_ID), i => monthlyOf({ amount: i.contrib, freq: i.freq || 'monthly' })) + m(pension(st).usual) },
   };
 }
+
+/** Extra income logged in [from, to). */
+const extraBetween = (st, from, to) => (st.incomes || []).filter(i => validDate(i.date) && i.date >= from && i.date < to && num(i.amount) > 0);
 
 /* ---------- checking, day by day ---------- */
 /**
@@ -328,6 +358,7 @@ function events(st, from, to, b = null, today = from) {
   const info = payInfo(st), payday = (d, e) => { add(d, e); if (goals > 0) add(d, { type: 'goal', name: 'To goals', amount: -goals }); };
   for (const p of info.list) if (p.date >= from && p.date < to) payday(p.date, { type: 'pay', name: p.note ? `Paycheck · ${p.note}` : 'Paycheck', amount: num(p.amount), actual: true });
   if (isSetUp(st)) for (const d of paydays(info, from, to)) if (!info.last || d > info.last) payday(d, { type: 'pay', name: 'Expected paycheck', amount: info.amount, expected: true });
+  for (const i of extraBetween(st, from, to)) add(i.date, { type: 'extra', name: i.name || 'Extra income', amount: num(i.amount), id: i.id });
   for (const item of scheduled(st)) for (const d of repeats(item.freq, item.due, from, to)) add(d, { type: item.type, name: item.name, amount: -item.amount, id: item.id });
   for (const c of cards(st)) {
     const due = num(c.owed) > 0 && repeats('monthly', c.due, today, addDays(today, 40))[0];
@@ -419,7 +450,7 @@ function regulars(spends, today, n = 6) {
 /** This pay period, day by day: what you've spent so far against an even pace to payday. */
 function burnDown(st, today) {
   const b = budget(st, today), p = b.period;
-  const start = b.partial < 1 ? st.started : p.start, end = addDays(p.next, -1), total = Math.max(0, b.thisPeriod);
+  const start = b.partial < 1 ? st.started : p.start, end = addDays(p.next, -1), total = Math.max(0, b.available);
   const n = daysBetween(start, end) + 1, days = [];
   let cum = 0;
   for (let i = 0; i < n; i++) {
@@ -522,7 +553,7 @@ function parsePayTable(text) {
 
 /* ---------- merging two devices' copies ---------- */
 const VIEW_KEYS = ['view', 'range', 'calMonth', 'calDay', 'editLimits', 'updatedAt'];
-const ID_LISTS = ['paychecks', 'bills', 'debts', 'investments', 'accounts', 'goals', 'spends', 'deductionTypes'];
+const ID_LISTS = ['paychecks', 'bills', 'debts', 'investments', 'accounts', 'goals', 'spends', 'incomes', 'deductionTypes'];
 /** JSON with sorted keys, so two copies of the same data always compare equal. */
 function stable(v) {
   if (Array.isArray(v)) return '[' + v.map(stable).join(',') + ']';
@@ -563,4 +594,4 @@ function mergeStates(base, loc, rem, localWins) {
 
 function money(n, dp) { const neg = n < 0; const v = Math.abs(n); const s = v.toLocaleString('en-US', { minimumFractionDigits: dp ?? (v % 1 && v < 10000 ? 2 : 0), maximumFractionDigits: dp ?? (v < 10000 ? 2 : 0) }); return (neg ? '−$' : '$') + s; }
 
-if (typeof module !== 'undefined') module.exports = { parseQuick, guessCat, regulars, burnDown, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
+if (typeof module !== 'undefined') module.exports = { extraBetween, collapseDeductions, TAX_ID, PEN_ID, LEGACY_DEDUCTIONS, parseQuick, guessCat, regulars, burnDown, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
