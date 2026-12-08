@@ -353,3 +353,9 @@ textarea{font-family:ui-monospace,Menlo,monospace;font-size:16px;margin-top:10px
 .pay-row{display:flex;align-items:center;gap:12px;border-top:1px solid var(--line)}
 .pay-row .row{flex:1;min-width:0;border-top:0}
 .big-line + .pay-row{border-top:0}
+
+/* ---------- Ally buckets: indented under their account ---------- */
+.buckets{margin:-4px 0 6px 14px;padding-left:12px;border-left:2px solid var(--line2)}
+.buckets .row.bucket{min-height:48px;padding:9px 0}
+.buckets .row.bucket:first-child{border-top:0}
+.buckets .btn-ghost{padding-left:0}

@@ -158,10 +158,8 @@ function defaultState() {
     bills: [],            // { id, name, amount, back, freq, due, cat }
     debts: [],            // loans: { id, name, kind, owed, apr, payment, freq, due }; cards (kind 'card'): { id, name, kind, owed, due }, paid in full
     investments: [],      // { id, name, kind, balance, contrib, freq, due, payroll }
-    accounts: [
-      { id: uid(), name: 'Checking', kind: 'checking', balance: 0, updatedAt: 0 },
-      { id: uid(), name: 'Savings', kind: 'savings', balance: 0, updatedAt: 0 },
-    ],
+    accounts: defaultAccounts(), // { id, name, kind, balance, updatedAt, buckets? }: buckets = [{ id, name, balance, target }]
+    acctV2: true,         // the four PNC/Ally accounts
     goals: [],            // { id, name, target, saved, date, perCheck }
     spends: [],           // { id, date, amount, back (paid back to you), cat, note, at }
     incomes: [],          // extra income on top of paychecks: { id, date, amount, from (who), name (what for) }
@@ -172,6 +170,26 @@ function defaultState() {
     snapshots: [],        // { date, cash, invested, owe, net }
   };
 }
+
+/* ---------- cash accounts: PNC Checking, PNC Reserve, PNC Savings, Ally Savings (with buckets) ---------- */
+const ACCOUNTS = [['acct-pnc-checking', 'PNC Checking', 'checking'], ['acct-pnc-reserve', 'PNC Reserve', 'savings'], ['acct-pnc-savings', 'PNC Savings', 'savings'], ['acct-ally', 'Ally Savings', 'savings']];
+const defaultAccounts = () => ACCOUNTS.map(([id, name, kind]) => ({ id, name, kind, balance: 0, updatedAt: 0, ...(id === 'acct-ally' ? { buckets: [] } : {}) }));
+/**
+ * Older data had "Checking" and "Savings": they become PNC Checking and PNC Savings (balances kept),
+ * and any of the four that's missing is added. Ids are fixed so two devices that both upgrade agree.
+ */
+function upgradeAccounts(st) {
+  const byName = n => st.accounts.find(a => String(a.name).trim().toLowerCase() === n.toLowerCase());
+  const chk = byName('Checking'); if (chk && !byName('PNC Checking')) chk.name = 'PNC Checking';
+  const sav = byName('Savings'); if (sav && !byName('PNC Savings')) sav.name = 'PNC Savings';
+  for (const [id, name, kind] of ACCOUNTS) if (!byName(name) && !st.accounts.some(a => a.id === id)) st.accounts.push({ id, name, kind, balance: 0, updatedAt: 0 });
+  const ally = byName('Ally Savings'); if (ally && !Array.isArray(ally.buckets)) ally.buckets = [];
+  const order = ACCOUNTS.map(([, n]) => n.toLowerCase()), rank = a => { const i = order.indexOf(String(a.name).toLowerCase()); return i < 0 ? 99 : i; };
+  st.accounts.sort((a, b) => rank(a) - rank(b));
+}
+const hasBuckets = a => Array.isArray(a.buckets) && a.buckets.length > 0;
+/** An account with buckets is worth what its buckets add up to. */
+function syncBuckets(st) { for (const a of st.accounts || []) if (hasBuckets(a)) a.balance = r2(sum(a.buckets, b => num(b.balance))); }
 
 /** Accept a saved state (this version, or the earlier Daybook format). */
 function load(raw) {
@@ -198,6 +216,8 @@ function load(raw) {
   }
   if (!raw.dedV2) { collapseDeductions(st); st.dedV2 = true; }
   if (!raw.noBack) { foldPaidBack(st); st.noBack = true; }
+  if (!raw.acctV2) { upgradeAccounts(st); st.acctV2 = true; }
+  syncBuckets(st);
   if (!st.avgOver || +st.avgOver === 6) st.avgOver = 'all';   // every paycheck is the default (6 was the old one)
   if (!st.limits || typeof st.limits !== 'object') st.limits = {};
   if (!PAY_FREQ[st.pay.freq]) st.pay.freq = 'biweekly';
@@ -531,19 +551,34 @@ function debtSummary(st, today) {
 }
 
 /* ---------- paying off a credit card ---------- */
-/** The cash account a card payment comes out of: your first checking account, else the first account. */
-const payFrom = st => st.accounts.find(a => a.kind === 'checking') || st.accounts[0] || null;
 /**
- * Mark a card paid: what's owed goes to $0 and comes out of checking. Returns what to put back for undo.
- * `now` is a timestamp (the checking balance counts as just updated).
+ * Places a card payment can come from: each account, or each bucket of an account that has buckets.
+ * key is 'accountId' or 'accountId/bucketId'.
  */
-function payCard(st, id, now) {
-  const c = cards(st).find(x => x.id === id), acct = payFrom(st);
+const payPlaces = st => (st.accounts || []).flatMap(a => hasBuckets(a)
+  ? a.buckets.map(b => ({ key: a.id + '/' + b.id, label: `${a.name} · ${b.name}`, balance: num(b.balance) }))
+  : [{ key: a.id, label: a.name, balance: num(a.balance) }]);
+/** Where a payment comes from unless you pick: the last place you used, else PNC Reserve, else the first. */
+const defaultPayFrom = st => { const keys = payPlaces(st).map(p => p.key); return keys.includes(st.cardFrom) ? st.cardFrom : keys.includes('acct-pnc-reserve') ? 'acct-pnc-reserve' : keys[0] || ''; };
+/**
+ * Mark a card paid from an account (or one of its buckets): what's owed goes to $0 and that amount comes out of it.
+ * Returns what's needed to undo. `now` is a timestamp (that balance counts as just updated).
+ */
+function payCard(st, id, now, from = defaultPayFrom(st)) {
+  const c = cards(st).find(x => x.id === id);
   if (!c || !(num(c.owed) > 0)) return null;
-  const amount = r2(num(c.owed)), undo = { owed: c.owed, balance: acct ? acct.balance : 0, updatedAt: acct ? acct.updatedAt : 0 };
-  c.owed = 0; c.paidAt = now;
-  if (acct) { acct.balance = r2(num(acct.balance) - amount); acct.updatedAt = now; }
-  return { amount, card: c, account: acct, undo: () => { c.owed = undo.owed; delete c.paidAt; if (acct) { acct.balance = undo.balance; acct.updatedAt = undo.updatedAt; } } };
+  const [aid, bid] = String(from || '').split('/'), acct = st.accounts.find(a => a.id === aid) || null;
+  const bucket = acct && bid ? (acct.buckets || []).find(b => b.id === bid) || null : null;
+  if (acct && bid && !bucket) return null;
+  const amount = r2(num(c.owed)), before = clone({ owed: c.owed, acct, bucket, cardFrom: st.cardFrom });
+  c.owed = 0; c.paidAt = now; st.cardFrom = from;
+  if (bucket) bucket.balance = r2(num(bucket.balance) - amount);
+  if (acct) { if (bucket) syncBuckets(st); else acct.balance = r2(num(acct.balance) - amount); acct.updatedAt = now; }
+  return { amount, card: c, account: acct, bucket, undo: () => {
+    c.owed = before.owed; delete c.paidAt; st.cardFrom = before.cardFrom;
+    if (bucket) bucket.balance = before.bucket.balance;
+    if (acct) { acct.balance = before.acct.balance; acct.updatedAt = before.acct.updatedAt; }
+  } };
 }
 
 /* ---------- investments over time ---------- */
@@ -662,4 +697,4 @@ function mergeStates(base, loc, rem, localWins) {
 
 function money(n, dp) { const neg = n < 0; const v = Math.abs(n); const s = v.toLocaleString('en-US', { minimumFractionDigits: dp ?? (v % 1 && v < 10000 ? 2 : 0), maximumFractionDigits: dp ?? (v < 10000 ? 2 : 0) }); return (neg ? '−$' : '$') + s; }
 
-if (typeof module !== 'undefined') module.exports = { addToBalance, payFrom, payCard, recordBalance, investHistory, foldPaidBack, extraBetween, collapseDeductions, TAX_ID, PEN_ID, LEGACY_DEDUCTIONS, parseQuick, guessCat, regulars, burnDown, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
+if (typeof module !== 'undefined') module.exports = { ACCOUNTS, defaultAccounts, upgradeAccounts, hasBuckets, syncBuckets, payPlaces, defaultPayFrom, addToBalance, payCard, recordBalance, investHistory, foldPaidBack, extraBetween, collapseDeductions, TAX_ID, PEN_ID, LEGACY_DEDUCTIONS, parseQuick, guessCat, regulars, burnDown, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
