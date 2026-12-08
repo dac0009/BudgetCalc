@@ -426,3 +426,9 @@ textarea{font-family:ui-monospace,Menlo,monospace;font-size:16px;margin-top:10px
 .rec b{font-weight:650}.rec p{margin:3px 0 0;font-size:13px;color:var(--muted);line-height:1.4}
 .rec.good{border-left-color:var(--t-invest)}.rec.warn{border-left-color:var(--bad)}.rec.info{border-left-color:var(--gold)}
 .ah-raise input.slider{border:0;background:transparent;padding:0;height:28px;box-shadow:none}
+/* sign-in first */
+body.gated #view{max-width:520px!important;margin:0 auto!important;padding-top:max(32px,env(safe-area-inset-top));flex-direction:column!important;flex-wrap:nowrap!important}
+body.gated #view > *{width:100%}
+body.gated .bnav,body.gated #fab{display:none}
+.gate .hero-num{font-size:30px;line-height:1.15;letter-spacing:-.02em}
+#adBody{font:inherit;resize:vertical}
