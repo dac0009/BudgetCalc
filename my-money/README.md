@@ -1,17 +1,19 @@
 # My Money
 
-A personal budget for the phone: how much is left until payday, where it went, what's due, and what you're building. One static page, no server, no accounts. Data lives in the browser under `localStorage['mymoney-v1']` on each device.
+A personal budget for your phone or computer: how much is left until payday, where it went, what's due, and what you're building. One static page, no server, no accounts. Data lives in the browser under `localStorage['mymoney-v1']` on each device.
 
 ## Tabs
 
 | Tab | What's on it |
 |---|---|
-| **Today** | Money left this pay period (tap it for the math), how much is spent, per day left and safe to spend today, spending vs. an even pace to payday, type-to-add (`23 chipotle`, `200 costco half`), one-tap regulars, where it went by category, purchases |
+| **Today** | Money left this pay period (tap it for the math), how much is spent, per day left and safe to spend today, spending vs. an even pace to payday, log a purchase (what, amount, category, date), one-tap regulars, where it went by category, purchases |
 | **Income** | Average paycheck, extra income, every paycheck as a bar, where a typical check goes (take-home, taxes, pension), all paychecks, pay schedule, usual taxes and pension |
 | **Bills** | Everything due in the next 30 days on a timeline with paydays and extra income, month calendar with projected checking, bills, cards & loans |
 | **Stash** | Net worth over time, pension, cash, investments, goals |
-| **Settings** | Theme (Midnight, Graphite, Navy & Gold, Porcelain, Sand, Mono, or match the phone), who pays you back, checking minimum, backup download and restore |
-| **+** | Spent, Paycheck, Extra income, or Paid back |
+| **Settings** | Theme (Midnight, Graphite, Navy & Gold, Porcelain, Sand, Mono, or match the device), checking minimum, backup download and restore |
+| **+** | Purchase, Extra income (from who, how much, what for), or Paycheck |
+
+On a computer the tabs move to a sidebar and cards sit in two columns.
 
 Tap any row to edit it. Tap or drag any chart for exact numbers.
 
@@ -19,7 +21,8 @@ Tap any row to edit it. Tap or drag any chart for exact numbers.
 
 - **Left this pay period**: this pay period's paycheck (the real one once logged, otherwise the average of your paychecks) minus bills (your share), loan payments, investing from checking and goals, all averaged per paycheck. Add any extra income logged this period and subtract what you've spent. **Safe to spend today** divides that by the days to payday, then takes off today's spending.
 - **Pay frequency** is read from paycheck dates. Amounts vary with overtime, so the average uses every logged check by default.
-- **Paid back** (`back`) comes off a purchase or bill: only your share counts.
+- **No more "paid back".** Money someone gives you is extra income. Older paid-back amounts on purchases became extra income from that person on the same day; a bill someone paid part of keeps just your share. Money left doesn't change.
+- **This pay period counts in full** once its paycheck is logged, even on a device where you just started using the app.
 - **Credit cards** are paid in full: just what's owed and when. No interest math.
 - **Extra income** (side work, gifts, refunds) lands in the pay period it arrives in. It doesn't change your paychecks or their average.
 - **Deductions are two lines: Taxes and Pension.** Taxes covers everything that isn't pension (federal, state, FICA, health). Older itemized data is folded into these two on load, keeping each check's totals.
