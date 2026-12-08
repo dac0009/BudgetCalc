@@ -1024,6 +1024,7 @@ document.addEventListener('click', async ev => {
       S = defaultState(); seedPaychecks(S); persist(); render(); toast(inAcct ? 'Signed out and erased this device' : 'Started over'); return;
     }
     case 'syncNow': syncNow(); return;
+    case 'restoreBefore': if (!await confirmSheet('Add back everything this device had before you signed in? Nothing in your account is removed.', 'Add it back')) return; toast(restoreBeforeSignIn() ? 'Added back and syncing' : 'Nothing to add back'); return;
     case 'signOut': signOut(); toast('Signed out. Your data stays on this device.'); return;
   }
 });
