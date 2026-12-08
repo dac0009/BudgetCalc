@@ -43,6 +43,7 @@ const IC = {
   overview: svg('<path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/>'),
   today: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>'),
   pay: svg('<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v5M18 9.5v5"/>'),
+  admin: svg('<circle cx="12" cy="8" r="3.5"/><path d="M4.5 20c1.2-3.6 4-5.5 7.5-5.5s6.3 1.9 7.5 5.5"/><path d="M17.5 3.5l1 1.8 2 .3-1.5 1.4.4 2-1.9-1-1.9 1 .4-2-1.5-1.4 2-.3z"/>'),
   bills: svg('<rect x="3" y="4.5" width="18" height="16.5" rx="2.5"/><path d="M8 2.5v4M16 2.5v4M3 10h18M8 14.5h2M14 14.5h2M8 17.5h2"/>'),
   ahead: svg('<path d="M3 17.5l5.5-5.5 4 4L21 7.5"/><path d="M15 7.5h6v6"/>'),
   stash: svg('<path d="M2.5 20 9 9.5l4 6 3-4.5 5.5 9z"/><circle cx="17.5" cy="5" r="2"/>'),
@@ -57,12 +58,17 @@ const TYPE_LABEL = { pay: 'Payday', extra: 'Extra income', bill: 'Bill', debt: '
 let AFTER = [];
 function render() {
   T = todayISO();
+  const gate = typeof syncReady === 'function' && syncReady() && !signedIn();
+  document.body.classList.toggle('gated', gate);
+  if (gate) { $('#bnav').innerHTML = ''; $('#fab').innerHTML = ''; $('#top').innerHTML = ''; $('#view').innerHTML = vGate(); return; }
+  const admin = typeof Sync !== 'undefined' && Sync.admin;
+  if (admin) { NAV.admin = 'Admin'; VIEWS.admin = vAdmin; } else { delete NAV.admin; delete VIEWS.admin; }
   if (applyContributions(S, T)) persist();
   if (ALIAS[S.view]) S.view = ALIAS[S.view];
   if (!VIEWS[S.view]) S.view = 'today';
   const tab = k => `<button data-act="nav" data-v="${k}" ${S.view === k ? 'aria-current="page"' : ''}>${IC[k]}<span>${NAV[k]}</span></button>`;
   $('#bnav').innerHTML = Object.keys(NAV).map(tab).join('');
-  $('#fab').innerHTML = S.view === 'settings' ? '' : `<button class="fab" data-act="add" aria-label="Add a purchase or income">${IC.plus}</button>`;
+  $('#fab').innerHTML = S.view === 'settings' || S.view === 'admin' ? '' : `<button class="fab" data-act="add" aria-label="Add a purchase or income">${IC.plus}</button>`;
   $('#top').innerHTML = `<div><p class="date">${fmt(T, { weekday: 'long', month: 'long', day: 'numeric' })}</p><h1>${S.view === 'ahead' ? 'Look ahead' : NAV[S.view]}</h1></div>`;
   AFTER = [];
   $('#view').innerHTML = VIEWS[S.view]();
@@ -1020,11 +1026,13 @@ document.addEventListener('click', async ev => {
     case 'reset': {
       const inAcct = signedIn();
       if (!await confirmSheet(inAcct ? 'Sign out and erase what’s on this device? Your account keeps its copy.' : 'Erase everything on this device? Download a backup first.', 'Erase')) return;
-      if (inAcct) signOut();   // first, so the empty copy is never synced over your account's
+      if (inAcct) await signOut();   // first, so the empty copy is never synced over your account's
       S = defaultState(); seedPaychecks(S); persist(); render(); toast(inAcct ? 'Signed out and erased this device' : 'Started over'); return;
     }
     case 'syncNow': syncNow(); return;
-    case 'signOut': signOut(); toast('Signed out. Your data stays on this device.'); return;
+    case 'restoreBefore': if (!await confirmSheet('Add back everything this device had before you signed in? Nothing in your account is removed.', 'Add it back')) return; toast(restoreBeforeSignIn() ? 'Added back and syncing' : 'Nothing to add back'); return;
+    case 'signOut': await signOut(); toast('Signed out. Your data is safe in your account.'); return;
+    case 'adminReload': case 'adminCopy': case 'adminCsv': case 'adminMail': adminAction(act); return;
   }
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && todayISO() !== T) render(); });
