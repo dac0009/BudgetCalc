@@ -245,6 +245,8 @@ button.hero-num:active{opacity:.8}
 .hero .chart .cross{stroke:var(--hero-ink)}.hero .chart .mark{fill:var(--hero-ink)}.hero .chart .now{stroke:var(--hero-ink)}
 .hero .chart .tip{background:var(--card);color:var(--ink);border-color:var(--line2)}
 .chart.inv .line{stroke:var(--t-invest)}.chart.inv .g0{stop-color:var(--t-invest)}.chart.inv .g1{stop-color:var(--t-invest)}.chart.inv .mark{stroke:var(--t-invest)}
+/* every investment graph matches the pension: one color for investing */
+:is(.invest,.invest-one) .chart .line,:is(.invest,.invest-one) .chart .proj{stroke:var(--t-invest)}:is(.invest,.invest-one) .chart .g0,:is(.invest,.invest-one) .chart .g1{stop-color:var(--t-invest)}:is(.invest,.invest-one) .chart .now{fill:var(--t-invest)}:is(.invest,.invest-one) .chart .mark{stroke:var(--t-invest)}
 .chart .tl{stroke:var(--card);stroke-width:1.5}
 .hero .chart .tl{stroke:var(--hero-ink);stroke-opacity:.5}
 .chart .tl.extra{fill:var(--t-extra)}.chart .tl.bill{fill:var(--t-bill)}.chart .tl.card{fill:var(--t-card)}.chart .tl.debt{fill:var(--t-debt)}.chart .tl.invest{fill:var(--t-invest)}
@@ -269,8 +271,6 @@ button.hero-num:active{opacity:.8}
 .cd .dots i.sp{background:var(--muted);opacity:.6}
 
 /* ---------- pension ---------- */
-.pension{border-color:color-mix(in srgb,var(--t-invest) 40%,var(--line))}
-.pension .big-num{color:var(--t-invest)}
 
 
 /* ---------- sheets ---------- */
@@ -375,6 +375,9 @@ textarea{font-family:ui-monospace,Menlo,monospace;font-size:16px;margin-top:10px
 .kv-row span{background:var(--card2);border-radius:var(--r-m);padding:9px 11px}
 .kv-row small{display:block;font-size:11px;color:var(--muted)}
 .kv-row b{font-size:18px;font-weight:650;letter-spacing:-.02em}
+.inv-parts{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+.inv-parts small{display:block;font-size:11px;color:var(--muted)}
+.inv-parts b{font-size:14px;font-weight:600}
 .invest-one .btns{margin-top:6px}
 .hint.span{margin:0 4px}
 #view > .col > .hint.span{margin-top:-6px}
@@ -414,7 +417,7 @@ textarea{font-family:ui-monospace,Menlo,monospace;font-size:16px;margin-top:10px
 <nav class="bnav" id="bnav" aria-label="Sections"></nav>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>
-const APP_VERSION = 'v22';
+const APP_VERSION = 'v23';
 /* ===== My Money engine: pure functions, no DOM. Dates are local 'YYYY-MM-DD' strings. ===== */
 const PAY_FREQ = {
   weekly:      { label: 'Weekly',                          perYear: 52 },
@@ -574,7 +577,8 @@ function defaultState() {
     buffer: 200,          // keep at least this in checking
     bills: [],            // { id, name, amount, back, freq, due, cat }
     debts: [],            // loans: { id, name, kind, owed, apr, payment, freq, due }; cards (kind 'card'): { id, name, kind, owed, due }, paid in full
-    investments: [],      // { id, name, kind, balance, contrib, freq, due, payroll }
+    investments: defaultInvestments(), // { id, name, kind, balance, contrib, freq, due, payroll, history }
+    invV3: true,          // Robinhood, NYL and Crypto blocks
     accounts: defaultAccounts(), // { id, name, kind, balance, updatedAt, buckets? }: buckets = [{ id, name, balance, target }]
     acctV2: true,         // the four PNC/Ally accounts
     goals: [],            // { id, name, target, saved, date, perCheck }
@@ -608,6 +612,24 @@ const hasBuckets = a => Array.isArray(a.buckets) && a.buckets.length > 0;
 /** An account with buckets is worth what its buckets add up to. */
 function syncBuckets(st) { for (const a of st.accounts || []) if (hasBuckets(a)) a.balance = r2(sum(a.buckets, b => num(b.balance))); }
 
+/* ---------- investment blocks: Robinhood, NYL and Crypto are always there ---------- */
+const INVESTMENTS = [['inv-robinhood', 'Robinhood', 'brokerage', /robin\s*hood/i], ['inv-nyl', 'NYL', 'other', /\bnyl\b|new york life/i], ['inv-crypto', 'Crypto', 'crypto', /crypto|coinbase|bitcoin|btc/i]];
+const blankInv = (id, name, kind) => ({ id, name, kind, balance: 0, recurring: false, contrib: 0, freq: 'monthly', due: '', payroll: false, growth: 0, updatedAt: 0, history: [] });
+const defaultInvestments = () => INVESTMENTS.map(([id, name, kind]) => blankInv(id, name, kind));
+/**
+ * Make sure the Robinhood, NYL and Crypto blocks exist. One you already have (matched by name, or a crypto-kind account)
+ * is kept as it is; a missing one is added at $0. Those three come first, in that order. Ids are fixed so two devices agree.
+ */
+function ensureInvestments(st) {
+  const list = st.investments, taken = new Set();
+  for (const [id, name, kind, re] of INVESTMENTS) {
+    const have = list.find(i => !taken.has(i) && i.id !== PENSION_ID && (i.id === id || re.test(String(i.name)) || (kind === 'crypto' && i.kind === 'crypto')));
+    if (have) taken.add(have); else { const n = blankInv(id, name, kind); list.push(n); taken.add(n); }
+  }
+  const rank = i => { const k = INVESTMENTS.findIndex(([id, , , re]) => i.id === id || re.test(String(i.name)) || (id === 'inv-crypto' && i.kind === 'crypto')); return k < 0 ? 99 : k; };
+  st.investments = list.map((i, k) => [i, k]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([i]) => i);
+}
+
 /** Accept a saved state (this version, or the earlier Daybook format). */
 function load(raw) {
   if (!raw || typeof raw !== 'object' || !raw.pay || !Array.isArray(raw.spends)) return null;
@@ -634,6 +656,7 @@ function load(raw) {
   if (!raw.dedV2) { collapseDeductions(st); st.dedV2 = true; }
   if (!raw.noBack) { foldPaidBack(st); st.noBack = true; }
   if (!raw.acctV2) { upgradeAccounts(st); st.acctV2 = true; }
+  if (!raw.invV3) { ensureInvestments(st); st.invV3 = true; }
   syncBuckets(st);
   if (!st.avgOver || +st.avgOver === 6) st.avgOver = 'all';   // every paycheck is the default (6 was the old one)
   if (!st.limits || typeof st.limits !== 'object') st.limits = {};
@@ -1118,6 +1141,16 @@ function recordBalance(i, date) {
   h.push({ date, balance: r2(num(i.balance)) });
   i.history = h.sort((a, b) => a.date < b.date ? -1 : 1);
 }
+/**
+ * Set what an investment was worth on a day. Today (or a day after every recorded one) changes the balance;
+ * an earlier day only fills in the graph's past, and the balance now stays as it is.
+ */
+function setBalance(i, amount, date) {
+  const later = (i.history || []).some(x => x.date > date);
+  if (later) { const keep = i.balance; i.balance = r2(num(amount)); recordBalance(i, date); i.balance = keep; }
+  else { i.balance = r2(num(amount)); recordBalance(i, date); }
+  return !later;
+}
 /** Put money into an investment on a day: the balance and every later point on its history go up by that much. */
 function addToBalance(i, amount, date) {
   const a = r2(num(amount));
@@ -1132,12 +1165,15 @@ function addToBalance(i, amount, date) {
  * Your investments (not the pension) added up on every day any balance changed, through today.
  * Each investment counts at its latest recorded balance as of that day.
  */
-function investHistory(st, today) {
+function investHistory(st, today, withPension = false) {
   const invs = (st.investments || []).filter(i => i.id !== PENSION_ID);
-  const dates = [...new Set(invs.flatMap(i => (i.history || []).map(x => x.date)))].filter(d => d <= today).sort();
+  const pts = withPension ? pension(st).points : [];
+  const dates = [...new Set([...invs.flatMap(i => (i.history || []).map(x => x.date)), ...pts.map(p => p.date)])].filter(d => d <= today).sort();
   if (!dates.length) return [];
   if (dates[dates.length - 1] !== today) dates.push(today);
-  return dates.map(d => ({ date: d, total: r2(sum(invs, i => { const h = (i.history || []).filter(x => x.date <= d); return h.length ? num(h[h.length - 1].balance) : 0; })) }));
+  const before = withPension ? Math.max(0, num(st.pensionBefore)) : 0;
+  const penAt = d => { const p = pts.filter(x => x.date <= d); return p.length ? p[p.length - 1].total : before; };
+  return dates.map(d => ({ date: d, total: r2(sum(invs, i => { const h = (i.history || []).filter(x => x.date <= d); return h.length ? num(h[h.length - 1].balance) : 0; }) + (withPension ? penAt(d) : 0)) }));
 }
 
 /* ---------- net worth ---------- */
@@ -1227,7 +1263,7 @@ function mergeStates(base, loc, rem, localWins) {
 
 function money(n, dp) { const neg = n < 0; const v = Math.abs(n); const s = v.toLocaleString('en-US', { minimumFractionDigits: dp ?? (v % 1 && v < 10000 ? 2 : 0), maximumFractionDigits: dp ?? (v < 10000 ? 2 : 0) }); return (neg ? '−$' : '$') + s; }
 
-if (typeof module !== 'undefined') module.exports = { GOAL_CATS, spendingPace, goalMoney, goalSaved, emergencyTarget, planGoals, applyContributions, growthOf, projectInvestments, invSeries, ACCOUNTS, defaultAccounts, upgradeAccounts, hasBuckets, syncBuckets, payPlaces, defaultPayFrom, addToBalance, payCard, recordBalance, investHistory, foldPaidBack, extraBetween, collapseDeductions, TAX_ID, PEN_ID, LEGACY_DEDUCTIONS, parseQuick, guessCat, regulars, burnDown, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
+if (typeof module !== 'undefined') module.exports = { INVESTMENTS, defaultInvestments, ensureInvestments, setBalance, GOAL_CATS, spendingPace, goalMoney, goalSaved, emergencyTarget, planGoals, applyContributions, growthOf, projectInvestments, invSeries, ACCOUNTS, defaultAccounts, upgradeAccounts, hasBuckets, syncBuckets, payPlaces, defaultPayFrom, addToBalance, payCard, recordBalance, investHistory, foldPaidBack, extraBetween, collapseDeductions, TAX_ID, PEN_ID, LEGACY_DEDUCTIONS, parseQuick, guessCat, regulars, burnDown, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
 
 </script>
 <script>
@@ -1395,11 +1431,19 @@ function drawArea(box, pts, { step = false, cls = '', label } = {}) {
 /** Balance over time like the pension: recorded (solid steps) and where it's headed (dashed), with exact numbers on tap. */
 function drawGrowth(box, hist, proj, { cls = '' } = {}) {
   if (!box) return;
+  if (hist.length === 1 && !proj.length) {   // one balance so far: a flat line through today, like a pension with one check
+    const p = hist[0], W = widthOf(box), H = 130, Tp = 12, B = 18, yv = Tp + (H - Tp - B) * .45;
+    box.innerHTML = svgEl(W, H, `<defs><linearGradient id="gg${cls}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="g0"/><stop offset="1" class="g1"/></linearGradient></defs>
+      <path d="M2,${yv} H${W - 2} V${H - B} H2Z" fill="url(#gg${cls})" class="area"/><path d="M2,${yv} H${W - 2}" class="line"/><circle cx="${W - 2}" cy="${yv}" r="4" class="now"/>
+      <text x="1" y="${H - 3}" class="lbl">${p.date === T ? 'Set today' : 'Since ' + shortDate(p.date)}</text><text x="${W - 1}" y="${H - 3}" text-anchor="end" class="lbl">Today</text>`);
+    box.classList.add(...(cls ? [cls] : []));
+    return;
+  }
   const all = [...hist, ...proj];
   if (all.length < 2) { box.innerHTML = '<p class="hint">Add a balance to see it grow.</p>'; return; }
   const W = widthOf(box), H = 130, Tp = 12, B = 18, t0 = parse(all[0].date).getTime(), t1 = parse(all[all.length - 1].date).getTime();
   const vals = all.map(p => p.total), lo0 = Math.min(...vals), hi0 = Math.max(...vals), pad = (hi0 - lo0) * .15 || Math.abs(hi0) * .05 || 100;
-  const lo = Math.max(0, lo0 - pad), hi = hi0 + pad * .6;
+  const lo = Math.min(0, lo0), hi = hi0 + (hi0 - lo) * .12 || 100;   // from $0 up, like the pension
   const x = p => 2 + (parse(p.date).getTime() - t0) / (t1 - t0 || 1) * (W - 4), y = v => Tp + (H - Tp - B) * (hi - v) / (hi - lo || 1);
   let d = hist.length ? `M${x(hist[0])},${y(hist[0].total)}` : '';
   hist.slice(1).forEach(p => { d += ` H${x(p)} V${y(p.total)}`; });
@@ -1658,13 +1702,19 @@ function vStash() {
 /** How much of the estimate to draw: as many months ahead as there's history behind (3 to 12), so the real part isn't squeezed. */
 const ahead = (hist, proj) => proj.slice(0, Math.min(12, Math.max(3, hist.length ? Math.ceil(daysBetween(hist[0].date, T) / 30.44) : 3)));
 function investCards() {
-  const invs = S.investments.filter(i => i.id !== PENSION_ID), pn = pension(S);
-  const total = invs.reduce((t, i) => t + (+i.balance || 0), 0), ih = investHistory(S, T), proj = projectInvestments(invs, T, 12);
-  const yearOut = proj.length ? proj[proj.length - 1].total : total, perMonth = invs.reduce((t, i) => t + (isRecurring(i) && i.autoContrib !== false ? monthlyOf({ amount: i.contrib, freq: i.freq || 'monthly' }) : 0), 0);
+  const invs = S.investments.filter(i => i.id !== PENSION_ID), pn = pension(S), info = payInfo(S), pf = info.freq && FREQ[info.freq] ? info.freq : 'biweekly';
+  // the pension counts here too: what you've put in, plus each paycheck's amount ahead (no market growth guessed)
+  const penInv = { balance: pn.total, contrib: pn.usual, freq: pf, growth: 0 };
+  const total = pn.total + invs.reduce((t, i) => t + (+i.balance || 0), 0), ih = investHistory(S, T, true), proj = projectInvestments([penInv, ...invs], T, 12);
+  const yearOut = proj.length ? proj[proj.length - 1].total : total;
+  const perMonth = monthlyOf({ amount: pn.usual, freq: pf }) + invs.reduce((t, i) => t + (isRecurring(i) && i.autoContrib !== false ? monthlyOf({ amount: i.contrib, freq: i.freq || 'monthly' }) : 0), 0);
+  const parts = [{ n: 'Pension', v: pn.total }, ...invs.map(i => ({ n: i.name, v: +i.balance || 0 }))];
   let h = `<section class="card invest"><div class="head"><h2>Total investments</h2>${addBtn('addInv')}</div>
-    <p class="big-num">${M0(total)}</p><p class="muted">${invs.length ? `${plural(invs.length, 'account')} · ${M0(total + pn.total)} with your pension` : 'Add your 401(k), IRA, brokerage or HSA.'}</p>
-    ${invs.length ? `${invs.length > 1 ? '<div class="chart" id="itotal"></div>' : ''}<div class="kv-row"><span><small>Putting in</small><b>${M0(perMonth)}/mo</b></span><span><small>In a year (est.)</small><b>${M0(yearOut)}</b></span></div>` : ''}</section>`;
-  if (invs.length > 1) AFTER.push(() => drawGrowth($('#itotal'), ih, ahead(ih, proj), { cls: 'it' }));
+    <p class="big-num">${M0(total)}</p><p class="muted">Pension and ${plural(invs.length, 'account')}</p>
+    <div class="chart" id="itotal"></div>
+    <div class="kv-row"><span><small>Putting in</small><b>${M0(perMonth)}/mo</b></span><span><small>In a year (est.)</small><b>${M0(yearOut)}</b></span></div>
+    <div class="inv-parts">${parts.map(x => `<span><small>${esc(x.n)}</small><b>${M0(x.v)}</b></span>`).join('')}</div></section>`;
+  AFTER.push(() => drawGrowth($('#itotal'), ih, ahead(ih, proj), { cls: 'it' }));
   invs.forEach((i, k) => {
     const rec = isRecurring(i) && +i.contrib > 0, hist = invSeries(i, T), first = hist[0], gain = first ? (+i.balance || 0) - first.total : 0;
     const pr = rec || growthOf(i) > 0 ? projectInvestments([i], T, 12) : [];
@@ -1674,12 +1724,13 @@ function investCards() {
     const est = pr.length ? `≈ ${M0(pr[pr.length - 1].total)} in a year at ${growthOf(i)}%/yr` : '';
     h += `<section class="card invest-one"><div class="head"><h2>${esc(i.name)}</h2><span class="tag">${INVEST_KINDS[i.kind] || 'Investment'}</span></div>
       <p class="big-num">${M(+i.balance || 0)}</p><p class="muted">${[since, est].filter(Boolean).join(' · ') || (i.updatedAt ? 'Updated ' + shortDate(iso(new Date(i.updatedAt))) : '')}</p>
-      <div class="chart" id="ic${k}"></div>
+      <div class="chart" id="ic${k}"></div>${hist.length < 2 ? `<p class="hint">${+i.balance ? 'To fill in the past, tap Update balance and pick an earlier date.' : 'Tap Update balance to set what’s in it.'}</p>` : ''}
       ${rec ? row(`data-edit="inv" data-id="${i.id}"`, 'Contribution', sched + (nx ? ` · next ${shortDate(nx)}` : ''), M(+i.contrib), 'edit') : ''}
       <div class="btns"><button class="btn" data-edit="inv" data-id="${i.id}">Update balance</button><button class="btn" data-act="addToInv" data-id="${i.id}">+ Add money</button></div></section>`;
-    AFTER.push(() => hist.length + pr.length > 1 ? drawGrowth($('#ic' + k), hist, ahead(hist, pr), { cls: 'i' + k }) : ($('#ic' + k).innerHTML = '<p class="hint">Update the balance on another day, or add money, and the graph starts.</p>'));
+    const pts = hist.length ? hist : [{ date: T, total: +i.balance || 0 }];
+    AFTER.push(() => drawGrowth($('#ic' + k), pts, ahead(pts, pr), { cls: 'i' + k }));
   });
-  if (invs.some(i => isRecurring(i) && +i.contrib > 0)) h += `<p class="hint span">Accounts you pay into on a schedule get that amount added on its dates, like your pension each payday, and a dashed estimate for the next year. The others are just a balance: update it whenever you check.</p>`;
+  h += `<p class="hint span">Update a balance whenever you check it. Pick an earlier date to fill in the past. Accounts you pay into on a schedule get that amount added on its dates, like your pension each payday, and a dashed estimate.</p>`;
   return h;
 }
 
@@ -1823,8 +1874,8 @@ const SCHEMA = {
   debt: { list: () => S.debts, title: d => isCard(d) ? 'Credit card' : 'Loan', rerender: 'kind',
     fields: d => isCard(d) ? [['owed', 'money', 'Owed now'], ['due', 'date', 'Next due date'], ['name', 'text', 'Name'], ['kind', 'select', 'Kind', DEBT_KINDS]]
       : [['owed', 'money', 'Still owe'], ['payment', 'money', 'Payment'], ['name', 'text', 'Name'], ['due', 'date', 'Next due'], ['freq', 'select', 'How often', FREQ], ['apr', 'pct', 'Interest rate %'], ['kind', 'select', 'Kind', DEBT_KINDS]] },
-  inv: { list: () => S.investments, title: 'Investment', rerender: ['payroll', 'recurring'],
-    fields: i => [['name', 'text', 'Name'], ['balance', 'money', 'Balance now'], ['kind', 'select', 'Kind', INV_KINDS],
+  inv: { list: () => S.investments, title: i => i.name || 'Investment', rerender: ['payroll', 'recurring'],
+    fields: i => [['balance', 'money', 'Balance'], ['asOf', 'date', 'As of'], ['name', 'text', 'Name'], ['kind', 'select', 'Kind', INV_KINDS],
       ['recurring', 'check', 'I put money in on a schedule'],
       ...(isRecurring(i) ? [['contrib', 'money', 'How much each time'], ['freq', 'select', 'How often', FREQ], ['payroll', 'check', 'Comes out of my paycheck'], ...(i.payroll ? [] : [['due', 'date', 'Next contribution']]),
         ['autoContrib', 'checkOn', 'Add it to the balance automatically'], ['growth', 'pct', 'Expected growth % a year (for the estimate)']] : [])] },
@@ -1858,6 +1909,7 @@ function editItem(kind, id, fresh) {
   if (kind === 'inv' && x.id === PENSION_ID) return pensionUsualSheet();
   const work = clone(x), title = typeof sc.title === 'function' ? sc.title(work) : sc.title;
   if (kind === 'inv' && work.recurring === undefined) work.recurring = isRecurring(work);
+  if (kind === 'inv') work.asOf = T;
   sheet({ title: fresh ? `New ${title.toLowerCase()}` : title, action: fresh ? 'Add' : 'Save', body: `<div class="fields" data-fields>${fieldsHTML(kind, work)}</div>`,
     onOpen: f => {
       focusIn(f, fresh && kind !== 'income' ? '[name=name]' : 'input[type=number]');
@@ -1866,7 +1918,11 @@ function editItem(kind, id, fresh) {
     onSave: f => {
       readFields(kind, work, f);
       if (kind === 'acct' && +work.balance !== +x.balance) work.updatedAt = Date.now();
-      if (kind === 'inv' && (fresh || +work.balance !== +x.balance)) { work.updatedAt = Date.now(); recordBalance(work, T); }
+      let past = false;
+      if (kind === 'inv') {
+        const d = validDate(work.asOf) && work.asOf <= T ? work.asOf : T; delete work.asOf;
+        if (fresh || +work.balance !== +x.balance || d !== T) { const entered = +work.balance; work.balance = +x.balance || 0; past = !setBalance(work, entered, d); if (!past) work.updatedAt = Date.now(); }
+      }
       if (kind === 'inv') {
         work.contribThrough = T;   // contributions count from tomorrow on
         if (!work.recurring) { work.contrib = 0; work.payroll = false; work.growth = 0; }   // just a balance: nothing scheduled, no estimate
@@ -1875,7 +1931,7 @@ function editItem(kind, id, fresh) {
       if (!work.name) work.name = typeof sc.title === 'function' ? sc.title(work) : sc.title;
       Object.assign(x, work);
       if (fresh) sc.list().push(x);
-      persist(); render(); toast(fresh ? `Added ${x.name}` : 'Saved');
+      persist(); render(); toast(fresh ? `Added ${x.name}` : past ? 'Added to the graph · balance now unchanged' : 'Saved');
     },
     onDelete: fresh || sc.noDelete ? null : () => { const l = sc.list(); l.splice(l.indexOf(x), 1); persist(); render(); toast(`Deleted ${x.name}`); },
   });
