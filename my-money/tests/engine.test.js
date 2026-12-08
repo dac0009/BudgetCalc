@@ -176,46 +176,56 @@ test('calendar shows logged paychecks on their real dates and expected ones afte
   assert.equal(dec.events[0].name, 'Expected paycheck'); assert.equal(f(dec.events[0].amount), f(E.payInfo(st).amount));
 });
 
-test('deductions: your list is built in, and averages come from paychecks with detail', () => {
+test('deductions: just Taxes and Pension, averaged from paychecks with detail', () => {
   const st = logged();
-  assert.equal(st.deductionTypes.length, 13);
+  assert.deepEqual(st.deductionTypes.map(t => [t.id, t.name, t.group]), [[E.TAX_ID, 'Taxes', 'tax'], [E.PEN_ID, 'Pension', 'retirement']]);
   assert.equal(E.deductionSummary(st), null); // no gross or deductions entered yet
-  const id = name => st.deductionTypes.find(t => t.name === name).id;
-  const detail = (gross, fed, pens, health) => ({ gross, deds: { [id('Federal W/T')]: fed, [id('FICA Social Security')]: gross * .062, [id('Pension PERS')]: pens, [id('Horizon Direct Access 15')]: health } });
-  Object.assign(st.paychecks[2], detail(2200, 210, 165, 48)); st.paychecks[2].amount = r(2200 - 210 - 2200 * .062 - 165 - 48);
-  Object.assign(st.paychecks[3], detail(2700, 300, 202.5, 48)); st.paychecks[3].amount = r(2700 - 300 - 2700 * .062 - 202.5 - 48);
+  const detail = (gross, tax, pens) => ({ gross, deds: { [E.TAX_ID]: tax, [E.PEN_ID]: pens } });
+  Object.assign(st.paychecks[2], detail(2200, 400, 165)); st.paychecks[2].amount = 2200 - 400 - 165;
+  Object.assign(st.paychecks[3], detail(2700, 500, 202.5)); st.paychecks[3].amount = 2700 - 500 - 202.5;
   const s = E.deductionSummary(st);
   assert.equal(s.count, 2); assert.equal(s.gross, 2450);
-  assert.equal(f(s.byGroup.tax), f((210 + 300 + 2200 * .062 + 2700 * .062) / 2));
-  assert.equal(f(s.byGroup.retirement), f((165 + 202.5) / 2)); assert.equal(s.byGroup.health, 48);
-  assert.equal(f(s.total), f(s.byGroup.tax + s.byGroup.retirement + s.byGroup.health));
-  assert.equal(f(s.taxRate), f(s.byGroup.tax / 2450));
+  assert.equal(f(s.byGroup.tax), 450); assert.equal(f(s.byGroup.retirement), f((165 + 202.5) / 2));
+  assert.equal(f(s.total), f(s.byGroup.tax + s.byGroup.retirement));
+  assert.equal(f(s.taxRate), f(450 / 2450));
   assert.equal(f(s.retirementMonthly), f(s.byGroup.retirement * 26 / 12));
   assert.equal(f(s.gross - s.total), f(s.net)); // gross − deductions = take-home
-  st.deductionTypes = st.deductionTypes.filter(t => t.name !== 'Pension PERS'); // removing a type drops it from the averages
-  assert.equal(E.deductionSummary(st).byGroup.retirement, 0);
 });
 
-test('usual deductions come from the paystub and fill new paychecks', () => {
+test('usual deductions: Taxes + Pension fill new paychecks', () => {
   const st = E.defaultState(), u = E.usualDeds(st);
-  assert.equal(f(Object.values(u).reduce((a, b) => a + b, 0)), 820.90);
-  assert.equal(Object.keys(u).length, 11); // the two $0 pension lines are left out
-  // data saved before usual amounts existed picks them up by name; renamed/custom ones get 0
-  const old = E.load({ version: 2, pay: {}, spends: [], deductionTypes: [{ id: 'x', name: 'Federal W/T', group: 'tax' }, { id: 'y', name: 'Union dues', group: 'other' }] });
-  assert.deepEqual(old.deductionTypes.map(t => t.usual), [139.06, 0]);
+  assert.deepEqual(u, { [E.TAX_ID]: 604.54, [E.PEN_ID]: 216.36 });
+  assert.equal(f(u[E.TAX_ID] + u[E.PEN_ID]), 820.90);           // same total as the old itemized stub
+});
+
+test('old itemized deductions fold into Taxes + Pension without losing a cent', () => {
+  const types = [
+    { id: 'fed', name: 'Federal W/T', group: 'tax' },            // no usual yet: picked up by name
+    { id: 'hz', name: 'Horizon Direct Access 15', group: 'health', usual: 213.23 },
+    { id: 'dues', name: 'Union dues', group: 'other', usual: 10 },
+    { id: 'pc', name: 'Pension CI', group: 'retirement', usual: 13.52 }, { id: 'pp', name: 'Pension PERS', group: 'retirement', usual: 202.84 },
+  ];
+  const pc = { id: 'n', date: '2026-12-18', amount: 1500, gross: 2400, deds: { fed: 150, hz: 213.23, dues: 10, pc: 13.52, pp: 210 }, note: '' };
+  const st = E.load({ version: 2, pay: {}, spends: [], paychecks: [pc], deductionTypes: types });
+  assert.deepEqual(st.deductionTypes.map(t => [t.id, t.usual]), [[E.TAX_ID, E.r2(139.06 + 213.23 + 10)], [E.PEN_ID, 216.36]]);
+  assert.deepEqual(st.paychecks[0].deds, { [E.TAX_ID]: 373.23, [E.PEN_ID]: 223.52 });
+  assert.equal(E.pension(st).total, 223.52);
+  // loading again (or on a second device) changes nothing
+  assert.deepEqual(E.load(E.clone(st)).deductionTypes, st.deductionTypes);
+  assert.deepEqual(E.load(E.clone(st)).paychecks[0].deds, st.paychecks[0].deds);
 });
 
 test('pension: every paycheck counts, itemized or usual, never twice', () => {
-  const st = E.defaultState(), u = E.usualDeds(st), id = name => st.deductionTypes.find(t => t.name === name).id;
-  assert.equal(E.usualPension(st), 216.36);                                  // Pension CI 13.52 + PERS 202.84
+  const st = E.defaultState(), u = E.usualDeds(st);
+  assert.equal(E.usualPension(st), 216.36);
   assert.equal(E.pensionOf(st, { deds: u }), 216.36);
   assert.equal(E.pensionOf(st, { deds: {} }), 216.36);                       // no itemized deductions: usual amounts
   E.seedPaychecks(st);                                                       // the 12 built-in checks
   let p = E.pension(st);
   assert.equal(p.count, 12); assert.equal(p.total, E.r2(216.36 * 12)); assert.equal(p.perCheck, 216.36);
   assert.equal(p.points[11].total, p.total); assert.equal(p.points[0].date, '2026-07-02');
-  // an itemized check with a back deduction and XTRA CI uses its own amounts
-  st.paychecks.push({ id: 'n', date: '2026-12-18', amount: 1500, gross: 2400, deds: { [id('Pension CI')]: 13.52, [id('Pension PERS')]: 210, [id('Pension PERS (back deduction)')]: 40, [id('Pension XTRA CI')]: 5, [id('Federal W/T')]: 150 }, note: '' });
+  // an itemized check (say with a back deduction) uses its own amount
+  st.paychecks.push({ id: 'n', date: '2026-12-18', amount: 1500, gross: 2400, deds: { [E.PEN_ID]: 268.52, [E.TAX_ID]: 631.48 }, note: '' });
   p = E.pension(st);
   assert.equal(p.perCheck, 268.52); assert.equal(p.total, E.r2(216.36 * 12 + 268.52));
   // the auto Pension investment always equals that total: adding or re-syncing never double-counts
@@ -228,6 +238,22 @@ test('pension: every paycheck counts, itemized or usual, never twice', () => {
   st.pensionBefore = 1000; assert.equal(E.pension(st).total, E.r2(p.total + 1000));
   // deleting a paycheck takes its pension out
   st.pensionBefore = 0; st.paychecks = st.paychecks.filter(x => x.id !== 'n'); assert.equal(E.pension(st).total, E.r2(216.36 * 12));
+});
+
+test('extra income adds to money left this pay period and shows on the calendar', () => {
+  const st = E.defaultState(); E.seedPaychecks(st); st.started = '2026-11-01';
+  const before = E.budget(st, '2026-12-08');
+  st.incomes.push({ id: 'x1', date: '2026-12-06', amount: 150, name: 'Side job' }, { id: 'x2', date: '2026-11-01', amount: 999, name: 'Old' });
+  const after = E.budget(st, '2026-12-08');
+  assert.equal(after.extra, 150);                                            // only this period's income counts
+  assert.equal(f(after.left), f(before.left + 150));
+  assert.equal(f(after.available), f(after.thisPeriod + 150));
+  assert.ok(after.safeToday > before.safeToday);
+  assert.equal(E.burnDown(st, '2026-12-08').total, E.r2(Math.max(0, after.available)));
+  const ev = E.events(st, '2026-12-01', '2026-12-10')['2026-12-06'];
+  assert.deepEqual(ev.map(e => [e.type, e.amount]), [['extra', 150]]);
+  assert.equal(E.load(E.clone(st)).incomes.length, 2);                       // kept on reload
+  assert.deepEqual(E.load({ version: 2, pay: {}, spends: [] }).incomes, []); // older data starts with none
 });
 
 test('pension is already out of take-home: safe-to-spend is the same with or without it', () => {

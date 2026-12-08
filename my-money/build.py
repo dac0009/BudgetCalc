@@ -7,20 +7,20 @@ ui = open('src/ui.js').read()
 version = re.search(r"VERSION = 'mymoney-(v\d+)'", open('sw.js').read()).group(1)
 
 html = f'''<!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="midnight">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>My Money</title>
-<meta name="theme-color" content="#001A38">
+<meta name="theme-color" content="#0B0E14">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32"><link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="My Money"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="preload" href="fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
 <style>{css}</style>
 </head>
 <body>
 <header id="top"></header>
 <main id="view"></main>
+<div id="fab"></div>
 <nav class="bnav" id="bnav" aria-label="Sections"></nav>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>
