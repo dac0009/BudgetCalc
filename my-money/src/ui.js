@@ -331,10 +331,16 @@ function vBills() {
   h += card('Bills', `${S.bills.length ? `<p class="big-line"><b>${M0(b ? b.monthly.bills : Object.values(byCat).reduce((a, c) => a + c, 0))}</b> <span class="muted">a month${b ? ` · ${M0(b.perCheck.bills)} per paycheck` : ''}</span></p>` : ''}
     ${byNext(S.bills).map(x => { const n = nextDate(x, T); return row(`data-edit="bill" data-id="${x.id}"`, esc(x.name), `${n ? `${dayName(n)} · ` : ''}${FREQ[x.freq]?.label || ''}`, M(yourShare(x))); }).join('') || '<p class="hint">No bills yet.</p>'}`, addBtn('addBill'));
   const s = debtSummary(S, T);
-  const cardRows = cards(S).map(c => { const d = +c.owed > 0 && validDate(c.due) ? nextDate({ freq: 'monthly', due: c.due }, T) : null; return row(`data-edit="debt" data-id="${c.id}"`, esc(c.name), d ? `Pay by ${dayName(d)}` : +c.owed > 0 ? 'Add the due date' : 'Nothing owed', M(+c.owed || 0), 'card'); }).join('');
+  const from = payFrom(S);
+  const cardRows = cards(S).map(c => {
+    const owed = +c.owed || 0, d = owed > 0 && validDate(c.due) ? nextDate({ freq: 'monthly', due: c.due }, T) : null;
+    const sub = owed > 0 ? (d ? `Due ${dayName(d)}` : 'Tap to add the due date') : c.paidAt ? `Paid ${shortDate(iso(new Date(c.paidAt)))}` : 'Nothing owed';
+    return `<div class="pay-row">${row(`data-edit="debt" data-id="${c.id}"`, esc(c.name), sub, M(owed), 'owed now')}${owed > 0 ? `<button class="btn-gold sm" data-act="payCard" data-id="${c.id}">Paid</button>` : ''}</div>`;
+  }).join('');
+  h += card('Credit cards', `${cards(S).length ? `<p class="big-line"><b>${M0(s.cardsOwed)}</b> <span class="muted">owed now</span></p>` : ''}${cardRows || '<p class="hint">Add a card and keep "owed now" up to date. Tap Paid when you pay it off.</p>'}
+    ${cardRows && from ? `<p class="hint">Paid sets the card to $0 and takes that amount out of ${esc(from.name)} on Stash.</p>` : ''}`, addBtn('addCard', 'Card'));
   const loanRows = loans(S).map(d => row(`data-edit="debt" data-id="${d.id}"`, esc(d.name), payoffText(d), M(+d.owed || 0), `${M0(+d.payment || 0)}/${(FREQ[d.freq || 'monthly']?.label || 'mo').toLowerCase().replace('every 2 weeks', '2 wk')}`)).join('');
-  h += card('Cards & loans', `${cards(S).length || loans(S).length ? `<p class="big-line"><b>${M0(s.cardsOwed + s.owed)}</b> <span class="muted">owed${s.nextCard ? ` · ${esc(s.nextCard.c.name)} due ${shortDate(s.nextCard.d)}` : ''}</span></p>` : ''}${cardRows}${loanRows}`
-    + (!cardRows && !loanRows ? '<p class="hint">Cards are paid in full each month: just what you owe and when.</p>' : ''), addBtn('addDebt'));
+  h += card('Loans', `${loans(S).length ? `<p class="big-line"><b>${M0(s.owed)}</b> <span class="muted">owed</span></p>` : ''}${loanRows || '<p class="hint">Student, car or personal loans: balance, payment and rate.</p>'}`, addBtn('addLoan', 'Loan'));
   return h;
 }
 function payoffText(d) {
@@ -382,8 +388,14 @@ function vStash() {
     <p class="hint">Taken out before take-home, so it never comes out of safe-to-spend.</p></section>`;
   AFTER.push(() => drawArea($('#pchart'), ppts, { step: true, cls: 'inv', label: 'Add paychecks to see it grow.' }));
   h += card('Cash', S.accounts.map(a => row(`data-edit="acct" data-id="${a.id}"`, esc(a.name), a.updatedAt ? 'Updated ' + shortDate(iso(new Date(a.updatedAt))) : 'Tap to set the balance', M(+a.balance || 0), CASH_KINDS[a.kind] || '')).join('') || '<p class="hint">No accounts.</p>', addBtn('addAcct'));
-  const invs = S.investments.filter(i => i.id !== PENSION_ID);
-  h += card('Investments', invs.map(i => row(`data-edit="inv" data-id="${i.id}"`, esc(i.name), (INVEST_KINDS[i.kind] || 'Other') + (+i.contrib ? ` · ${M0(+i.contrib)} ${(FREQ[i.freq || 'monthly']?.label || '').toLowerCase()}${i.payroll ? ' from pay' : ''}` : ''), M(+i.balance || 0))).join('') || '<p class="hint">401(k), IRA, brokerage, HSA… your pension is above.</p>', addBtn('addInv'));
+  const invs = S.investments.filter(i => i.id !== PENSION_ID), ih = investHistory(S, T), invTotal = invs.reduce((t, i) => t + (+i.balance || 0), 0);
+  const ipts = ih.map((p, k) => ({ date: p.date, v: p.total, tip: `<b>${M(p.total)}</b> ${shortDate(p.date)}${k ? `<br><span class="muted">${p.total >= ih[k - 1].total ? '+' : '−'}${M(Math.abs(p.total - ih[k - 1].total))} since ${shortDate(ih[k - 1].date)}</span>` : ''}` }));
+  h += `<section class="card invest"><div class="head"><h2>Investments</h2>${addBtn('addInv')}</div>
+    ${invs.length ? `<p class="big-num">${M(invTotal)}</p><p class="muted">${plural(invs.length, 'account')} · not counting your pension${ih.length > 1 && ih[0].total ? ` · ${invTotal >= ih[0].total ? '+' : '−'}${M0(Math.abs(invTotal - ih[0].total))} since ${shortDate(ih[0].date)}` : ''}</p>
+    <div class="chart" id="ichart"></div>` : ''}
+    ${invs.map(i => `<div class="pay-row">${row(`data-edit="inv" data-id="${i.id}"`, esc(i.name), (INVEST_KINDS[i.kind] || 'Other') + (+i.contrib ? ` · ${M0(+i.contrib)} ${(FREQ[i.freq || 'monthly']?.label || '').toLowerCase()}${i.payroll ? ' from pay' : ''}` : ''), M(+i.balance || 0), i.updatedAt ? 'updated ' + shortDate(iso(new Date(i.updatedAt))) : '')}<button class="chip" data-act="addToInv" data-id="${i.id}">+ Add</button></div>`).join('') || '<p class="hint">401(k), IRA, brokerage, HSA… your pension is above.</p>'}
+    ${invs.length ? '<p class="hint">Tap + Add when you put money in, or tap an account to set its balance. Each one adds a point to the graph.</p>' : ''}</section>`;
+  if (invs.length) AFTER.push(() => drawArea($('#ichart'), ipts.length > 1 ? ipts : [], { step: true, cls: 'inv2', label: 'Update a balance on another day and the graph starts.' }));
   const b = isSetUp(S) ? budget(S, T) : null;
   h += card('Goals', `${b && b.perCheck.goals ? `<p class="big-line"><b>${M0(b.perCheck.goals)}</b> <span class="muted">per paycheck to goals</span></p>` : ''}` + S.goals.map(g => {
     const st = goalStatus(g, T, info);
@@ -491,7 +503,7 @@ const INV_KINDS = Object.fromEntries(Object.entries(INVEST_KINDS).filter(([k]) =
 const SCHEMA = {
   bill: { list: () => S.bills, title: 'Bill', fields: () => [['amount', 'money', 'Amount'], ['name', 'text', 'Name'], ['due', 'date', 'Next due'], ['freq', 'select', 'How often', FREQ], ['cat', 'select', 'Category', BILL_CATS]] },
   debt: { list: () => S.debts, title: d => isCard(d) ? 'Credit card' : 'Loan', rerender: 'kind',
-    fields: d => isCard(d) ? [['owed', 'money', 'Owed now'], ['due', 'date', 'Due date'], ['name', 'text', 'Name'], ['kind', 'select', 'Kind', DEBT_KINDS]]
+    fields: d => isCard(d) ? [['owed', 'money', 'Owed now'], ['due', 'date', 'Next due date'], ['name', 'text', 'Name'], ['kind', 'select', 'Kind', DEBT_KINDS]]
       : [['owed', 'money', 'Still owe'], ['payment', 'money', 'Payment'], ['name', 'text', 'Name'], ['due', 'date', 'Next due'], ['freq', 'select', 'How often', FREQ], ['apr', 'pct', 'Interest rate %'], ['kind', 'select', 'Kind', DEBT_KINDS]] },
   inv: { list: () => S.investments, title: 'Investment', rerender: 'payroll',
     fields: i => [['balance', 'money', 'Balance now'], ['contrib', 'money', 'You put in'], ['name', 'text', 'Name'], ['freq', 'select', 'How often', FREQ], ['payroll', 'check', 'Comes out of my paycheck'], ...(i.payroll ? [] : [['due', 'date', 'Next contribution']]), ['kind', 'select', 'Kind', INV_KINDS]] },
@@ -531,6 +543,7 @@ function editItem(kind, id, fresh) {
     onSave: f => {
       readFields(kind, work, f);
       if (kind === 'acct' && +work.balance !== +x.balance) work.updatedAt = Date.now();
+      if (kind === 'inv' && (fresh || +work.balance !== +x.balance)) { work.updatedAt = Date.now(); recordBalance(work, T); }
       if (!work.name) work.name = typeof sc.title === 'function' ? sc.title(work) : sc.title;
       Object.assign(x, work);
       if (fresh) sc.list().push(x);
@@ -541,7 +554,8 @@ function editItem(kind, id, fresh) {
 }
 const NEW = {
   addBill: () => ['bill', { id: uid(), name: '', amount: 0, freq: 'monthly', due: addDays(T, 7), cat: 'other' }],
-  addDebt: () => ['debt', { id: uid(), name: '', kind: 'card', owed: 0, due: addDays(T, 20) }],
+  addCard: () => ['debt', { id: uid(), name: '', kind: 'card', owed: 0, due: addDays(T, 20) }],
+  addLoan: () => ['debt', { id: uid(), name: '', kind: 'student', owed: 0, apr: 0, payment: 0, freq: 'monthly', due: addDays(T, 20) }],
   addInv: () => ['inv', { id: uid(), name: '', kind: 'brokerage', balance: 0, contrib: 0, freq: 'monthly', due: addDays(T, 14), payroll: false, updatedAt: 0 }],
   addAcct: () => ['acct', { id: uid(), name: '', kind: 'savings', balance: 0, updatedAt: 0 }],
   addGoal: () => ['goal', { id: uid(), name: S.goals.length ? '' : 'Emergency fund', target: 1000, saved: 0, date: addDays(T, 365), perCheck: 0 }],
@@ -720,6 +734,23 @@ document.addEventListener('click', async ev => {
       S.spends.push(s); closeSheet(); persist(); render(); toast(`Added ${M(r.amount)} · ${r.note}`, () => { S.spends = S.spends.filter(x => x.id !== s.id); }); return;
     }
     case 'pastePay': pastePay(); return;
+    case 'addToInv': {
+      const inv = S.investments.find(x => x.id === id); if (!inv) return;
+      sheet({ title: `Add to ${esc(inv.name)}`, action: 'Add', body: `<p class="sheet-msg">Now ${M(+inv.balance || 0)}. What you put in is added to the balance and the graph.</p><div class="fields">${moneyField('v', 'Amount added', '', true)}${dateField('d', 'Date', T)}</div>`,
+        onOpen: f => focusIn(f, '[name=v]'),
+        onSave: f => {
+          const a = parseFloat(f.v.value); if (!(a > 0)) { toast('Type an amount'); return false; }
+          const d = validDate(f.d.value) && f.d.value <= T ? f.d.value : T, was = clone(inv);
+          if (!(inv.history || []).length && +inv.balance > 0) recordBalance(inv, addDays(d, -1));   // start the line from the old balance
+          addToBalance(inv, a, d); inv.updatedAt = Date.now();
+          persist(); render(); toast(`+${M(a)} to ${inv.name} · now ${M(+inv.balance)}`, () => Object.assign(inv, was));
+        } });
+      return;
+    }
+    case 'payCard': {
+      const r = payCard(S, id, Date.now()); if (!r) return;
+      persist(); render(); toast(`${r.card.name} paid · ${M(r.amount)} out of ${r.account ? r.account.name : 'cash'}`, r.undo); return;
+    }
     case 'pensionUsual': pensionUsualSheet(); return;
     case 'pensionBefore': numberSheet('Contributed before', S.pensionBefore || '', n => { S.pensionBefore = n; }, 'Pension you paid in before your first paycheck in the app. Check your PERS statement.'); return;
     case 'calMove': S.calMonth = monthStart(S.calMonth, +v); persist(false); render(); return;
