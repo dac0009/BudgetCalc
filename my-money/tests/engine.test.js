@@ -519,4 +519,26 @@ test('total investments can include the pension', () => {
   assert.equal(withP[withP.length - 1].total, E.r2(1000 + pen.total));
 });
 
+test('paid with: a card purchase adds to what it owes, checking comes down, Paid settles it', () => {
+  const st = E.load({ ...E.defaultState(), debts: [{ id: 'visa', name: 'Visa', kind: 'card', owed: 100 }] });
+  st.accounts.find(a => a.id === E.CHECKING_ID).balance = 1000;
+  assert.deepEqual(E.spendPlaces(st).map(p => p.key), [E.CHECKING_ID, 'visa', E.OTHER_VIA]);
+  assert.equal(E.defaultVia(st), E.CHECKING_ID);
+  const visa = st.debts[0], chk = st.accounts.find(a => a.id === E.CHECKING_ID);
+  const g = { id: 'g', date: '2026-12-08', amount: 86, cat: 'groceries', via: 'visa', at: 1000 }; st.spends.push(g); E.applySpend(st, g);
+  const w = { id: 'w', date: '2026-12-08', amount: 40, cat: 'transport', via: E.CHECKING_ID, at: 1001 }; st.spends.push(w); E.applySpend(st, w);
+  const o = { id: 'o', date: '2026-12-08', amount: 5, cat: 'eating', via: E.OTHER_VIA, at: 1002 }; st.spends.push(o); E.applySpend(st, o);
+  assert.equal(visa.owed, 186); assert.equal(chk.balance, 960);
+  assert.deepEqual(E.cardPurchases(st, visa).map(s => s.id), ['g']);
+  E.updateSpend(st, g, { amount: 90 }); assert.equal(visa.owed, 190);                 // edit the amount
+  E.updateSpend(st, w, { via: 'visa' }); assert.equal(visa.owed, 230); assert.equal(chk.balance, 1000);   // switch what it was paid with
+  E.applySpend(st, w, -1); st.spends = st.spends.filter(s => s !== w); assert.equal(visa.owed, 190);    // delete
+  // pay the card from Reserve: owed goes to $0, and the purchases are settled (no double counting)
+  st.accounts.find(a => a.id === 'acct-pnc-reserve').balance = 500;
+  const r = E.payCard(st, 'visa', 2000, 'acct-pnc-reserve'); assert.equal(r.amount, 190); assert.equal(visa.owed, 0);
+  assert.deepEqual(E.cardPurchases(st, visa), []);
+  E.applySpend(st, g, -1); assert.equal(visa.owed, 0);       // deleting a paid-off purchase leaves the card alone
+  E.updateSpend(st, g, { amount: 95 }); assert.equal(visa.owed, 0);
+});
+
 console.log(`\n${n} tests passed`);

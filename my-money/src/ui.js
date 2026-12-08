@@ -247,8 +247,17 @@ function vToday() {
   h += card('Purchases', Object.entries(byDay).map(([d, list]) => `<div class="day-head"><span>${d === T ? 'Today' : dayName(d)}</span><span>${M(list.reduce((t, s) => t + yourShare(s), 0))}</span></div>${list.map(spendRow).join('')}`).join('') || '<p class="hint">Nothing logged yet.</p>');
   return h;
 }
+const viaLabel = via => { const p = via && via !== OTHER_VIA ? spendPlaces(S).find(x => x.key === via) : null; return p ? p.label : ''; };
+const viaSelect = (name, v) => `<label class="field sf-via"><span>Paid with</span><select name="${name}">${spendPlaces(S).map(p => `<option value="${p.key}"${p.key === v ? ' selected' : ''}>${esc(p.label)}</option>`).join('')}</select></label>`;
 function spendRow(s) {
-  return row(`data-edit="spend" data-id="${s.id}"`, esc(s.note) || SPEND_CATS[s.cat] || 'Purchase', SPEND_CATS[s.cat] || 'Other', M(yourShare(s)), '', dot(s.cat));
+  return row(`data-edit="spend" data-id="${s.id}"`, esc(s.note) || SPEND_CATS[s.cat] || 'Purchase', [SPEND_CATS[s.cat] || 'Other', esc(viaLabel(s.via))].filter(Boolean).join(' · '), M(yourShare(s)), '', dot(s.cat));
+}
+/** Log a purchase: it counts as spending, and goes on the card (owed goes up) or comes out of checking. */
+function logSpend(s) {
+  S.spends.push(s); applySpend(S, s, 1); if (s.via) S.lastVia = s.via;
+  persist(); render();
+  const on = viaLabel(s.via);
+  toast(`Added ${M(s.amount)} · ${s.note || SPEND_CATS[s.cat]}${on ? ' · ' + on : ''}`, () => { applySpend(S, s, -1); S.spends = S.spends.filter(x => x.id !== s.id); });
 }
 
 /* ---------- log a purchase: what · amount · category ---------- */
@@ -259,6 +268,7 @@ function spendForm(id, inSheet = false) {
       <label class="field sf-what"><span>What did you buy</span><input name="note" type="text" enterkeyhint="next" placeholder="e.g. Chipotle"></label>
       <label class="field sf-amt"><span>Amount</span><span class="money"><span>$</span><input name="amount" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0.00"></span></label>
       <label class="field sf-cat"><span>Category</span><select name="cat">${opts(SPEND_CATS, S.lastCat || 'other')}</select></label>
+      ${viaSelect('via', defaultVia(S))}
       <label class="field sf-date"><span>Date</span><input name="date" type="date" value="${T}"></label>
       ${inSheet ? '' : '<button class="btn-gold sf-add" type="submit">Add purchase</button>'}
     </div>
@@ -268,9 +278,9 @@ function addSpend(f) {
   const v = n => nm(f, n)?.value || '', amount = parseFloat(v('amount')), note = v('note').trim();
   if (!(amount > 0)) { toast('Type an amount'); nm(f, 'amount').focus(); return false; }
   const cat = SPEND_CATS[v('cat')] ? v('cat') : 'other', date = validDate(v('date')) ? v('date') : T;
-  const s = { id: uid(), date, amount: r2(amount), cat, note: note === note.toLowerCase() ? titleCase(note) : note, at: Date.now() };
-  S.spends.push(s); S.lastCat = cat; persist(); render();
-  toast(`Added ${M(s.amount)} · ${s.note || SPEND_CATS[cat]}`, () => { S.spends = S.spends.filter(x => x.id !== s.id); });
+  const via = spendPlaces(S).some(p => p.key === v('via')) ? v('via') : defaultVia(S);
+  const s = { id: uid(), date, amount: r2(amount), cat, via, note: note === note.toLowerCase() ? titleCase(note) : note, at: Date.now() };
+  S.lastCat = cat; logSpend(s);
   return true;
 }
 /** Typing what you bought picks the category you used last time for it (or a good guess) until you choose one. */
@@ -364,11 +374,12 @@ function vBills() {
   const s = debtSummary(S, T);
   const cardRows = cards(S).map(c => {
     const owed = +c.owed || 0, d = owed > 0 && validDate(c.due) ? nextDate({ freq: 'monthly', due: c.due }, T) : null;
-    const sub = owed > 0 ? (d ? `Due ${dayName(d)}` : 'Tap to add the due date') : c.paidAt ? `Paid ${shortDate(iso(new Date(c.paidAt)))}` : 'Nothing owed';
+    const buys = cardPurchases(S, c), bought = buys.reduce((t, x) => t + (+x.amount || 0), 0);
+    const sub = [owed > 0 ? (d ? `Due ${dayName(d)}` : 'Tap to add the due date') : c.paidAt ? `Paid ${shortDate(iso(new Date(c.paidAt)))}` : 'Nothing owed', buys.length ? `${plural(buys.length, 'purchase')} ${M(bought)} logged` : ''].filter(Boolean).join(' · ');
     return `<div class="pay-row">${row(`data-edit="debt" data-id="${c.id}"`, esc(c.name), sub, M(owed), 'owed now')}${owed > 0 ? `<button class="btn-gold sm" data-act="payCard" data-id="${c.id}">Paid</button>` : ''}</div>`;
   }).join('');
   h += card('Credit cards', `${cards(S).length ? `<p class="big-line"><b>${M0(s.cardsOwed)}</b> <span class="muted">owed now</span></p>` : ''}${cardRows || '<p class="hint">Add a card and keep "owed now" up to date. Tap Paid when you pay it off.</p>'}
-    ${cardRows ? '<p class="hint">Paid sets the card to $0 and takes that amount out of the account you pick on Stash.</p>' : ''}`, addBtn('addCard', 'Card'));
+    ${cardRows ? '<p class="hint">Purchases you log as paid with a card are added to what it owes. Paid sets the card to $0 and takes that amount out of the account you pick.</p>' : ''}`, addBtn('addCard', 'Card'));
   const loanRows = loans(S).map(d => row(`data-edit="debt" data-id="${d.id}"`, esc(d.name), payoffText(d), M(+d.owed || 0), `${M0(+d.payment || 0)}/${(FREQ[d.freq || 'monthly']?.label || 'mo').toLowerCase().replace('every 2 weeks', '2 wk')}`)).join('');
   h += card('Loans', `${loans(S).length ? `<p class="big-line"><b>${M0(s.owed)}</b> <span class="muted">owed</span></p>` : ''}${loanRows || '<p class="hint">Student, car or personal loans: balance, payment and rate.</p>'}`, addBtn('addLoan', 'Loan'));
   return h;
@@ -736,13 +747,16 @@ function editBucket(aid, bid) {
 /* ---------- purchases & paychecks ---------- */
 function editSpend(id) {
   const s = S.spends.find(x => x.id === id); if (!s) return;
+  const c = cards(S).find(x => x.id === s.via), settled = !!(c && +c.paidAt > +s.at);
   sheet({ title: 'Purchase', body: `<div class="fields">${textField('note', 'What did you buy', s.note, 'e.g. Chipotle')}${moneyField('amount', 'Amount', s.amount, true)}
-      ${selectField('cat', 'Category', SPEND_CATS, s.cat)}${dateField('date', 'Date', s.date)}</div>`,
+      ${selectField('cat', 'Category', SPEND_CATS, s.cat)}${viaSelect('via', s.via || OTHER_VIA)}${dateField('date', 'Date', s.date)}</div>
+      ${settled ? `<p class="hint">${esc(c.name)} was paid after this, so changing it won't change what the card owes.</p>` : ''}`,
     onOpen: f => focusIn(f, '[name=amount]'),
     onSave: f => { const a = parseFloat(f.amount.value); if (!(a > 0)) { toast('Amount has to be more than $0'); return false; }
-      s.amount = r2(a);
-      s.cat = f.cat.value; s.note = f.note.value.trim(); if (validDate(f.date.value)) s.date = f.date.value; persist(); render(); toast('Saved'); },
-    onDelete: () => { const i = S.spends.indexOf(s); S.spends.splice(i, 1); persist(); render(); toast('Deleted', () => S.spends.splice(i, 0, s)); } });
+      const via = spendPlaces(S).some(p => p.key === f.via.value) ? f.via.value : s.via;
+      updateSpend(S, s, { amount: r2(a), via, cat: f.cat.value, note: f.note.value.trim(), ...(validDate(f.date.value) ? { date: f.date.value } : {}) });
+      persist(); render(); toast('Saved'); },
+    onDelete: () => { const i = S.spends.indexOf(s); applySpend(S, s, -1); S.spends.splice(i, 1); persist(); render(); toast('Deleted', () => { S.spends.splice(i, 0, s); if (!settled) applySpend(S, s, 1); }); } });
 }
 function paycheckFields(p) {
   const deds = p ? (p.deds || {}) : usualDeds(S), calc = p && +p.gross > 0 && Math.abs(+p.gross - dedSum(p.deds) - +p.amount) < 0.01;
@@ -874,8 +888,8 @@ document.addEventListener('click', async ev => {
     case 'cat': catSheet(v); return;
     case 'again': {
       const r = regulars(S.spends, T).find(x => x.note === el.dataset.note); if (!r) return;
-      const s = { id: uid(), date: T, amount: r.amount, cat: r.cat, note: r.note, at: Date.now() };
-      S.spends.push(s); closeSheet(); persist(); render(); toast(`Added ${M(r.amount)} · ${r.note}`, () => { S.spends = S.spends.filter(x => x.id !== s.id); }); return;
+      const s = { id: uid(), date: T, amount: r.amount, cat: r.cat, via: defaultVia(S), note: r.note, at: Date.now() };
+      closeSheet(); logSpend(s); return;
     }
     case 'pastePay': pastePay(); return;
     case 'addToInv': {
