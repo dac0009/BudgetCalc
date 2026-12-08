@@ -22,6 +22,7 @@ function persist(edit = true) {
   if (edit) { S.updatedAt = Date.now(); syncPension(S); snapshot(); }
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => { saveOk = ls.set(KEY, JSON.stringify(S)); if (!saveOk) toast('Not saved: this browser blocks storage. Download a backup.'); }, 150);
+  if (edit) queueSync();
 }
 /** One net-worth point per day. */
 function snapshot() {
@@ -518,7 +519,7 @@ function aheadGoals(mp, save) {
       <span class="ah-track"><i class="fill" style="width:${pct}%"></i>${x.date ? `<i class="eta${late ? ' late' : ''}" style="left:${pos(x.date)}%"></i>` : ''}${x.due ? `<i class="due" style="left:${pos(x.due)}%"></i>` : ''}</span>
       <span class="row-s">${sub}</span></button>`;
   }).join('');
-  const body = (rows ? `<div class="ah-axis"><span>Now</span><span>${my(last)}</span></div>${rows}` : `<p class="hint">Give an Ally bucket a target (and a date if you want one) and it shows up here with the month you'll reach it.</p>`)
+  const body = (rows ? `<div class="ah-axis"><span>Now</span><span>${my(last)}</span></div>${rows}` : `<p class="hint">Give a savings bucket a target (and a date if you want one) and it shows up here with the month you'll reach it.</p>`)
     + (done.length ? `<p class="hint">Reached: ${done.map(x => esc(x.name)).join(', ')}.</p>` : '')
     + (others.length ? `<p class="hint">No target yet: ${others.map(b => `<button class="link" data-act="bucket" data-id="${b.acctId}" data-b="${b.id}">${esc(b.name)}</button>`).join(', ')}.</p>` : '')
     + (open.length ? `<p class="hint">Buckets with a date go first, then the rest in your order. Each gets the full amount until it's full.</p>` : '');
@@ -636,17 +637,18 @@ const swatch = ([bg, cd, ac]) => `<span class="sw" style="--sw-bg:${bg};--sw-car
 function vSettings() {
   return card('Theme', `<div class="themes">${Object.entries(THEMES).map(([k, t]) => `<button class="theme-opt" data-act="theme" data-v="${k}" aria-pressed="${theme === k}">${swatch(t.sw)}<span class="theme-t">${t.label}</span><span class="theme-s">${t.note}</span></button>`).join('')}</div>
     <button class="row" data-act="theme" data-v="auto" aria-pressed="${theme === 'auto'}"><span class="row-main"><span class="row-t">Match my device</span><span class="row-s">Porcelain by day, Midnight at night</span></span><span class="row-r"><b class="check-mark">${theme === 'auto' ? '✓' : ''}</b></span></button>`)
+    + accountCard()
     + card('Preferences', `    <label class="row select-row"><span class="row-main"><span class="row-t">Keep in checking</span><span class="row-s">Calendar warns below</span></span><span class="money"><span>$</span><input type="number" inputmode="decimal" step="1" data-bind="buffer" data-num value="${+S.buffer || 0}" aria-label="Minimum in checking"></span></label>
 `)
-    + card('Backup', `<p class="hint">Everything lives only on this phone. Download a copy now and then.</p>
+    + card('Backup', `<p class="hint">${signedIn() ? 'Your account keeps a copy too. A download is still a good extra backup.' : 'Everything lives only on this device. Download a copy now and then.'}</p>
       <p class="hint">${S.lastBackup ? `Last download: ${dayName(S.lastBackup)}` : 'No backup downloaded yet.'}</p>
       <div class="btns"><button class="btn-gold" data-act="exportJson">Download backup</button><button class="btn" data-act="copyJson">Copy</button><button class="btn" data-act="exportCsv">Purchases CSV</button></div>
       <div class="sub-head"><span>Restore</span></div>
       <label class="btn file-btn">Choose a backup file<input type="file" id="impFile" accept=".json,application/json"></label>
       <textarea id="impText" placeholder="…or paste backup text here" rows="3"></textarea>
       <div class="btns"><button class="btn" data-act="importText">Restore pasted backup</button></div>`)
-    + card('', `<div class="btns"><button class="btn danger" data-act="reset">Erase everything on this phone</button></div>`)
-    + `<p class="foot">My Money ${esc(APP_VERSION)} · saved on this device${saveOk ? '' : ' (blocked)'}</p>`;
+    + card('', `<div class="btns"><button class="btn danger" data-act="reset">${signedIn() ? 'Sign out and erase this device' : 'Erase everything on this device'}</button></div>${signedIn() ? '<p class="hint">Your account’s copy stays. Sign in again to bring it back.</p>' : ''}`)
+    + `<p class="foot">My Money ${esc(APP_VERSION)} · saved on this device${saveOk ? '' : ' (blocked)'}${signedIn() ? ' and in your account' : ''}</p>`;
 }
 function download(name, text, type) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name;
@@ -909,7 +911,7 @@ function addSheet(mode = 'spent') {
   const body = `<div class="seg wide" role="tablist">${Object.entries(tabs).map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${k === mode}">${l}</button>`).join('')}</div>
     <div data-pane="spent">${spendForm('sheetAdd', true).replace(/^<form[^>]*>|<\/form>$/g, '')}</div>
     <div data-pane="extra"><div class="fields sf-grid">
-      <label class="field"><span>From who</span><input name="xFrom" type="text" list="fromList" placeholder="e.g. Sidney, Venmo, side job"></label>
+      <label class="field"><span>From who</span><input name="xFrom" type="text" list="fromList" placeholder="e.g. a friend, Venmo, side job"></label>
       <label class="field"><span>How much</span><span class="money"><span>$</span><input name="xAmt" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0.00"></span></label>
       <label class="field"><span>What for (optional)</span><input name="xName" type="text" placeholder="e.g. half of groceries"></label>
       ${dateField('xDate', 'Date', T)}</div>
@@ -1016,12 +1018,17 @@ document.addEventListener('click', async ev => {
     case 'exportCsv': download(`my-money-purchases-${T}.csv`, csv([['Date', 'Category', 'What', 'Amount'], ...S.spends.slice().sort((a, b) => a.date < b.date ? -1 : 1).map(s => [s.date, SPEND_CATS[s.cat] || 'Other', s.note || '', s.amount])]), 'text/csv'); return;
     case 'copyJson': try { await navigator.clipboard.writeText(JSON.stringify(S)); toast('Backup copied'); } catch (e) { const t = $('#impText'); t.value = JSON.stringify(S); t.select(); toast('Copy the selected text'); } return;
     case 'importText': importText($('#impText').value); return;
-    case 'reset': if (!await confirmSheet('Erase everything on this phone? Download a backup first.', 'Erase')) return; S = defaultState(); seedPaychecks(S); persist(); render(); toast('Started over'); return;
+    case 'reset': {
+      const inAcct = signedIn();
+      if (!await confirmSheet(inAcct ? 'Sign out and erase what’s on this device? Your account keeps its copy.' : 'Erase everything on this device? Download a backup first.', 'Erase')) return;
+      if (inAcct) signOut();   // first, so the empty copy is never synced over your account's
+      S = defaultState(); seedPaychecks(S); persist(); render(); toast(inAcct ? 'Signed out and erased this device' : 'Started over'); return;
+    }
+    case 'syncNow': syncNow(); return;
+    case 'signOut': signOut(); toast('Signed out. Your data stays on this device.'); return;
   }
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && todayISO() !== T) render(); });
 let lastW = innerWidth; addEventListener('resize', () => { if (Math.abs(innerWidth - lastW) > 30) { lastW = innerWidth; render(); } });
 
-applyLook();
-syncPension(S); snapshot(); persist(false);
-render();
+/* start-up is at the end of sync.js, which is bundled right after this file */

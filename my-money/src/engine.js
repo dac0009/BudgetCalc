@@ -19,14 +19,14 @@ const CASH_KINDS = { checking: 'Checking', savings: 'Savings' };
 const DED_GROUPS = { tax: 'Taxes', retirement: 'Pension' };
 // The old itemized paystub list: only used to fill in missing usual amounts when older saved data is loaded.
 const LEGACY_DEDUCTIONS = [
-  ['Federal W/T', 'tax', 139.06], ['FICA Medicare', 'tax', 29.88], ['FICA Social Security', 'tax', 127.74], ['New Jersey W/T', 'tax', 75.42],
-  ['NJ Family Leave Ins.', 'tax', 5.23], ['NJ SDI', 'tax', 4.32], ['NJ SUI', 'tax', 2.84], ['NJ SUI (nr)', 'tax', 6.82],
-  ['Horizon Direct Access 15', 'health', 213.23],
-  ['Pension CI', 'retirement', 13.52], ['Pension PERS', 'retirement', 202.84], ['Pension PERS (back deduction)', 'retirement', 0], ['Pension XTRA CI', 'retirement', 0],
+  ['Federal W/T', 'tax', 0], ['FICA Medicare', 'tax', 0], ['FICA Social Security', 'tax', 0], ['New Jersey W/T', 'tax', 0],
+  ['NJ Family Leave Ins.', 'tax', 0], ['NJ SDI', 'tax', 0], ['NJ SUI', 'tax', 0], ['NJ SUI (nr)', 'tax', 0],
+  ['Horizon Direct Access 15', 'health', 0],
+  ['Pension CI', 'retirement', 0], ['Pension PERS', 'retirement', 0], ['Pension PERS (back deduction)', 'retirement', 0], ['Pension XTRA CI', 'retirement', 0],
 ];
 /** Two lines per paycheck: everything that isn't pension is lumped into Taxes. [id, name, group, usual per paycheck] */
 const TAX_ID = 'ded-tax', PEN_ID = 'ded-pension';
-const DEFAULT_DEDUCTIONS = [[TAX_ID, 'Taxes', 'tax', 604.54], [PEN_ID, 'Pension', 'retirement', 216.36]];
+const DEFAULT_DEDUCTIONS = [[TAX_ID, 'Taxes', 'tax', 0], [PEN_ID, 'Pension', 'retirement', 0]];   // you set your own on Income
 const defaultDeductions = () => DEFAULT_DEDUCTIONS.map(([id, name, group, usual]) => ({ id, name, group, usual }));
 /**
  * Fold an itemized deduction list (federal, FICA, state, health… and several pension lines) into Taxes + Pension.
@@ -157,16 +157,16 @@ function defaultState() {
     buffer: 200,          // keep at least this in checking
     bills: [],            // { id, name, amount, back, freq, due, cat }
     debts: [],            // loans: { id, name, kind, owed, apr, payment, freq, due }; cards (kind 'card'): { id, name, kind, owed, due }, paid in full
-    investments: defaultInvestments(), // { id, name, kind, balance, contrib, freq, due, payroll, history }
+    investments: [],      // { id, name, kind, balance, contrib, freq, due, payroll, history }
     invV3: true,          // Robinhood, NYL and Crypto blocks
-    accounts: defaultAccounts(), // { id, name, kind, balance, updatedAt, buckets? }: buckets = [{ id, name, balance, target }]
+    accounts: starterAccounts(), // { id, name, kind, balance, updatedAt, buckets? }: buckets = [{ id, name, balance, target, date }]
     acctV2: true,         // the four PNC/Ally accounts
     goals: [],            // { id, name, target, saved, date, perCheck }
     spends: [],           // { id, date, amount, back (paid back to you), cat, note, at }
     incomes: [],          // extra income on top of paychecks: { id, date, amount, from (who), name (what for) }
     dedV2: true,          // deductions are Taxes + Pension
     noBack: true,         // "paid back" is gone: money someone gives you is extra income
-    payer: 'Sidney',      // who usually pays you back
+    payer: '',            // who usually pays you back
     limits: {},           // spending category -> monthly limit
     snapshots: [],        // { date, cash, invested, owe, net }
   };
@@ -174,6 +174,8 @@ function defaultState() {
 
 /* ---------- cash accounts: PNC Checking, PNC Reserve, PNC Savings, Ally Savings (with buckets) ---------- */
 const ACCOUNTS = [['acct-pnc-checking', 'PNC Checking', 'checking'], ['acct-pnc-reserve', 'PNC Reserve', 'savings'], ['acct-pnc-savings', 'PNC Savings', 'savings'], ['acct-ally', 'Ally Savings', 'savings']];
+/** Someone new starts with a plain checking and savings (savings can hold buckets for goals). */
+const starterAccounts = () => [{ id: 'acct-checking', name: 'Checking', kind: 'checking', balance: 0, updatedAt: 0 }, { id: 'acct-savings', name: 'Savings', kind: 'savings', balance: 0, updatedAt: 0, buckets: [] }];
 const defaultAccounts = () => ACCOUNTS.map(([id, name, kind]) => ({ id, name, kind, balance: 0, updatedAt: 0, ...(id === 'acct-ally' ? { buckets: [] } : {}) }));
 /**
  * Older data had "Checking" and "Savings": they become PNC Checking and PNC Savings (balances kept),
@@ -900,18 +902,13 @@ function worth(st) {
   return { cash, invested, owe, have: cash + invested, net: cash + invested - owe };
 }
 
-/* ---------- your pay history (from the payroll site), loaded once so the average starts from real checks ---------- */
+/* ---------- pay history: none built in. Yours lives on your device and in your account, not in this public code ---------- */
 // [date, hours, gross, take-home]
-const BASE_PAYCHECKS = [
-  ['2026-07-02', 70.72, 2360.16, 1879.60], ['2026-07-17', 71.00, 2374.10, 1889.83], ['2026-07-31', 70.75, 2361.65, 1880.70],
-  ['2026-08-14', 72.00, 2423.90, 1926.38], ['2026-08-28', 72.75, 2462.49, 1782.17], ['2026-09-11', 69.00, 2291.09, 1300.01],
-  ['2026-09-25', 73.50, 2498.61, 1618.51], ['2026-10-09', 74.25, 2535.96, 1645.94], ['2026-10-23', 71.25, 2386.55, 1536.27],
-  ['2026-11-06', 72.75, 2643.62, 1711.74], ['2026-11-20', 74.50, 2737.22, 1780.43], ['2026-12-04', 63.50, 2273.59, 1452.69],
-];
+const BASE_PAYCHECKS = [];
 /** Add the pay history once (skipping dates already logged). Deleting one later keeps it deleted. */
-function seedPaychecks(st) {
+function seedPaychecks(st, list = BASE_PAYCHECKS) {
   if (st.seededPay) return false;
-  for (const [date, hours, gross, amount] of BASE_PAYCHECKS)
+  for (const [date, hours, gross, amount] of list)
     if (!st.paychecks.some(p => p.date === date)) st.paychecks.push({ id: 'base-' + date, date, amount, gross, hours, deds: {}, note: '' });
   st.seededPay = true;
   return true;
@@ -979,4 +976,4 @@ function mergeStates(base, loc, rem, localWins) {
 
 function money(n, dp) { const neg = n < 0; const v = Math.abs(n); const s = v.toLocaleString('en-US', { minimumFractionDigits: dp ?? (v % 1 && v < 10000 ? 2 : 0), maximumFractionDigits: dp ?? (v < 10000 ? 2 : 0) }); return (neg ? '−$' : '$') + s; }
 
-if (typeof module !== 'undefined') module.exports = { monthPicture, yearAhead, allBuckets, bucketPlan, growthPath, recommendations, CHECKING_ID, OTHER_VIA, spendPlaces, defaultVia, applySpend, updateSpend, cardPurchases, INVESTMENTS, defaultInvestments, ensureInvestments, setBalance, GOAL_CATS, spendingPace, goalMoney, goalSaved, emergencyTarget, planGoals, applyContributions, growthOf, projectInvestments, invSeries, ACCOUNTS, defaultAccounts, upgradeAccounts, hasBuckets, syncBuckets, payPlaces, defaultPayFrom, addToBalance, payCard, recordBalance, investHistory, foldPaidBack, extraBetween, collapseDeductions, TAX_ID, PEN_ID, LEGACY_DEDUCTIONS, parseQuick, guessCat, regulars, burnDown, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
+if (typeof module !== 'undefined') module.exports = { starterAccounts, monthPicture, yearAhead, allBuckets, bucketPlan, growthPath, recommendations, CHECKING_ID, OTHER_VIA, spendPlaces, defaultVia, applySpend, updateSpend, cardPurchases, INVESTMENTS, defaultInvestments, ensureInvestments, setBalance, GOAL_CATS, spendingPace, goalMoney, goalSaved, emergencyTarget, planGoals, applyContributions, growthOf, projectInvestments, invSeries, ACCOUNTS, defaultAccounts, upgradeAccounts, hasBuckets, syncBuckets, payPlaces, defaultPayFrom, addToBalance, payCard, recordBalance, investHistory, foldPaidBack, extraBetween, collapseDeductions, TAX_ID, PEN_ID, LEGACY_DEDUCTIONS, parseQuick, guessCat, regulars, burnDown, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
