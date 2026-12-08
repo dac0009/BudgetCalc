@@ -217,6 +217,42 @@ function drawGrowth(box, hist, proj, { cls = '' } = {}) {
   const n = hist.length;
   scrub(box, all.map(x), k => ({ y: y(all[k].total), html: `<b>${M0(all[k].total)}</b> ${k < n ? shortDate(all[k].date) : '≈ ' + monthYear(all[k].date)}${k >= n ? '<br><span class="muted">projected</span>' : k ? `<br><span class="muted">${all[k].total >= all[k - 1].total ? '+' : '−'}${M(Math.abs(all[k].total - all[k - 1].total))}</span>` : ''}` }), W);
 }
+/** A donut of where your money sits: one slice per account, colors in a fixed order (they follow the account, not its size).
+ *  Past 8 places, the smallest fold into Other. The total sits in the middle; tap a slice or a key row to see it there. */
+function drawPie(box, key, places) {
+  if (!box) return;
+  let list = places.filter(p => p.v > 0);
+  const total = list.reduce((t, p) => t + p.v, 0);
+  if (!total) { box.innerHTML = '<p class="hint">Set your account balances to see where your money is.</p>'; key.innerHTML = ''; return; }
+  if (list.length > 8) {
+    const keep = list.slice().sort((a, b) => b.v - a.v).slice(0, 7), rest = list.filter(p => !keep.includes(p));
+    list = [...list.filter(p => keep.includes(p)), { l: 'Other', v: rest.reduce((t, p) => t + p.v, 0), s: rest.map(p => p.l).join(', '), other: true }];
+  }
+  list = list.map((p, i) => ({ ...p, c: p.other ? 'var(--c-other)' : `var(--p${i + 1})` }));   // eight fixed hues, in your accounts' order
+  const S0 = 200, R = 96, r = 62, cx = S0 / 2, cy = S0 / 2, gapA = list.length > 1 ? 0.012 : 0;
+  let a0 = -Math.PI / 2;
+  const pt = (rad, a) => `${(cx + rad * Math.cos(a)).toFixed(2)},${(cy + rad * Math.sin(a)).toFixed(2)}`;
+  const arcs = list.map((p, i) => {
+    const span = p.v / total * Math.PI * 2, s0 = a0 + gapA, s1 = a0 + span - gapA, big = s1 - s0 > Math.PI ? 1 : 0; a0 += span;
+    const d = list.length === 1 ? `M${cx},${cy - R} A${R},${R} 0 1 1 ${cx - .01},${cy - R} L${cx - .01},${cy - r} A${r},${r} 0 1 0 ${cx},${cy - r}Z`
+      : `M${pt(R, s0)} A${R},${R} 0 ${big} 1 ${pt(R, s1)} L${pt(r, s1)} A${r},${r} 0 ${big} 0 ${pt(r, s0)}Z`;
+    return `<path d="${d}" class="slice" data-s="${i}" style="fill:${p.c}"/>`;
+  }).join('');
+  const center = (t, v, sub) => `<text x="${cx}" y="${cy - 14}" text-anchor="middle" class="pie-t">${esc(t)}</text><text x="${cx}" y="${cy + 12}" text-anchor="middle" class="pie-v">${v}</text><text x="${cx}" y="${cy + 32}" text-anchor="middle" class="pie-s">${sub}</text>`;
+  box.innerHTML = `<svg viewBox="0 0 ${S0} ${S0}" role="img" aria-label="Where your money is">${arcs}<g class="pie-c">${center('Total', M0(total), plural(list.length, 'place'))}</g></svg>`;
+  key.innerHTML = list.map((p, i) => `<button class="pie-row" data-s="${i}"><i class="dot" style="--c:${p.c}"></i><span class="pie-n">${esc(p.l)}<small>${esc(p.s)}</small></span><b>${M0(p.v)}</b><em>${Math.round(p.v / total * 100)}%</em></button>`).join('');
+  const pick = i => {
+    const on = i >= 0;
+    $$('[data-s]', box.parentNode).forEach(e => e.classList.toggle('on', on && +e.dataset.s === i));
+    box.classList.toggle('picking', on);
+    box.querySelector('.pie-c').innerHTML = on ? center(list[i].l, M0(list[i].v), `${Math.round(list[i].v / total * 100)}% of your money`) : center('Total', M0(total), plural(list.length, 'place'));
+  };
+  let cur = -1;
+  const wrap = box.parentNode;
+  wrap.onclick = ev => { const t = ev.target.closest('[data-s]'); const i = t ? +t.dataset.s : -1; cur = i === cur ? -1 : i; pick(cur); };
+  wrap.onpointerover = ev => { if (ev.pointerType !== 'mouse') return; const t = ev.target.closest('[data-s]'); pick(t ? +t.dataset.s : cur); };
+  wrap.onpointerleave = () => pick(cur);
+}
 /** Next N days: paydays (gold flags) and everything due, as dots sized by amount. */
 function drawTimeline(box, items, from, days) {
   if (!box) return;
@@ -444,11 +480,12 @@ function vCalendar() {
 /* ---------- Stash ---------- */
 function vStash() {
   const w = worth(S), pn = pension(S), info = payInfo(S);
-  const pts = S.snapshots.map(s => ({ date: s.date, v: s.net, tip: `<b>${M0(s.net)}</b> ${shortDate(s.date)}<br><span class="muted">cash ${M0(s.cash)} · invested ${M0(s.invested)} · owe ${M0(s.owe)}</span>` }));
-  let h = `<section class="hero"><p class="eyebrow">Net worth</p><p class="hero-num${w.net < 0 ? ' neg' : ''}">${M0(w.net)}</p>
-    <div class="trio"><span><small>Cash</small><b>${M0(w.cash)}</b></span><span><small>Invested</small><b>${M0(w.invested)}</b></span><span><small>Owe</small><b>${M0(w.owe)}</b></span></div>
-    <div class="chart" id="nw"></div></section>`;
-  AFTER.push(() => drawArea($('#nw'), pts, { cls: 'nw', label: 'Adds a point each day you open the app.' }));
+  const invs = S.investments.filter(i => i.id !== PENSION_ID);
+  const places = [...S.accounts.map(a => ({ l: a.name, v: +a.balance || 0, s: CASH_KINDS[a.kind] || 'Cash' })),
+    ...invs.map(i => ({ l: i.name, v: +i.balance || 0, s: INVEST_KINDS[i.kind] || 'Investment' })),
+    { l: 'Pension', v: pn.total, s: 'From your paychecks' }].map((x, k) => ({ ...x, k }));
+  let h = card('All your money', `<div class="pie-wrap"><div class="chart pie" id="pie"></div><div class="pie-key" id="pieKey"></div></div>`, '', 'pie-card');
+  AFTER.push(() => drawPie($('#pie'), $('#pieKey'), places));
   const ppts = [...(pn.before ? [{ date: addDays(pn.points[0]?.date || T, -14), v: pn.before, tip: `<b>${M(pn.before)}</b> before your first logged check` }] : []),
     ...pn.points.map(p => ({ date: p.date, v: p.total, tip: `<b>${M(p.total)}</b> after ${shortDate(p.date)}<br><span class="muted">+${M(p.amount)} ${p.itemized ? 'from the paystub' : 'usual amount'}</span>` }))];
   h += `<section class="card pension"><div class="head"><h2>Pension</h2><span class="tag">counts as investing</span></div>
