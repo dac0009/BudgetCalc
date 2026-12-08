@@ -14,3 +14,6 @@ create policy "mymoney: update own row" on public.mymoney_state for update to au
 revoke all on public.mymoney_state from anon;
 grant select, insert, update on public.mymoney_state to authenticated;
 revoke delete, truncate, references, trigger on public.mymoney_state from authenticated;   -- rows are never deleted from the app
+
+-- Admin: who runs the app, and the sign-up list only they can read (applied as migration mymoney_admin).
+-- app_admins has RLS on and no API access; mymoney_is_admin() and mymoney_signups() check it server-side.
