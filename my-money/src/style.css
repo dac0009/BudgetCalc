@@ -432,3 +432,29 @@ body.gated #view > *{width:100%}
 body.gated .bnav,body.gated #fab{display:none}
 .gate .hero-num{font-size:30px;line-height:1.15;letter-spacing:-.02em}
 #adBody{font:inherit;resize:vertical}
+
+/* charts: hairline grid, value labels, softer older bars */
+.chart .grid{stroke:var(--line);stroke-width:1}
+.chart .grid.zero{stroke:var(--line2)}
+.chart .lbl.gl{font-size:10px;font-variant-numeric:tabular-nums}
+.chart .hit{fill:transparent}
+.chart .bar{opacity:.42}
+.chart .bar.latest{opacity:1}
+.chart [data-i].on .bar{opacity:1;fill:var(--gold)}
+.chart [data-i].on .bar:not(.latest){opacity:.75}
+.chart .refline{stroke:var(--ink2);stroke-width:1;opacity:.7}
+.chart .ref-lbl{fill:var(--ink2);font-weight:600}
+.chart .halo{paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}
+.hero .chart .halo{stroke:var(--hero-bg,transparent)}
+.hero .chart .grid{stroke:var(--hero-line)}
+.chart-note{margin:6px 0 0;font-size:12px;color:var(--muted)}
+.share-legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--muted);margin:2px 0 4px}
+.share-legend .dot{width:8px;height:8px;margin-right:6px;vertical-align:1px}
+.share-legend b{color:var(--ink);font-weight:600;margin-left:2px}
+.share{gap:2px}.share > *{border-radius:4px}
+.vs{font-variant-numeric:tabular-nums}
+.vs.up{color:var(--good)}
+.row-ic svg{width:20px;height:20px;color:var(--muted);margin-right:12px;display:block}
+.admin-link .row{padding-top:2px;padding-bottom:2px}
+@media (max-width:959px){.bnav button[data-v="admin"]{display:none}}
+.hero .chart .halo{stroke:none}
