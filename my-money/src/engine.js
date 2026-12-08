@@ -618,8 +618,8 @@ function applyContributions(st, today) {
   }
   return changed;
 }
-/** Expected yearly growth for projections: your number, else 6% (0% for cash-like HSA left uninvested is up to you). */
-const growthOf = i => isFinite(parseFloat(i.growth)) ? parseFloat(i.growth) : 6;
+/** Expected yearly growth for projections: your number, else 6% for accounts you pay into and 0% for balance-only ones. */
+const growthOf = i => isFinite(parseFloat(i.growth)) ? parseFloat(i.growth) : i.recurring === false || !(num(i.contrib) > 0) ? 0 : 6;   // balance-only accounts: no estimate unless you set one
 /** Month-end balances for the next `months`, with contributions and expected growth. Pass several to add them up. */
 function projectInvestments(list, today, months = 12) {
   const pts = [];
