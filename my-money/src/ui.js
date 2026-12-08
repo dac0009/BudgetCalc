@@ -174,7 +174,7 @@ function drawGrowth(box, hist, proj, { cls = '' } = {}) {
   box.innerHTML = svgEl(W, H, `<defs><linearGradient id="gg${cls}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="g0"/><stop offset="1" class="g1"/></linearGradient></defs>
     ${hist.length > 1 ? `<path d="${d} V${H - B} H${x(hist[0])}Z" fill="url(#gg${cls})" class="area"/><path d="${d}" class="line"/>` : ''}
     ${proj.length ? `<path d="${pd}" class="proj"/>` : ''}<circle cx="${x(last)}" cy="${y(last.total)}" r="4" class="now"/>
-    <text x="1" y="${H - 3}" class="lbl">${shortDate(all[0].date)}</text>${proj.length ? `<text x="${x(last)}" y="${H - 3}" text-anchor="middle" class="lbl strong">Today</text>` : ''}<text x="${W - 1}" y="${H - 3}" text-anchor="end" class="lbl">${monthYear(all[all.length - 1].date).replace(/ (\d\d)(\d\d)$/, " '$2")}</text>
+    <text x="1" y="${H - 3}" class="lbl">${shortDate(all[0].date)}</text>${proj.length ? `<text x="${x(last)}" y="${H - 3}" text-anchor="middle" class="lbl strong">Today</text>` : ''}<text x="${W - 1}" y="${H - 3}" text-anchor="end" class="lbl">${proj.length ? monthYear(all[all.length - 1].date).replace(/ (\d\d)(\d\d)$/, " '$2") : all[all.length - 1].date === T ? 'Today' : shortDate(all[all.length - 1].date)}</text>
     <line class="cross" y1="${Tp - 4}" y2="${H - B}" style="display:none"/><circle class="mark" r="4" style="display:none"/>`);
   box.classList.add(...(cls ? [cls] : []));
   const n = hist.length;
@@ -422,26 +422,31 @@ function vStash() {
 }
 
 /* ---------- investments: a total, then a card per account with its own graph ---------- */
+/** How much of the estimate to draw: as many months ahead as there's history behind (3 to 12), so the real part isn't squeezed. */
+const ahead = (hist, proj) => proj.slice(0, Math.min(12, Math.max(3, hist.length ? Math.ceil(daysBetween(hist[0].date, T) / 30.44) : 3)));
 function investCards() {
   const invs = S.investments.filter(i => i.id !== PENSION_ID), pn = pension(S);
   const total = invs.reduce((t, i) => t + (+i.balance || 0), 0), ih = investHistory(S, T), proj = projectInvestments(invs, T, 12);
-  const yearOut = proj.length ? proj[proj.length - 1].total : total, perMonth = invs.reduce((t, i) => t + (i.autoContrib !== false ? monthlyOf({ amount: i.contrib, freq: i.freq || 'monthly' }) : 0), 0);
+  const yearOut = proj.length ? proj[proj.length - 1].total : total, perMonth = invs.reduce((t, i) => t + (isRecurring(i) && i.autoContrib !== false ? monthlyOf({ amount: i.contrib, freq: i.freq || 'monthly' }) : 0), 0);
   let h = `<section class="card invest"><div class="head"><h2>Total investments</h2>${addBtn('addInv')}</div>
     <p class="big-num">${M0(total)}</p><p class="muted">${invs.length ? `${plural(invs.length, 'account')} · ${M0(total + pn.total)} with your pension` : 'Add your 401(k), IRA, brokerage or HSA.'}</p>
     ${invs.length ? `${invs.length > 1 ? '<div class="chart" id="itotal"></div>' : ''}<div class="kv-row"><span><small>Putting in</small><b>${M0(perMonth)}/mo</b></span><span><small>In a year (est.)</small><b>${M0(yearOut)}</b></span></div>` : ''}</section>`;
-  if (invs.length > 1) AFTER.push(() => drawGrowth($('#itotal'), ih, proj, { cls: 'it' }));
+  if (invs.length > 1) AFTER.push(() => drawGrowth($('#itotal'), ih, ahead(ih, proj), { cls: 'it' }));
   invs.forEach((i, k) => {
-    const hist = invSeries(i, T), pr = projectInvestments([i], T, 12), first = hist[0], gain = first ? (+i.balance || 0) - first.total : 0;
-    const sched = +i.contrib > 0 ? `${M(+i.contrib)} ${(FREQ[i.freq || 'monthly']?.label || '').toLowerCase()}${i.payroll ? ' from your paycheck' : ''}${i.autoContrib === false ? ' · not added automatically' : ''}` : 'No regular contribution';
-    const nx = +i.contrib > 0 && i.autoContrib !== false ? (i.payroll ? (isSetUp(S) ? paydays(payInfo(S), addDays(T, 1), addDays(T, 40))[0] : null) : validDate(i.due) ? nextDate({ freq: i.freq || 'monthly', due: i.due }, addDays(T, 1)) : null) : null;
+    const rec = isRecurring(i) && +i.contrib > 0, hist = invSeries(i, T), first = hist[0], gain = first ? (+i.balance || 0) - first.total : 0;
+    const pr = rec || growthOf(i) > 0 ? projectInvestments([i], T, 12) : [];
+    const sched = `${M(+i.contrib)} ${(FREQ[i.freq || 'monthly']?.label || '').toLowerCase()}${i.payroll ? ' from your paycheck' : ''}${i.autoContrib === false ? ' · not added automatically' : ''}`;
+    const nx = rec && i.autoContrib !== false ? (i.payroll ? (isSetUp(S) ? paydays(payInfo(S), addDays(T, 1), addDays(T, 40))[0] : null) : validDate(i.due) ? nextDate({ freq: i.freq || 'monthly', due: i.due }, addDays(T, 1)) : null) : null;
+    const since = first && first.date < T ? `${gain >= 0 ? '+' : '−'}${M0(Math.abs(gain))} since ${shortDate(first.date)}` : '';
+    const est = pr.length ? `≈ ${M0(pr[pr.length - 1].total)} in a year at ${growthOf(i)}%/yr` : '';
     h += `<section class="card invest-one"><div class="head"><h2>${esc(i.name)}</h2><span class="tag">${INVEST_KINDS[i.kind] || 'Investment'}</span></div>
-      <p class="big-num">${M(+i.balance || 0)}</p><p class="muted">${first && first.date < T ? `${gain >= 0 ? '+' : '−'}${M0(Math.abs(gain))} since ${shortDate(first.date)} · ` : ''}≈ ${M0(pr[pr.length - 1]?.total || 0)} in a year at ${growthOf(i)}%/yr</p>
+      <p class="big-num">${M(+i.balance || 0)}</p><p class="muted">${[since, est].filter(Boolean).join(' · ') || (i.updatedAt ? 'Updated ' + shortDate(iso(new Date(i.updatedAt))) : '')}</p>
       <div class="chart" id="ic${k}"></div>
-      ${row(`data-edit="inv" data-id="${i.id}"`, 'Contribution', sched + (nx ? ` · next ${shortDate(nx)}` : ''), +i.contrib > 0 ? M(+i.contrib) : '—', 'edit')}
-      <div class="btns"><button class="btn" data-act="addToInv" data-id="${i.id}">+ Add money</button><button class="btn" data-edit="inv" data-id="${i.id}">Update balance</button></div></section>`;
-    AFTER.push(() => drawGrowth($('#ic' + k), hist, pr, { cls: 'i' + k }));
+      ${rec ? row(`data-edit="inv" data-id="${i.id}"`, 'Contribution', sched + (nx ? ` · next ${shortDate(nx)}` : ''), M(+i.contrib), 'edit') : ''}
+      <div class="btns"><button class="btn" data-edit="inv" data-id="${i.id}">Update balance</button><button class="btn" data-act="addToInv" data-id="${i.id}">+ Add money</button></div></section>`;
+    AFTER.push(() => hist.length + pr.length > 1 ? drawGrowth($('#ic' + k), hist, ahead(hist, pr), { cls: 'i' + k }) : ($('#ic' + k).innerHTML = '<p class="hint">Update the balance on another day, or add money, and the graph starts.</p>'));
   });
-  if (invs.length) h += `<p class="hint span">Scheduled contributions are added on their dates, like your pension each payday. The dashed line is an estimate using each account's expected growth (edit it on the account).</p>`;
+  if (invs.some(i => isRecurring(i) && +i.contrib > 0)) h += `<p class="hint span">Accounts you pay into on a schedule get that amount added on its dates, like your pension each payday, and a dashed estimate for the next year. The others are just a balance: update it whenever you check.</p>`;
   return h;
 }
 
@@ -576,6 +581,8 @@ const moneyField = (name, label, v, big) => `<label class="field${big ? ' big' :
 const textField = (name, label, v, ph = '') => `<label class="field"><span>${label}</span><input name="${name}" type="text" value="${esc(v)}" placeholder="${esc(ph)}"></label>`;
 const selectField = (name, label, o, v) => `<label class="field"><span>${label}</span><select name="${name}">${opts(o, v)}</select></label>`;
 const dateField = (name, label, v) => `<label class="field"><span>${label}</span><input name="${name}" type="date" value="${v || ''}"></label>`;
+/** An investment you pay into on a schedule (401(k), monthly mutual fund), vs. one that just holds a balance (crypto, Robinhood). */
+const isRecurring = i => i.recurring !== undefined ? !!i.recurring : +i.contrib > 0;
 const LOAN_KINDS = Object.fromEntries(Object.entries(DEBT_KINDS).filter(([k]) => k !== 'card'));
 const INV_KINDS = Object.fromEntries(Object.entries(INVEST_KINDS).filter(([k]) => k !== 'pension'));
 const SCHEMA = {
@@ -583,8 +590,11 @@ const SCHEMA = {
   debt: { list: () => S.debts, title: d => isCard(d) ? 'Credit card' : 'Loan', rerender: 'kind',
     fields: d => isCard(d) ? [['owed', 'money', 'Owed now'], ['due', 'date', 'Next due date'], ['name', 'text', 'Name'], ['kind', 'select', 'Kind', DEBT_KINDS]]
       : [['owed', 'money', 'Still owe'], ['payment', 'money', 'Payment'], ['name', 'text', 'Name'], ['due', 'date', 'Next due'], ['freq', 'select', 'How often', FREQ], ['apr', 'pct', 'Interest rate %'], ['kind', 'select', 'Kind', DEBT_KINDS]] },
-  inv: { list: () => S.investments, title: 'Investment', rerender: 'payroll',
-    fields: i => [['balance', 'money', 'Balance now'], ['contrib', 'money', 'You put in'], ['name', 'text', 'Name'], ['freq', 'select', 'How often', FREQ], ['payroll', 'check', 'Comes out of my paycheck'], ...(i.payroll ? [] : [['due', 'date', 'Next contribution']]), ['autoContrib', 'checkOn', 'Add contributions to the balance automatically'], ['growth', 'pct', 'Expected growth % a year (for the estimate)'], ['kind', 'select', 'Kind', INV_KINDS]] },
+  inv: { list: () => S.investments, title: 'Investment', rerender: ['payroll', 'recurring'],
+    fields: i => [['name', 'text', 'Name'], ['balance', 'money', 'Balance now'], ['kind', 'select', 'Kind', INV_KINDS],
+      ['recurring', 'check', 'I put money in on a schedule'],
+      ...(isRecurring(i) ? [['contrib', 'money', 'How much each time'], ['freq', 'select', 'How often', FREQ], ['payroll', 'check', 'Comes out of my paycheck'], ...(i.payroll ? [] : [['due', 'date', 'Next contribution']]),
+        ['autoContrib', 'checkOn', 'Add it to the balance automatically'], ['growth', 'pct', 'Expected growth % a year (for the estimate)']] : [])] },
   acct: { list: () => S.accounts, title: 'Account', fields: a => [...(hasBuckets(a) ? [] : [['balance', 'money', 'Balance']]), ['name', 'text', 'Name'], ['kind', 'select', 'Kind', CASH_KINDS]] },
   goal: { list: () => S.goals, title: 'Goal', fields: () => [['saved', 'money', 'Saved so far'], ['target', 'money', 'Goal'], ['perCheck', 'money', 'Put in each paycheck'], ['name', 'text', 'Name'], ['date', 'date', 'Want it by']] },
   ded: { list: () => S.deductionTypes, title: d => d.group === 'retirement' ? 'Pension per check' : 'Taxes per check', fields: () => [['usual', 'money', 'Usual amount per check']], noDelete: true },
@@ -614,16 +624,21 @@ function editItem(kind, id, fresh) {
   const sc = SCHEMA[kind], x = fresh || sc.list().find(y => y.id === id); if (!x) return;
   if (kind === 'inv' && x.id === PENSION_ID) return pensionUsualSheet();
   const work = clone(x), title = typeof sc.title === 'function' ? sc.title(work) : sc.title;
+  if (kind === 'inv' && work.recurring === undefined) work.recurring = isRecurring(work);
   sheet({ title: fresh ? `New ${title.toLowerCase()}` : title, action: fresh ? 'Add' : 'Save', body: `<div class="fields" data-fields>${fieldsHTML(kind, work)}</div>`,
     onOpen: f => {
       focusIn(f, fresh && kind !== 'income' ? '[name=name]' : 'input[type=number]');
-      if (sc.rerender) f.addEventListener('change', ev => { if (ev.target.name !== sc.rerender) return; readFields(kind, work, f); f.querySelector('[data-fields]').innerHTML = fieldsHTML(kind, work); f.closest('.sheet').querySelector('h2').textContent = typeof sc.title === 'function' ? sc.title(work) : sc.title; });
+      if (sc.rerender) f.addEventListener('change', ev => { if (![].concat(sc.rerender).includes(ev.target.name)) return; readFields(kind, work, f); f.querySelector('[data-fields]').innerHTML = fieldsHTML(kind, work); f.closest('.sheet').querySelector('h2').textContent = typeof sc.title === 'function' ? sc.title(work) : sc.title; });
     },
     onSave: f => {
       readFields(kind, work, f);
       if (kind === 'acct' && +work.balance !== +x.balance) work.updatedAt = Date.now();
       if (kind === 'inv' && (fresh || +work.balance !== +x.balance)) { work.updatedAt = Date.now(); recordBalance(work, T); }
-      if (kind === 'inv') work.contribThrough = T;   // contributions count from tomorrow on
+      if (kind === 'inv') {
+        work.contribThrough = T;   // contributions count from tomorrow on
+        if (!work.recurring) { work.contrib = 0; work.payroll = false; work.growth = 0; }   // just a balance: nothing scheduled, no estimate
+        else if (!(+work.contrib > 0)) { toast('How much do you put in each time?'); return false; }
+      }
       if (!work.name) work.name = typeof sc.title === 'function' ? sc.title(work) : sc.title;
       Object.assign(x, work);
       if (fresh) sc.list().push(x);
@@ -636,7 +651,7 @@ const NEW = {
   addBill: () => ['bill', { id: uid(), name: '', amount: 0, freq: 'monthly', due: addDays(T, 7), cat: 'other' }],
   addCard: () => ['debt', { id: uid(), name: '', kind: 'card', owed: 0, due: addDays(T, 20) }],
   addLoan: () => ['debt', { id: uid(), name: '', kind: 'student', owed: 0, apr: 0, payment: 0, freq: 'monthly', due: addDays(T, 20) }],
-  addInv: () => ['inv', { id: uid(), name: '', kind: 'brokerage', balance: 0, contrib: 0, freq: 'monthly', due: addDays(T, 14), payroll: false, updatedAt: 0, growth: 6, contribThrough: T }],
+  addInv: () => ['inv', { id: uid(), name: '', kind: 'brokerage', balance: 0, recurring: false, contrib: 0, freq: 'monthly', due: addDays(T, 14), payroll: false, updatedAt: 0, growth: 6, contribThrough: T }],
   addAcct: () => ['acct', { id: uid(), name: '', kind: 'savings', balance: 0, updatedAt: 0 }],
   addIncome: () => ['income', { id: uid(), from: '', name: '', amount: 0, date: T }],
 };

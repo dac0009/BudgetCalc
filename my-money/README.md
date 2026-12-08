@@ -31,7 +31,7 @@ Tap any row to edit it. Tap or drag any chart for exact numbers.
 - **Deductions are two lines: Taxes and Pension.** Taxes covers everything that isn't pension (federal, state, FICA, health). Older itemized data is folded into these two on load, keeping each check's totals.
 - **Pension counts as investing.** The Pension deduction is added up from every paycheck: itemized checks use their own amounts; built-in and pasted checks use your usual amount. The total is recomputed from paychecks each time (`pension()` in `engine.js`), so it can't drift or count a check twice, and it never comes out of safe-to-spend because it's already out of take-home.
 
-- **Investment contributions** (with "add automatically" on) are added to the balance on their dates, like the pension each payday; payroll ones land on paydays. The dashed line projects 12 months with contributions and the account's expected growth (6% unless you change it).
+- **Investments** are either balance-only (crypto, Robinhood: update the balance or + Add money whenever; no schedule, no estimate) or paid into on a schedule ("I put money in on a schedule"). **Scheduled contributions** (with "add automatically" on) are added to the balance on their dates, like the pension each payday; payroll ones land on paydays. The dashed line projects 12 months with contributions and the account's expected growth (6% unless you change it).
 
 ## Build, test, deploy
 
