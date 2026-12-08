@@ -116,6 +116,19 @@ function scrub(box, xs, tip, W) {
   box.classList.add('scrub');
 }
 document.addEventListener('pointerdown', ev => { if (!ev.target.closest('.scrub')) $$('.scrub').forEach(b => { $$('.tip,.cross,.mark', b).forEach(e => e.style.display = 'none'); $$('[data-i].on', b).forEach(g => g.classList.remove('on')); }); });
+/** $1.2k style for axis labels. */
+const Mk = v => { const a = Math.abs(v), sg = v < 0 ? '−' : ''; return sg + '$' + (a >= 1e6 ? +(a / 1e6).toFixed(1) + 'M' : a >= 1e3 ? +(a / 1e3).toFixed(a >= 1e4 ? 0 : 1) + 'k' : Math.round(a)); };
+/** A few round values between lo and hi for hairline gridlines. */
+function niceTicks(lo, hi, n = 3) {
+  const span = hi - lo; if (!(span > 0)) return [];
+  const raw = span / n, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(m => m >= raw);
+  const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(6));
+  return out;
+}
+/** Hairline gridlines with their values tucked in at the left edge. */
+const gridLines = (W, lo, hi, y, n = 3) => niceTicks(lo, hi, n).map(v => `<line x1="0" x2="${W}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="grid${v === 0 ? ' zero' : ''}"/>`).join('');
+/** Their values, drawn last so the line never covers them; the bottom one is left off (the date labels sit there). */
+const gridLabels = (lo, hi, y, n = 3) => niceTicks(lo, hi, n).filter(v => y(v) < y(lo) - 12).map(v => `<text x="2" y="${(y(v) - 4).toFixed(1)}" class="lbl gl halo">${Mk(v)}</text>`).join('');
 const widthOf = box => Math.max(240, Math.round(box.clientWidth || 320));
 
 /** Money left this pay period: gold = what's actually left each day, dashed = an even pace down to $0 on payday. */
@@ -136,17 +149,24 @@ function drawTrail(box, bd) {
     <line class="cross" y1="${Tp - 4}" y2="${y(lo)}" style="display:none"/><circle class="mark" r="4" style="display:none"/>`);
   scrub(box, left.map((_, k) => x(k)), k => ({ y: y(left[k]), html: k === 0 ? `<b>${M(bd.total)}</b> to spend this pay period` : `<b>${M(left[k])}</b> left after ${shortDate(bd.days[k - 1].date)}<br><span class="muted">Even pace ${M(bd.total - bd.days[k - 1].pace)}</span>` }), W);
 }
-/** Bars with an optional reference line (your daily amount, your average paycheck). */
+/** Bars with an optional reference line (your average paycheck). The newest bar is solid, older ones softer;
+ *  labels thin out to fit, and the line's value sits at its right end. */
 function drawBars(box, bars, ref, refLabel) {
   if (!box) return;
-  const W = widthOf(box), H = 132, B = 20, Tp = 14, gap = bars.length > 10 ? 4 : 8;
-  const max = Math.max(ref ? ref * 1.25 : 0, ...bars.map(b => b.value), 1), bw = (W - gap * (bars.length - 1)) / Math.max(1, bars.length);
-  const y = v => Tp + (H - Tp - B) * (1 - v / max), cx = i => i * (bw + gap) + bw / 2;
+  const W = widthOf(box), H = 140, B = 20, Tp = 16, n = Math.max(1, bars.length), gap = 2 + Math.min(6, Math.round(W / n * .18));
+  const vals = bars.map(b => b.value), max = Math.max(ref ? ref * 1.15 : 0, ...vals, 1), bw = (W - gap * (n - 1)) / n;
+  const lo = 0;                                                     // bars always start at $0 so their heights compare honestly
+  const y = v => Tp + (H - Tp - B) * (1 - (v - lo) / (max - lo || 1)), cx = i => i * (bw + gap) + bw / 2;
+  const every = Math.max(1, Math.ceil(36 / (bw + gap)));            // room for ~36px per label
+  const show = i => (n - 1 - i) % every === 0;                      // count back from the newest so it always gets a label
   box.innerHTML = svgEl(W, H, bars.map((b, i) => {
-    const x = i * (bw + gap), h = Math.max(b.value ? 2 : 0, y(0) - y(b.value)), r = Math.min(5, bw / 2, h);
-    return `<g data-i="${i}">${h ? `<path d="M${x},${y(0)} V${y(0) - h + r} Q${x},${y(0) - h} ${x + r},${y(0) - h} H${x + bw - r} Q${x + bw},${y(0) - h} ${x + bw},${y(0) - h + r} V${y(0)}Z" class="bar ${b.cls || ''}"/>` : ''}
-      <text x="${cx(i)}" y="${H - 4}" text-anchor="middle" class="lbl${b.strong ? ' strong' : ''}">${b.label}</text></g>`;
-  }).join('') + `<line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" class="axis"/>` + (ref ? `<line x1="0" x2="${W}" y1="${y(ref)}" y2="${y(ref)}" class="pace"/><text x="${W}" y="${y(ref) - 4}" text-anchor="end" class="lbl">${refLabel}</text>` : ''));
+    const x = i * (bw + gap), top = y(Math.max(lo, b.value)), h = Math.max(2, y(lo) - top), r = Math.min(4, bw / 2, h);
+    const last = i === n - 1;
+    return `<g data-i="${i}"><rect x="${x}" y="${Tp}" width="${bw}" height="${H - Tp - B}" class="hit"/>
+      <path d="M${x},${y(lo)} V${y(lo) - h + r} Q${x},${y(lo) - h} ${x + r},${y(lo) - h} H${x + bw - r} Q${x + bw},${y(lo) - h} ${x + bw},${y(lo) - h + r} V${y(lo)}Z" class="bar ${b.cls || ''}${last ? ' latest' : ''}"/>
+      ${show(i) ? `<text x="${cx(i)}" y="${H - 4}" text-anchor="${last && cx(i) > W - 20 ? 'end' : 'middle'}" class="lbl${last ? ' strong' : ''}">${b.label}</text>` : ''}</g>`;
+  }).join('') + `<line x1="0" x2="${W}" y1="${y(lo)}" y2="${y(lo)}" class="axis"/>`
+    + (ref ? `<line x1="0" x2="${W}" y1="${y(ref)}" y2="${y(ref)}" class="refline"/><text x="${W}" y="${y(ref) - 5}" text-anchor="end" class="lbl ref-lbl"><tspan class="halo">${refLabel}</tspan></text>` : ''));
   scrub(box, bars.map((_, i) => cx(i)), i => ({ html: bars[i].tip }), W);
 }
 /** A value over time (net worth, pension). `step` draws it as a staircase: it only changes on paydays. */
@@ -160,9 +180,9 @@ function drawArea(box, pts, { step = false, cls = '', label, dateLbl = shortDate
   let d = `M${x(pts[0])},${y(pts[0].v)}`;
   pts.slice(1).forEach((p, i) => { d += step ? ` H${x(p)} V${y(p.v)}` : ` L${x(p)},${y(p.v)}`; });
   box.innerHTML = svgEl(W, H, `<defs><linearGradient id="ag${cls}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="g0"/><stop offset="1" class="g1"/></linearGradient></defs>
-    ${lo < 0 && hi > 0 ? `<line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" class="axis"/>` : ''}
+    ${gridLines(W, lo, hi, y)}
     <path d="${d} V${H - B} H${x(pts[0])}Z" fill="url(#ag${cls})" class="area"/><path d="${d}" class="line"/>
-    <text x="1" y="${H - 3}" class="lbl">${dateLbl(pts[0].date)}</text><text x="${W - 1}" y="${H - 3}" text-anchor="end" class="lbl">${dateLbl(pts[pts.length - 1].date)}</text>
+    ${gridLabels(lo, hi, y)}<text x="1" y="${H - 3}" class="lbl">${dateLbl(pts[0].date)}</text><text x="${W - 1}" y="${H - 3}" text-anchor="end" class="lbl">${dateLbl(pts[pts.length - 1].date)}</text>
     <line class="cross" y1="${Tp - 4}" y2="${H - B}" style="display:none"/><circle class="mark" r="4" style="display:none"/>`);
   box.classList.add(...(cls ? [cls] : []));
   scrub(box, pts.map(x), i => ({ y: y(pts[i].v), html: pts[i].tip }), W);
@@ -188,13 +208,50 @@ function drawGrowth(box, hist, proj, { cls = '' } = {}) {
   hist.slice(1).forEach(p => { d += ` H${x(p)} V${y(p.total)}`; });
   const last = hist[hist.length - 1] || proj[0], pd = `M${x(last)},${y(last.total)}` + proj.map(p => ` L${x(p)},${y(p.total)}`).join('');
   box.innerHTML = svgEl(W, H, `<defs><linearGradient id="gg${cls}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="g0"/><stop offset="1" class="g1"/></linearGradient></defs>
+    ${gridLines(W, lo, hi, y)}
     ${hist.length > 1 ? `<path d="${d} V${H - B} H${x(hist[0])}Z" fill="url(#gg${cls})" class="area"/><path d="${d}" class="line"/>` : ''}
     ${proj.length ? `<path d="${pd}" class="proj"/>` : ''}<circle cx="${x(last)}" cy="${y(last.total)}" r="4" class="now"/>
-    <text x="1" y="${H - 3}" class="lbl">${shortDate(all[0].date)}</text>${proj.length ? `<text x="${x(last)}" y="${H - 3}" text-anchor="middle" class="lbl strong">Today</text>` : ''}<text x="${W - 1}" y="${H - 3}" text-anchor="end" class="lbl">${proj.length ? monthYear(all[all.length - 1].date).replace(/ (\d\d)(\d\d)$/, " '$2") : all[all.length - 1].date === T ? 'Today' : shortDate(all[all.length - 1].date)}</text>
+    ${gridLabels(lo, hi, y)}<text x="1" y="${H - 3}" class="lbl">${shortDate(all[0].date)}</text>${proj.length ? `<text x="${x(last)}" y="${H - 3}" text-anchor="middle" class="lbl strong">Today</text>` : ''}<text x="${W - 1}" y="${H - 3}" text-anchor="end" class="lbl">${proj.length ? monthYear(all[all.length - 1].date).replace(/ (\d\d)(\d\d)$/, " '$2") : all[all.length - 1].date === T ? 'Today' : shortDate(all[all.length - 1].date)}</text>
     <line class="cross" y1="${Tp - 4}" y2="${H - B}" style="display:none"/><circle class="mark" r="4" style="display:none"/>`);
   box.classList.add(...(cls ? [cls] : []));
   const n = hist.length;
   scrub(box, all.map(x), k => ({ y: y(all[k].total), html: `<b>${M0(all[k].total)}</b> ${k < n ? shortDate(all[k].date) : '≈ ' + monthYear(all[k].date)}${k >= n ? '<br><span class="muted">projected</span>' : k ? `<br><span class="muted">${all[k].total >= all[k - 1].total ? '+' : '−'}${M(Math.abs(all[k].total - all[k - 1].total))}</span>` : ''}` }), W);
+}
+/** A donut of where your money sits: one slice per account, colors in a fixed order (they follow the account, not its size).
+ *  Past 8 places, the smallest fold into Other. The total sits in the middle; tap a slice or a key row to see it there. */
+function drawPie(box, key, places) {
+  if (!box) return;
+  let list = places.filter(p => p.v > 0);
+  const total = list.reduce((t, p) => t + p.v, 0);
+  if (!total) { box.innerHTML = '<p class="hint">Set your account balances to see where your money is.</p>'; key.innerHTML = ''; return; }
+  if (list.length > 8) {
+    const keep = list.slice().sort((a, b) => b.v - a.v).slice(0, 7), rest = list.filter(p => !keep.includes(p));
+    list = [...list.filter(p => keep.includes(p)), { l: 'Other', v: rest.reduce((t, p) => t + p.v, 0), s: rest.map(p => p.l).join(', '), other: true }];
+  }
+  list = list.map((p, i) => ({ ...p, c: p.other ? 'var(--c-other)' : `var(--p${i + 1})` }));   // eight fixed hues, in your accounts' order
+  const S0 = 200, R = 96, r = 62, cx = S0 / 2, cy = S0 / 2, gapA = list.length > 1 ? 0.012 : 0;
+  let a0 = -Math.PI / 2;
+  const pt = (rad, a) => `${(cx + rad * Math.cos(a)).toFixed(2)},${(cy + rad * Math.sin(a)).toFixed(2)}`;
+  const arcs = list.map((p, i) => {
+    const span = p.v / total * Math.PI * 2, s0 = a0 + gapA, s1 = a0 + span - gapA, big = s1 - s0 > Math.PI ? 1 : 0; a0 += span;
+    const d = list.length === 1 ? `M${cx},${cy - R} A${R},${R} 0 1 1 ${cx - .01},${cy - R} L${cx - .01},${cy - r} A${r},${r} 0 1 0 ${cx},${cy - r}Z`
+      : `M${pt(R, s0)} A${R},${R} 0 ${big} 1 ${pt(R, s1)} L${pt(r, s1)} A${r},${r} 0 ${big} 0 ${pt(r, s0)}Z`;
+    return `<path d="${d}" class="slice" data-s="${i}" style="fill:${p.c}"/>`;
+  }).join('');
+  const center = (t, v, sub) => `<text x="${cx}" y="${cy - 14}" text-anchor="middle" class="pie-t">${esc(t)}</text><text x="${cx}" y="${cy + 12}" text-anchor="middle" class="pie-v">${v}</text><text x="${cx}" y="${cy + 32}" text-anchor="middle" class="pie-s">${sub}</text>`;
+  box.innerHTML = `<svg viewBox="0 0 ${S0} ${S0}" role="img" aria-label="Where your money is">${arcs}<g class="pie-c">${center('Total', M0(total), plural(list.length, 'place'))}</g></svg>`;
+  key.innerHTML = list.map((p, i) => `<button class="pie-row" data-s="${i}"><i class="dot" style="--c:${p.c}"></i><span class="pie-n">${esc(p.l)}<small>${esc(p.s)}</small></span><b>${M0(p.v)}</b><em>${Math.round(p.v / total * 100)}%</em></button>`).join('');
+  const pick = i => {
+    const on = i >= 0;
+    $$('[data-s]', box.parentNode).forEach(e => e.classList.toggle('on', on && +e.dataset.s === i));
+    box.classList.toggle('picking', on);
+    box.querySelector('.pie-c').innerHTML = on ? center(list[i].l, M0(list[i].v), `${Math.round(list[i].v / total * 100)}% of your money`) : center('Total', M0(total), plural(list.length, 'place'));
+  };
+  let cur = -1;
+  const wrap = box.parentNode;
+  wrap.onclick = ev => { const t = ev.target.closest('[data-s]'); const i = t ? +t.dataset.s : -1; cur = i === cur ? -1 : i; pick(cur); };
+  wrap.onpointerover = ev => { if (ev.pointerType !== 'mouse') return; const t = ev.target.closest('[data-s]'); pick(t ? +t.dataset.s : cur); };
+  wrap.onpointerleave = () => pick(cur);
 }
 /** Next N days: paydays (gold flags) and everything due, as dots sized by amount. */
 function drawTimeline(box, items, from, days) {
@@ -329,7 +386,7 @@ function vPay() {
     <div class="trio"><span><small>Low</small><b>${info.used ? M0(info.min) : '—'}</b></span><span><small>High</small><b>${info.used ? M0(info.max) : '—'}</b></span><span><small>Per month</small><b>${perYear ? M0(info.amount * perYear / 12) : '—'}</b></span></div></section>`;
   h += vExtra();
   const recent = info.list.slice(-12);
-  h += card('Paychecks', `<div class="chart" id="payChart"></div>`, `<span class="muted small">line = average</span>`);
+  h += card('Paychecks', `<div class="chart" id="payChart"></div><p class="chart-note">Last ${plural(recent.length, 'paycheck')} · the line is your average · tap a bar for details</p>`);
   AFTER.push(() => drawBars($('#payChart'), recent.map(p => ({ value: +p.amount, label: fmt(p.date, { month: 'numeric', day: 'numeric' }), cls: 'pay',
     tip: `<b>${M(+p.amount)}</b> ${dayName(p.date)}${+p.gross ? `<br><span class="muted">Gross ${M(+p.gross)}${p.hours ? ` · ${p.hours} h` : ''}</span>` : ''}` })), info.amount, `avg ${M0(info.amount)}`));
   const tc = typicalCheck(info), G = { tax: 'Taxes', retirement: 'Pension', net: 'Take-home' };
@@ -338,7 +395,9 @@ function vPay() {
     <div class="share">${parts.map(([k, v]) => `<span style="flex-grow:${v};--c:var(--g-${k})" title="${G[k]} ${M0(v)}"></span>`).join('')}</div>
     <div class="rows">${parts.map(([k, v]) => k === 'retirement' ? row('data-act="nav" data-v="stash"', 'Pension', 'counts as investing · see Stash', M(v), `${Math.round(v / tc.gross * 100)}%`, `<i class="dot" style="--c:var(--g-${k})"></i>`)
       : `<div class="row static"><i class="dot" style="--c:var(--g-${k})"></i><span class="row-main"><span class="row-t">${G[k]}</span></span><span class="row-r"><b>${M(v)}</b><small>${Math.round(v / tc.gross * 100)}%</small></span></div>`).join('')}</div>`);
-  h += card('All paychecks', info.list.slice().reverse().map(p => row(`data-edit="pc" data-id="${p.id}"`, dayName(p.date), [+p.gross ? `Gross ${M(+p.gross)}` : '', dedSum(p.deds) ? 'itemized' : '', esc(p.note)].filter(Boolean).join(' · '), M(+p.amount), `pension ${M(pensionOf(S, p))}`)).join('') || '<p class="hint">No paychecks yet.</p>',
+  h += card('All paychecks', info.list.slice().reverse().map(p => { const dv = info.amount ? +p.amount - info.amount : 0;
+    return row(`data-edit="pc" data-id="${p.id}"`, dayName(p.date), [+p.gross ? `Gross ${M(+p.gross)}` : '', pensionOf(S, p) ? `pension ${M0(pensionOf(S, p))}` : '', dedSum(p.deds) ? 'itemized' : '', esc(p.note)].filter(Boolean).join(' · '), M(+p.amount),
+      Math.abs(dv) >= 1 ? `<span class="vs ${dv > 0 ? 'up' : 'down'}">${dv > 0 ? '▲' : '▼'} ${M0(Math.abs(dv))} vs avg</span>` : 'average'); }).join('') || '<p class="hint">No paychecks yet.</p>',
     `<button class="btn-ghost" data-act="pastePay">Paste history</button>`);
   const autoLabel = `Auto${info.detected ? ` · ${freqWord(info.detected).replace('Every ', '').toLowerCase()}` : ''}`;
   const usual = Object.values(usualDeds(S)).reduce((a, b) => a + b, 0);
@@ -421,11 +480,12 @@ function vCalendar() {
 /* ---------- Stash ---------- */
 function vStash() {
   const w = worth(S), pn = pension(S), info = payInfo(S);
-  const pts = S.snapshots.map(s => ({ date: s.date, v: s.net, tip: `<b>${M0(s.net)}</b> ${shortDate(s.date)}<br><span class="muted">cash ${M0(s.cash)} · invested ${M0(s.invested)} · owe ${M0(s.owe)}</span>` }));
-  let h = `<section class="hero"><p class="eyebrow">Net worth</p><p class="hero-num${w.net < 0 ? ' neg' : ''}">${M0(w.net)}</p>
-    <div class="trio"><span><small>Cash</small><b>${M0(w.cash)}</b></span><span><small>Invested</small><b>${M0(w.invested)}</b></span><span><small>Owe</small><b>${M0(w.owe)}</b></span></div>
-    <div class="chart" id="nw"></div></section>`;
-  AFTER.push(() => drawArea($('#nw'), pts, { cls: 'nw', label: 'Adds a point each day you open the app.' }));
+  const invs = S.investments.filter(i => i.id !== PENSION_ID);
+  const places = [...S.accounts.map(a => ({ l: a.name, v: +a.balance || 0, s: CASH_KINDS[a.kind] || 'Cash' })),
+    ...invs.map(i => ({ l: i.name, v: +i.balance || 0, s: INVEST_KINDS[i.kind] || 'Investment' })),
+    { l: 'Pension', v: pn.total, s: 'From your paychecks' }].map((x, k) => ({ ...x, k }));
+  let h = card('All your money', `<div class="pie-wrap"><div class="chart pie" id="pie"></div><div class="pie-key" id="pieKey"></div></div>`, '', 'pie-card');
+  AFTER.push(() => drawPie($('#pie'), $('#pieKey'), places));
   const ppts = [...(pn.before ? [{ date: addDays(pn.points[0]?.date || T, -14), v: pn.before, tip: `<b>${M(pn.before)}</b> before your first logged check` }] : []),
     ...pn.points.map(p => ({ date: p.date, v: p.total, tip: `<b>${M(p.total)}</b> after ${shortDate(p.date)}<br><span class="muted">+${M(p.amount)} ${p.itemized ? 'from the paystub' : 'usual amount'}</span>` }))];
   h += `<section class="card pension"><div class="head"><h2>Pension</h2><span class="tag">counts as investing</span></div>
@@ -532,7 +592,7 @@ function aheadGoals(mp, save) {
   return card('Savings goals', body, ally ? addBtn(`addBucketAhead`, 'Goal') : '');
 }
 function aheadYear() {
-  const y = yearAhead(S, T), out = [{ l: 'Taxes', v: y.taxes, c: 'var(--c-other)' }, { l: 'Pension', v: y.pension, c: 'var(--g-retirement)' }, { l: 'Bills', v: y.bills, c: 'var(--t-bill)' }, { l: 'Loans', v: y.debt, c: 'var(--t-debt)' }, { l: 'Investing', v: y.invest, c: 'var(--t-invest)' }, { l: 'Spending', v: y.spending, c: 'var(--c-fun)' }, { l: 'Left to save', v: Math.max(0, y.save), c: 'var(--gold)' }];
+  const y = yearAhead(S, T), out = [{ l: 'Taxes', v: y.taxes, c: 'var(--c-other)' }, { l: 'Pension & investing', v: y.pension + y.invest, c: 'var(--t-invest)' }, { l: 'Bills', v: y.bills, c: 'var(--t-bill)' }, { l: 'Loans', v: y.debt, c: 'var(--t-debt)' }, { l: 'Spending', v: y.spending, c: 'var(--c-fun)' }, { l: 'Left to save', v: Math.max(0, y.save), c: 'var(--good)' }];
   const line = (l, v, sub = '', cls = '') => `<div class="row static ${cls}"><span class="row-main"><span class="row-t">${l}</span>${sub ? `<span class="row-s">${sub}</span>` : ''}</span><span class="row-r"><b>${v}</b></span></div>`;
   return card('Your next 12 months', `<p class="big-line"><b>${M0(y.gross)}</b> <span class="muted">earned before taxes · ${Math.round(y.checks)} paychecks</span></p>
     ${share(out)}<div class="ah-legend in-card">${out.filter(x => x.v > 0).map(x => `<span><i class="dot" style="--c:${x.c}"></i>${x.l}</span>`).join('')}</div>
@@ -581,7 +641,9 @@ document.addEventListener('change', ev => { if (ev.target.closest('[data-slide]'
 
 /* ---------- Overview: everything you have and owe, and a month at a glance ---------- */
 const share = (parts, cls = '') => `<div class="share ${cls}">${parts.filter(p => p.v > 0).map(p => `<span style="flex-grow:${p.v};--c:${p.c}" title="${esc(p.l)} ${M0(p.v)}"></span>`).join('')}</div>`;
-const PAL = ['var(--c-home)', 'var(--c-transport)', 'var(--c-fun)', 'var(--t-extra)', 'var(--c-shopping)', 'var(--c-groceries)', 'var(--c-health)', 'var(--c-eating)', 'var(--c-other)'];
+/** Two fixed hues, by what the money is: cash (blue) and invested (green, the pension included). Loans and cards match the calendar. */
+const GROUP_C = { cash: 'var(--c-home)', invest: 'var(--t-invest)', card: 'var(--t-card)', loan: 'var(--t-debt)' };
+const groupLegend = gs => `<div class="share-legend">${gs.filter(g => g.v > 0).map(g => `<span><i class="dot" style="--c:${g.c}"></i>${g.l} <b>${M0(g.v)}</b></span>`).join('')}</div>`;
 function vOverview() {
   const w = worth(S), pn = pension(S), invs = S.investments.filter(i => i.id !== PENSION_ID), ds = debtSummary(S, T);
   const noCash = S.accounts.every(a => !(+a.balance > 0));
@@ -595,13 +657,13 @@ function vOverview() {
     ...S.accounts.map(a => ({ l: a.name, v: +a.balance || 0, s: Array.isArray(a.buckets) && a.buckets.length ? a.buckets.map(b => `${esc(b.name)} ${M0(+b.balance || 0)}`).join(' · ') : CASH_KINDS[a.kind] || 'Cash', nav: 'stash' })),
     ...invs.map(i => ({ l: i.name, v: +i.balance || 0, s: INVEST_KINDS[i.kind] || 'Investment', nav: 'stash' })),
     { l: 'Pension', v: pn.total, s: 'Contributed from your paychecks', nav: 'stash' },
-  ].map((x, k) => ({ ...x, c: PAL[k % PAL.length] }));
+  ].map((x, k) => ({ ...x, c: k < S.accounts.length ? GROUP_C.cash : GROUP_C.invest }));
   const have = assets.reduce((t, x) => t + x.v, 0);
-  h += card('Where your money is', `<p class="big-line"><b>${M0(have)}</b> <span class="muted">· cash ${M0(w.cash)} · invested ${M0(w.invested)}</span></p>${share(assets.map(x => ({ v: x.v, c: x.c, l: x.l })))}
+  h += card('Where your money is', `<p class="big-line"><b>${M0(have)}</b></p>${share(assets.map(x => ({ v: x.v, c: x.c, l: x.l })))}${groupLegend([{ l: 'Cash', v: assets.filter(x => x.c === GROUP_C.cash).reduce((t, x) => t + x.v, 0), c: GROUP_C.cash }, { l: 'Invested', v: assets.filter(x => x.c === GROUP_C.invest).reduce((t, x) => t + x.v, 0), c: GROUP_C.invest }])}
     <div class="rows">${assets.map(x => row(`data-act="nav" data-v="${x.nav}"`, esc(x.l), x.s, M0(x.v), have ? Math.round(x.v / have * 100) + '%' : '', `<i class="dot" style="--c:${x.c}"></i>`)).join('')}</div>`);
   // what you owe
-  const debts = S.debts.filter(d => +d.owed > 0).sort((a, b) => +b.owed - +a.owed).map((d, k) => ({ d, c: PAL[(k + 3) % PAL.length] }));
-  h += card('What you owe', debts.length ? `<p class="big-line"><b>${M0(w.owe)}</b> <span class="muted">· cards ${M0(ds.cardsOwed)} · loans ${M0(ds.owed)}${ds.monthly ? ` · ${M0(ds.monthly)}/mo in payments` : ''}</span></p>${share(debts.map(x => ({ v: +x.d.owed, c: x.c, l: x.d.name })))}
+  const debts = S.debts.filter(d => +d.owed > 0).sort((a, b) => +b.owed - +a.owed).map(d => ({ d, c: isCard(d) ? GROUP_C.card : GROUP_C.loan }));
+  h += card('What you owe', debts.length ? `<p class="big-line"><b>${M0(w.owe)}</b>${ds.monthly ? ` <span class="muted">· ${M0(ds.monthly)}/mo in payments</span>` : ''}</p>${share(debts.map(x => ({ v: +x.d.owed, c: x.c, l: x.d.name })))}${groupLegend([{ l: 'Cards', v: ds.cardsOwed, c: GROUP_C.card }, { l: 'Loans', v: ds.owed, c: GROUP_C.loan }])}
     <div class="rows">${debts.map(({ d, c }) => row('data-act="nav" data-v="bills"', esc(d.name), isCard(d) ? 'Credit card' + (validDate(d.due) ? ` · due ${shortDate(nextDate({ freq: 'monthly', due: d.due }, T))}` : '') : payoffText(d), M0(+d.owed), w.owe ? Math.round(+d.owed / w.owe * 100) + '%' : '', `<i class="dot" style="--c:${c}"></i>`)).join('')}</div>
     ${ds.months && ds.months !== Infinity ? `<p class="hint">At your current payments, loans are paid off around ${monthYear(addDays(T, Math.round(ds.months * 30.44)))}${ds.interest > 1 ? `, with about ${M0(ds.interest)} in interest` : ''}.</p>` : ''}` : '<p class="hint">Nothing owed. Add cards and loans on Bills.</p>');
   // a month
@@ -641,7 +703,8 @@ function applyLook() {
 darkPref.addEventListener?.('change', () => theme === 'auto' && applyLook());
 const swatch = ([bg, cd, ac]) => `<span class="sw" style="--sw-bg:${bg};--sw-card:${cd};--sw-ac:${ac}"><i></i><i></i><i></i></span>`;
 function vSettings() {
-  return accountCard() + card('Theme', `<div class="themes">${Object.entries(THEMES).map(([k, t]) => `<button class="theme-opt" data-act="theme" data-v="${k}" aria-pressed="${theme === k}">${swatch(t.sw)}<span class="theme-t">${t.label}</span><span class="theme-s">${t.note}</span></button>`).join('')}</div>
+  const adminRow = typeof Sync !== 'undefined' && Sync.admin ? card('', row('data-act="nav" data-v="admin"', 'Admin', 'Sign-ups and update emails', '›', '', `<span class="row-ic">${IC.admin}</span>`), '', 'admin-link') : '';
+  return accountCard() + adminRow + card('Theme', `<div class="themes">${Object.entries(THEMES).map(([k, t]) => `<button class="theme-opt" data-act="theme" data-v="${k}" aria-pressed="${theme === k}">${swatch(t.sw)}<span class="theme-t">${t.label}</span><span class="theme-s">${t.note}</span></button>`).join('')}</div>
     <button class="row" data-act="theme" data-v="auto" aria-pressed="${theme === 'auto'}"><span class="row-main"><span class="row-t">Match my device</span><span class="row-s">Porcelain by day, Midnight at night</span></span><span class="row-r"><b class="check-mark">${theme === 'auto' ? '✓' : ''}</b></span></button>`)
     + card('Preferences', `    <label class="row select-row"><span class="row-main"><span class="row-t">Keep in checking</span><span class="row-s">Calendar warns below</span></span><span class="money"><span>$</span><input type="number" inputmode="decimal" step="1" data-bind="buffer" data-num value="${+S.buffer || 0}" aria-label="Minimum in checking"></span></label>
 `)
