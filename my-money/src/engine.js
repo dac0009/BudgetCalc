@@ -399,7 +399,7 @@ function forecast(st, today, horizon = 60) {
   const asOf = updatedAt ? iso(new Date(updatedAt)) : today;
   const start = asOf < today ? asOf : today;
   let bal = sum(checking, a => num(a.balance));
-  if (updatedAt) bal -= sum(st.spends.filter(s => num(s.at) > updatedAt && s.date <= today), yourShare);
+  if (updatedAt) bal -= sum(st.spends.filter(s => !s.via && num(s.at) > updatedAt && s.date <= today), yourShare);   // purchases with "paid with" already moved checking (or went on a card)
   const end = addDays(today, horizon);
   const ev = events(st, addDays(start, 1), end, b, today);
   const restPerDay = b.period.daysLeft > 1 ? Math.max(0, b.left - Math.max(0, b.safeToday)) / (b.period.daysLeft - 1) : 0;
@@ -714,6 +714,38 @@ function payCard(st, id, now, from = defaultPayFrom(st)) {
   } };
 }
 
+/* ---------- what a purchase was paid with: a credit card (adds to what's owed) or PNC Checking (comes out of it) ---------- */
+const CHECKING_ID = 'acct-pnc-checking', OTHER_VIA = 'other';
+/** Choices for "Paid with": PNC Checking, each credit card, then cash/other (tracked as spending only). */
+const spendPlaces = st => [
+  ...(st.accounts || []).filter(a => a.id === CHECKING_ID || a.kind === 'checking').map(a => ({ key: a.id, label: a.name, kind: 'acct' })),
+  ...cards(st).map(c => ({ key: c.id, label: c.name || 'Credit card', kind: 'card' })),
+  { key: OTHER_VIA, label: 'Cash / other', kind: 'other' },
+];
+/** The last thing you paid with, else PNC Checking. */
+const defaultVia = st => { const keys = spendPlaces(st).map(p => p.key); return keys.includes(st.lastVia) ? st.lastVia : keys.includes(CHECKING_ID) ? CHECKING_ID : keys[0]; };
+/**
+ * Put a purchase on (sign 1) or take it off (sign -1) what it was paid with: a card's owed goes up, checking goes down.
+ * A card purchase from before the card was last marked Paid is settled: taking it off leaves the card alone.
+ */
+function applySpend(st, s, sign = 1) {
+  if (!s || !s.via || s.via === OTHER_VIA) return;
+  const a = r2(num(s.amount)) * sign, c = cards(st).find(x => x.id === s.via);
+  if (c) { if (sign < 0 && num(c.paidAt) > num(s.at)) return; c.owed = r2(Math.max(0, num(c.owed) + a)); return; }
+  const acct = (st.accounts || []).find(x => x.id === s.via);
+  if (acct && !hasBuckets(acct)) { acct.balance = r2(num(acct.balance) - a); acct.updatedAt = Date.now(); }
+}
+/** Change a purchase (amount, what it was paid with, ...) and keep the card or account in step. */
+function updateSpend(st, s, changes) {
+  const settled = !!cards(st).find(x => x.id === s.via && num(x.paidAt) > num(s.at));
+  const sameCard = settled && (changes.via === undefined || changes.via === s.via);
+  if (!sameCard) applySpend(st, s, -1);
+  Object.assign(s, changes);
+  if (!sameCard) applySpend(st, s, 1);
+}
+/** Card purchases since it was last paid: what makes up "owed now". */
+const cardPurchases = (st, c) => (st.spends || []).filter(s => s.via === c.id && !(num(c.paidAt) > num(s.at)));
+
 /* ---------- investments over time ---------- */
 /** Remember an investment's balance for the day (one point per day; the latest edit wins). */
 function recordBalance(i, date) {
@@ -843,4 +875,4 @@ function mergeStates(base, loc, rem, localWins) {
 
 function money(n, dp) { const neg = n < 0; const v = Math.abs(n); const s = v.toLocaleString('en-US', { minimumFractionDigits: dp ?? (v % 1 && v < 10000 ? 2 : 0), maximumFractionDigits: dp ?? (v < 10000 ? 2 : 0) }); return (neg ? '−$' : '$') + s; }
 
-if (typeof module !== 'undefined') module.exports = { INVESTMENTS, defaultInvestments, ensureInvestments, setBalance, GOAL_CATS, spendingPace, goalMoney, goalSaved, emergencyTarget, planGoals, applyContributions, growthOf, projectInvestments, invSeries, ACCOUNTS, defaultAccounts, upgradeAccounts, hasBuckets, syncBuckets, payPlaces, defaultPayFrom, addToBalance, payCard, recordBalance, investHistory, foldPaidBack, extraBetween, collapseDeductions, TAX_ID, PEN_ID, LEGACY_DEDUCTIONS, parseQuick, guessCat, regulars, burnDown, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
+if (typeof module !== 'undefined') module.exports = { CHECKING_ID, OTHER_VIA, spendPlaces, defaultVia, applySpend, updateSpend, cardPurchases, INVESTMENTS, defaultInvestments, ensureInvestments, setBalance, GOAL_CATS, spendingPace, goalMoney, goalSaved, emergencyTarget, planGoals, applyContributions, growthOf, projectInvestments, invSeries, ACCOUNTS, defaultAccounts, upgradeAccounts, hasBuckets, syncBuckets, payPlaces, defaultPayFrom, addToBalance, payCard, recordBalance, investHistory, foldPaidBack, extraBetween, collapseDeductions, TAX_ID, PEN_ID, LEGACY_DEDUCTIONS, parseQuick, guessCat, regulars, burnDown, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
