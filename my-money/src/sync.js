@@ -4,7 +4,7 @@
  * signed-in person read or write their own row (row-level security), so the key alone can't see anyone's data.
  */
 const SUPA = { url: 'https://fsimfcycmhzbneappheg.supabase.co', key: 'sb_publishable_nMMRNBzIxJZRXwH0H7Cmvg_Nu6JsNUJ' };
-const AUTH_KEY = 'mymoney-auth', BASE_KEY = 'mymoney-base';
+const AUTH_KEY = 'mymoney-auth', BASE_KEY = 'mymoney-base', BEFORE_KEY = 'mymoney-before-signin';
 const syncReady = () => !!(SUPA.url && SUPA.key);
 const Sync = { session: syncReady() ? readJSON(AUTH_KEY) : null, state: 'idle', error: '', last: 0, busy: false, again: false, timer: null };
 const signedIn = () => syncReady() && !!(Sync.session && Sync.session.user);
@@ -68,6 +68,18 @@ function syncLine() {
   if (Sync.state === 'offline') return 'Offline. Changes are saved here and sync when you’re back online.';
   return Sync.last ? `Synced ${new Date(Sync.last).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : 'Signed in';
 }
+/** Anything typed in on this device: purchases, bills, loans, cards, income, goals, balances, or a paycheck you logged. */
+const hasOwnData = st => !!st && (['spends', 'bills', 'debts', 'incomes', 'goals'].some(k => (st[k] || []).length)
+  || (st.paychecks || []).some(p => !String(p.id).startsWith('base-'))
+  || (st.accounts || []).some(a => +a.balance || (a.buckets || []).length) || (st.investments || []).some(i => i.id !== PENSION_ID && +i.balance));
+/** Put back what this device had before it first signed in. It's added to your account (nothing there is removed). */
+function restoreBeforeSignIn() {
+  const b = readJSON(BEFORE_KEY), st = b && load(b.state); if (!st) return false;
+  const merged = load({ ...mergeStates(null, syncable(st), syncable(S), true), ...Object.fromEntries(VIEW_KEYS.filter(k => k in S).map(k => [k, S[k]])) });
+  if (!merged) return false;
+  S = merged; persist(); render(); syncNow();
+  return true;
+}
 /** After a change: sync a moment later (several quick edits go up together). */
 function queueSync() { if (!signedIn()) return; clearTimeout(Sync.timer); Sync.timer = setTimeout(syncNow, 1500); }
 
@@ -89,7 +101,8 @@ async function syncNow() {
       const row = rows && rows[0], base = readJSON(BASE_KEY);
       const localEdited = +S.updatedAt || 0, mine = syncable(S);
       // A device that was never used (nothing typed in yet) just takes your account's copy, so its blank defaults aren't added to it.
-      const untouched = !base && !localEdited;
+      const untouched = !base && !localEdited && !hasOwnData(S);
+      if (!base && !ls.get(BEFORE_KEY) && hasOwnData(S)) ls.set(BEFORE_KEY, JSON.stringify({ at: Date.now(), state: S }));   // a copy of this device before it ever synced
       const merged = row ? (untouched ? row.data : mergeStates(base, mine, row.data, localEdited > (+row.edited || 0))) : mine;
       const view = Object.fromEntries(VIEW_KEYS.filter(k => k in S).map(k => [k, S[k]]));
       const next = load({ ...merged, ...view });
@@ -123,6 +136,7 @@ function accountCard() {
   if (!syncReady()) return card('Account', '<p class="hint">Sign-in isn’t set up yet, so everything stays on this device.</p>');
   if (signedIn()) return card('Account', `<div class="row static"><span class="row-main"><span class="row-t">${esc(Sync.session.user.email)}</span><span class="row-s" id="syncStatus">${syncLine()}</span></span></div>
     <p class="hint">Sign in with the same email on your phone and computer and they share everything. Changes save here first, so it works offline too.</p>
+    ${readJSON(BEFORE_KEY) ? `<p class="hint">This device kept a copy of what it had before you signed in (${new Date(readJSON(BEFORE_KEY).at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}). <button class="link" data-act="restoreBefore">Add it back</button></p>` : ''}
     <div class="btns"><button class="btn-gold" data-act="syncNow">Sync now</button><button class="btn" data-act="signOut">Sign out</button></div>`);
   return card('Account', `<p class="hint">Sign in to use My Money on your phone and computer with the same data. What’s on this device is kept and added to your account.</p>
     <form id="signInForm" class="fields" autocomplete="on" novalidate>
