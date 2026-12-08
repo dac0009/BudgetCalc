@@ -3,7 +3,7 @@
  * SUPA: the Supabase project URL and its publishable (anon) key. Both are meant to be public: the table only lets a
  * signed-in person read or write their own row (row-level security), so the key alone can't see anyone's data.
  */
-const SUPA = { url: 'https://jkftxbrvphrfncfquyde.supabase.co', key: 'sb_publishable_GqlhwI7Gly3lY7581s5JrA_CbBcPJXZ' };
+const SUPA = { url: 'https://fsimfcycmhzbneappheg.supabase.co', key: 'sb_publishable_nMMRNBzIxJZRXwH0H7Cmvg_Nu6JsNUJ' };
 const AUTH_KEY = 'mymoney-auth', BASE_KEY = 'mymoney-base';
 const syncReady = () => !!(SUPA.url && SUPA.key);
 const Sync = { session: syncReady() ? readJSON(AUTH_KEY) : null, state: 'idle', error: '', last: 0, busy: false, again: false, timer: null };
