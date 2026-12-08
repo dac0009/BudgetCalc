@@ -43,14 +43,15 @@ const IC = {
   today: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>'),
   pay: svg('<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v5M18 9.5v5"/>'),
   bills: svg('<rect x="3" y="4.5" width="18" height="16.5" rx="2.5"/><path d="M8 2.5v4M16 2.5v4M3 10h18M8 14.5h2M14 14.5h2M8 17.5h2"/>'),
+  ahead: svg('<path d="M3 17.5l5.5-5.5 4 4L21 7.5"/><path d="M15 7.5h6v6"/>'),
   stash: svg('<path d="M2.5 20 9 9.5l4 6 3-4.5 5.5 9z"/><circle cx="17.5" cy="5" r="2"/>'),
   plus: svg('<path d="M12 5v14M5 12h14"/>', 2.6),
   back: svg('<path d="M15 5l-7 7 7 7"/>', 2.2),
 };
 /* ---------- screens ---------- */
-const NAV = { today: 'Today', overview: 'Overview', pay: 'Income', bills: 'Bills', stash: 'Stash', settings: 'Settings' };
+const NAV = { today: 'Today', overview: 'Overview', ahead: 'Ahead', pay: 'Income', bills: 'Bills', stash: 'Stash', settings: 'Settings' };
 const ALIAS = { spending: 'today', income: 'pay', calendar: 'bills', debt: 'bills', invest: 'stash', accounts: 'stash', goals: 'overview' };
-const VIEWS = { today: vToday, overview: vOverview, pay: vPay, bills: vBills, stash: vStash, settings: vSettings };
+const VIEWS = { today: vToday, overview: vOverview, ahead: vAhead, pay: vPay, bills: vBills, stash: vStash, settings: vSettings };
 const TYPE_LABEL = { pay: 'Payday', extra: 'Extra income', bill: 'Bill', debt: 'Loan', card: 'Card due', invest: 'Investing', goal: 'To goals' };
 let AFTER = [];
 function render() {
@@ -61,7 +62,7 @@ function render() {
   const tab = k => `<button data-act="nav" data-v="${k}" ${S.view === k ? 'aria-current="page"' : ''}>${IC[k]}<span>${NAV[k]}</span></button>`;
   $('#bnav').innerHTML = Object.keys(NAV).map(tab).join('');
   $('#fab').innerHTML = S.view === 'settings' ? '' : `<button class="fab" data-act="add" aria-label="Add a purchase or income">${IC.plus}</button>`;
-  $('#top').innerHTML = `<div><p class="date">${fmt(T, { weekday: 'long', month: 'long', day: 'numeric' })}</p><h1>${NAV[S.view]}</h1></div>`;
+  $('#top').innerHTML = `<div><p class="date">${fmt(T, { weekday: 'long', month: 'long', day: 'numeric' })}</p><h1>${S.view === 'ahead' ? 'Look ahead' : NAV[S.view]}</h1></div>`;
   AFTER = [];
   $('#view').innerHTML = VIEWS[S.view]();
   if (WIDE.matches) columns($('#view'));
@@ -142,7 +143,7 @@ function drawBars(box, bars, ref, refLabel) {
   scrub(box, bars.map((_, i) => cx(i)), i => ({ html: bars[i].tip }), W);
 }
 /** A value over time (net worth, pension). `step` draws it as a staircase: it only changes on paydays. */
-function drawArea(box, pts, { step = false, cls = '', label } = {}) {
+function drawArea(box, pts, { step = false, cls = '', label, dateLbl = shortDate } = {}) {
   if (!box) return;
   if (pts.length < 2) { box.innerHTML = `<p class="hint">${label || 'Not enough history yet.'}</p>`; return; }
   const W = widthOf(box), H = 120, Tp = 12, B = 18, t0 = parse(pts[0].date).getTime(), t1 = parse(pts[pts.length - 1].date).getTime();
@@ -154,7 +155,7 @@ function drawArea(box, pts, { step = false, cls = '', label } = {}) {
   box.innerHTML = svgEl(W, H, `<defs><linearGradient id="ag${cls}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="g0"/><stop offset="1" class="g1"/></linearGradient></defs>
     ${lo < 0 && hi > 0 ? `<line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" class="axis"/>` : ''}
     <path d="${d} V${H - B} H${x(pts[0])}Z" fill="url(#ag${cls})" class="area"/><path d="${d}" class="line"/>
-    <text x="1" y="${H - 3}" class="lbl">${shortDate(pts[0].date)}</text><text x="${W - 1}" y="${H - 3}" text-anchor="end" class="lbl">${shortDate(pts[pts.length - 1].date)}</text>
+    <text x="1" y="${H - 3}" class="lbl">${dateLbl(pts[0].date)}</text><text x="${W - 1}" y="${H - 3}" text-anchor="end" class="lbl">${dateLbl(pts[pts.length - 1].date)}</text>
     <line class="cross" y1="${Tp - 4}" y2="${H - B}" style="display:none"/><circle class="mark" r="4" style="display:none"/>`);
   box.classList.add(...(cls ? [cls] : []));
   scrub(box, pts.map(x), i => ({ y: y(pts[i].v), html: pts[i].tip }), W);
@@ -476,6 +477,101 @@ function investCards() {
   return h;
 }
 
+/* ---------- Look ahead: what's free each month, when your buckets fill, your year, and where it's all headed ---------- */
+const aheadSave = mp => S.aheadSave !== undefined && isFinite(+S.aheadSave) ? Math.max(0, +S.aheadSave) : Math.max(0, Math.round(mp.free / 25) * 25);
+const aheadRaise = () => S.aheadRaise !== undefined && isFinite(+S.aheadRaise) ? +S.aheadRaise : 3;
+const aheadYears = () => [1, 5, 10].includes(+S.aheadYears) ? +S.aheadYears : 5;
+const my = d => fmt(d, { month: 'short', year: 'numeric' });
+function vAhead() {
+  if (!isSetUp(S)) return card('Look ahead', '<p class="hint">Add a paycheck on Income first. Look ahead works from your real pay, bills and spending.</p>');
+  const mp = monthPicture(S, T), save = aheadSave(mp), max = Math.max(1000, Math.ceil(Math.max(mp.free, save) * 1.5 / 100) * 100);
+  const parts = [{ l: 'Bills', v: mp.bills, c: 'var(--t-bill)' }, { l: 'Loans', v: mp.debt, c: 'var(--t-debt)' }, { l: 'Investing', v: mp.invest, c: 'var(--t-invest)' }, { l: 'Spending', v: mp.spending, c: 'var(--c-fun)' }, { l: 'Free', v: Math.max(0, mp.free), c: 'var(--hero-num)' }];
+  let h = `<section class="hero"><p class="eyebrow">Free each month</p><p class="hero-num${mp.free < 0 ? ' neg' : ''}">${M0(mp.free)}</p>
+    <p class="hero-sub">${M0(mp.income + mp.extra)} coming in${mp.extra > 0.5 ? ` (with ${M0(mp.extra)} extra)` : ''}, after bills, loans, investing and your real spending</p>
+    ${share(parts, 'hero-share')}
+    <div class="ah-legend">${parts.map(x => `<span><i class="dot" style="--c:${x.c}"></i>${x.l} <b>${M0(x.v)}</b></span>`).join('')}</div>
+    ${mp.pace.logged ? '' : '<p class="hero-note">Spending is $0 until you log purchases, so this is high for now.</p>'}</section>`;
+  // the one slider that moves everything below it
+  h += `<section class="card ah-save"><div class="head"><h2>Saving each month</h2><span class="tag" id="ah-save-tag">${save > mp.free + 0.5 ? 'more than is free' : `${mp.free > 0 ? Math.round(save / mp.free * 100) : 0}% of what's free`}</span></div>
+    <p class="big-num" id="ah-save-v">${M0(save)}</p>
+    <input type="range" class="slider" data-slide="aheadSave" min="0" max="${max}" step="25" value="${save}" aria-label="Saving each month">
+    <div class="slider-ends"><span>$0</span><span>${M0(max)}</span></div>
+    <p class="hint">Drag it and every date below moves. It starts at what's free each month.</p></section>`;
+  h += `<div id="ah-goals">${aheadGoals(mp, save)}</div>`;
+  h += aheadYear();
+  h += `<div id="ah-growth">${aheadGrowth(save)}</div>`;
+  h += `<div id="ah-recs">${aheadRecs(save)}</div>`;
+  return h;
+}
+function aheadGoals(mp, save) {
+  const ally = S.accounts.find(a => Array.isArray(a.buckets)) || S.accounts.find(a => a.id === 'acct-ally');
+  const plan = bucketPlan(S, T, save), open = plan.filter(x => !x.done), done = plan.filter(x => x.done);
+  const others = allBuckets(S).filter(b => !(+b.target > 0));
+  const last = open.reduce((m, x) => x.date && x.date > m ? x.date : m, addDays(T, 180)), span = Math.max(1, daysBetween(T, last));
+  const pos = d => Math.max(0, Math.min(100, daysBetween(T, d) / span * 100));
+  const rows = open.map(x => {
+    const late = x.due && !x.onTrack, pct = Math.min(100, x.saved / x.target * 100);
+    const sub = x.date ? `${M0(x.saved)} of ${M0(x.target)} · ${x.due ? (x.onTrack ? `on track for ${my(x.due)}` : `wanted by ${my(x.due)}: needs ${M0(x.perMonthForDue)}/mo`) : `${M0(x.need)} to go`}`
+      : `${M0(x.saved)} of ${M0(x.target)} · ${save > 0 ? 'more than 50 years at this rate' : 'set an amount above'}`;
+    return `<button class="ah-goal" data-act="bucket" data-id="${x.acctId}" data-b="${x.id}">
+      <span class="ah-goal-top"><b>${esc(x.name)}</b><span class="${late ? 'neg' : 'good'}">${x.date ? my(x.date) : 'Not yet'}</span></span>
+      <span class="ah-track"><i class="fill" style="width:${pct}%"></i>${x.date ? `<i class="eta${late ? ' late' : ''}" style="left:${pos(x.date)}%"></i>` : ''}${x.due ? `<i class="due" style="left:${pos(x.due)}%"></i>` : ''}</span>
+      <span class="row-s">${sub}</span></button>`;
+  }).join('');
+  const body = (rows ? `<div class="ah-axis"><span>Now</span><span>${my(last)}</span></div>${rows}` : `<p class="hint">Give an Ally bucket a target (and a date if you want one) and it shows up here with the month you'll reach it.</p>`)
+    + (done.length ? `<p class="hint">Reached: ${done.map(x => esc(x.name)).join(', ')}.</p>` : '')
+    + (others.length ? `<p class="hint">No target yet: ${others.map(b => `<button class="link" data-act="bucket" data-id="${b.acctId}" data-b="${b.id}">${esc(b.name)}</button>`).join(', ')}.</p>` : '')
+    + (open.length ? `<p class="hint">Buckets with a date go first, then the rest in your order. Each gets the full amount until it's full.</p>` : '');
+  return card('Savings goals', body, ally ? addBtn(`addBucketAhead`, 'Goal') : '');
+}
+function aheadYear() {
+  const y = yearAhead(S, T), out = [{ l: 'Taxes', v: y.taxes, c: 'var(--c-other)' }, { l: 'Pension', v: y.pension, c: 'var(--g-retirement)' }, { l: 'Bills', v: y.bills, c: 'var(--t-bill)' }, { l: 'Loans', v: y.debt, c: 'var(--t-debt)' }, { l: 'Investing', v: y.invest, c: 'var(--t-invest)' }, { l: 'Spending', v: y.spending, c: 'var(--c-fun)' }, { l: 'Left to save', v: Math.max(0, y.save), c: 'var(--gold)' }];
+  const line = (l, v, sub = '', cls = '') => `<div class="row static ${cls}"><span class="row-main"><span class="row-t">${l}</span>${sub ? `<span class="row-s">${sub}</span>` : ''}</span><span class="row-r"><b>${v}</b></span></div>`;
+  return card('Your next 12 months', `<p class="big-line"><b>${M0(y.gross)}</b> <span class="muted">earned before taxes · ${Math.round(y.checks)} paychecks</span></p>
+    ${share(out)}<div class="ah-legend in-card">${out.filter(x => x.v > 0).map(x => `<span><i class="dot" style="--c:${x.c}"></i>${x.l}</span>`).join('')}</div>
+    ${line('Earned', M0(y.gross))}${line('Taxes', '−' + M0(y.taxes))}${line('Pension', '−' + M0(y.pension), 'yours, it builds on Stash')}
+    ${line('Take-home', M0(y.takeHome), '', 'total-row')}${y.extra > 0.5 ? line('Extra income', '+' + M0(y.extra), 'at your 90-day average') : ''}
+    ${line('Bills', '−' + M0(y.bills))}${line('Loan payments', '−' + M0(y.debt))}${y.invest > 0.5 ? line('Investing from checking', '−' + M0(y.invest)) : ''}${line('Spending', '−' + M0(y.spending), 'at your real average')}
+    ${line('Left for the year', `<span class="${y.save < 0 ? 'neg' : 'good'}">${M0(y.save)}</span>`, '', 'total-row')}`);
+}
+function aheadGrowth(save) {
+  const yrs = aheadYears(), raise = aheadRaise();
+  return card('Where it\'s headed', `<div class="seg ah-yrs">${[1, 5, 10].map(n => `<button data-act="aheadYears" data-v="${n}" aria-pressed="${n === yrs}">${n} year${n > 1 ? 's' : ''}</button>`).join('')}</div>
+    <div id="ah-gbody">${aheadGrowthBody(save)}</div>
+    <label class="field ah-raise"><span>Raise each year <b id="ah-raise-v">${raise}%</b></span><input type="range" class="slider" data-slide="aheadRaise" min="0" max="10" step="0.5" value="${raise}" aria-label="Raise each year"></label>`);
+}
+function aheadGrowthBody(save) {
+  const yrs = aheadYears(), raise = aheadRaise(), g = growthPath(S, T, yrs, { raise, savePerMonth: save }), end = g.pts[g.pts.length - 1], now = g.pts[0];
+  const step = yrs === 1 ? 1 : yrs === 5 ? 3 : 6, cardsOwed = sum(cards(S), c => +c.owed || 0);
+  const pts = g.pts.filter(p => p.m % step === 0 || p === end).map(p => ({ date: p.date, v: p.net, tip: `<b>${M0(p.net)}</b> ${my(p.date)}<br><span class="muted">cash ${M0(p.cash)} · invested ${M0(p.invest + p.pension)} · owe ${M0(p.debt)}</span>` }));
+  AFTER.push(() => drawArea($('#ah-chart'), pts, { cls: 'inv', dateLbl: d => d === T ? 'Today' : my(d) }));
+  const debtFree = now.debt > cardsOwed + 0.5 ? g.pts.find(p => p.m > 0 && p.debt <= cardsOwed + 0.5) : null;
+  return `<p class="big-line"><b>${M0(end.net)}</b> <span class="muted">net worth by ${my(end.date)} · now ${M0(now.net)}</span></p>
+    <div class="chart" id="ah-chart"></div>
+    <div class="inv-parts"><span><small>Cash saved</small><b>${M0(end.cash)}</b></span><span><small>Investments</small><b>${M0(end.invest)}</b></span><span><small>Pension</small><b>${M0(end.pension)}</b></span><span><small>Still owed</small><b>${M0(end.debt)}</b></span></div>
+    <p class="hint">Saving ${M0(save)} a month, growing with each raise. Investments grow at their own rate, the pension gets each paycheck's amount, and loans are paid down.${debtFree ? ` Loans are paid off around ${my(debtFree.date)}, and those payments go to savings after that.` : ''} Costs stay at today's level, so treat this as a rough guide.</p>`;
+}
+function aheadRecs(save) {
+  const recs = recommendations(S, T, { savePerMonth: save, raise: aheadRaise() });
+  return recs.length ? card('What to do next', `<div class="recs">${recs.map(r => `<div class="rec ${r.tone}"><b>${esc(r.title)}</b><p>${esc(r.text)}</p></div>`).join('')}</div>`) : '';
+}
+/** Dragging a slider on Look ahead redraws just the parts it changes. */
+document.addEventListener('input', ev => {
+  const el = ev.target.closest('[data-slide]'); if (!el) return;
+  S[el.dataset.slide] = +el.value;
+  const mp = monthPicture(S, T), save = aheadSave(mp);
+  if (el.dataset.slide === 'aheadSave') {
+    $('#ah-save-v').textContent = M0(save);
+    $('#ah-save-tag').textContent = save > mp.free + 0.5 ? 'more than is free' : `${mp.free > 0 ? Math.round(save / mp.free * 100) : 0}% of what's free`;
+    $('#ah-goals').innerHTML = aheadGoals(mp, save);
+  } else $('#ah-raise-v').textContent = el.value + '%';
+  AFTER = [];
+  $('#ah-gbody').innerHTML = aheadGrowthBody(save);
+  $('#ah-recs').innerHTML = aheadRecs(save);
+  AFTER.forEach(f => f());
+});
+document.addEventListener('change', ev => { if (ev.target.closest('[data-slide]')) persist(false); });
+
 /* ---------- Overview: everything you have and owe, and a month at a glance ---------- */
 const share = (parts, cls = '') => `<div class="share ${cls}">${parts.filter(p => p.v > 0).map(p => `<span style="flex-grow:${p.v};--c:${p.c}" title="${esc(p.l)} ${M0(p.v)}"></span>`).join('')}</div>`;
 const PAL = ['var(--c-home)', 'var(--c-transport)', 'var(--c-fun)', 'var(--t-extra)', 'var(--c-shopping)', 'var(--c-groceries)', 'var(--c-health)', 'var(--c-eating)', 'var(--c-other)'];
@@ -731,13 +827,13 @@ function editBucket(aid, bid) {
   a.buckets = a.buckets || [];
   const fresh = !bid, b = fresh ? { id: uid(), name: '', balance: 0, target: 0 } : a.buckets.find(x => x.id === bid); if (!b) return;
   sheet({ title: fresh ? `New bucket in ${esc(a.name)}` : esc(b.name), action: fresh ? 'Add' : 'Save',
-    body: `<div class="fields">${textField('name', 'Name', b.name, 'e.g. Vacation, Car, Wedding')}${moneyField('balance', 'In this bucket', fresh ? '' : b.balance, true)}${moneyField('target', 'Target (optional)', +b.target || '')}</div>
+    body: `<div class="fields">${textField('name', 'Name', b.name, 'e.g. Vacation, Car, Wedding')}${moneyField('balance', 'In this bucket', fresh ? '' : b.balance, true)}${moneyField('target', 'Target (optional)', +b.target || '')}${dateField('date', 'Want it by (optional)', b.date || '')}</div>
       ${fresh && !a.buckets.length && +a.balance > 0 ? `<p class="hint">Once ${esc(a.name)} has buckets, its balance is what they add up to. Put the ${M(+a.balance)} it has now into your buckets.</p>` : ''}
-      <p class="hint">Buckets are separate from the Goals list.</p>`,
+      <p class="hint">A bucket with a target shows up on Look ahead with the month you'll reach it.</p>`,
     onOpen: f => focusIn(f, fresh ? '[name=name]' : '[name=balance]'),
     onSave: f => {
       const name = f.elements.name.value.trim(); if (!name) { toast('Name the bucket'); return false; }
-      Object.assign(b, { name, balance: r2(parseFloat(f.elements.balance.value) || 0), target: r2(Math.max(0, parseFloat(f.elements.target.value) || 0)) });
+      Object.assign(b, { name, balance: r2(parseFloat(f.elements.balance.value) || 0), target: r2(Math.max(0, parseFloat(f.elements.target.value) || 0)), date: validDate(f.elements.date.value) ? f.elements.date.value : '' });
       if (fresh) a.buckets.push(b);
       syncBuckets(S); a.updatedAt = Date.now(); persist(); render(); toast(fresh ? `Added ${name}` : 'Saved');
     },
@@ -906,6 +1002,8 @@ document.addEventListener('click', async ev => {
       return;
     }
     case 'payCard': payCardSheet(id); return;
+    case 'aheadYears': S.aheadYears = +v; persist(false); render(); return;
+    case 'addBucketAhead': { const a = S.accounts.find(x => x.id === 'acct-ally') || S.accounts.find(x => Array.isArray(x.buckets)); if (a) editBucket(a.id, null); return; }
     case 'addBucket': editBucket(id, null); return;
     case 'bucket': editBucket(id, el.dataset.b); return;
     case 'pensionUsual': pensionUsualSheet(); return;
