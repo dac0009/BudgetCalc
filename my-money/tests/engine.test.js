@@ -454,4 +454,42 @@ test('adding money to an investment raises the balance and the graph from that d
   assert.deepEqual(i.history.slice(-1), [{ date: '2026-12-01', balance: 1350 }]); assert.equal(i.balance, 1350);
 });
 
+test('goals: planned in order from real leftover money, with fixed amounts and target dates', () => {
+  const st = E.defaultState(); E.seedPaychecks(st); st.started = '2026-11-01'; st.goalShare = 1;
+  st.bills.push({ id: 'r', name: 'Rent', amount: 1200, freq: 'monthly', due: '2026-12-01', cat: 'housing' });
+  for (let d = 0; d < 28; d++) st.spends.push({ id: 's' + d, date: E.addDays('2026-12-08', -d), amount: 25, cat: 'eating', note: 'x', at: d });
+  const pace = E.spendingPace(st, '2026-12-08');
+  assert.equal(pace.days, 28); assert.equal(f(pace.perDay), 25);
+  const m = E.goalMoney(st, '2026-12-08');
+  assert.equal(f(m.leftover), f(m.budget.spendable - 25 * 14)); assert.equal(f(m.toGoals), f(m.leftover));
+  st.goals.push({ id: 'a', name: 'Ring', cat: 'ring', target: 2000, saved: 0, date: '2027-01-01' }, { id: 'b', name: 'Trip', cat: 'vacation', target: 1000, saved: 0 });
+  let p = E.planGoals(st, '2026-12-08');
+  const [ring, trip] = p.goals;
+  assert.ok(ring.eta < trip.eta);                                            // #1 first, then #2
+  assert.equal(ring.checksLeft, 2); assert.equal(ring.needed, 1000);
+  assert.equal(ring.status, ring.eta <= '2027-01-01' ? 'ontrack' : 'late');
+  // a goal that follows an Ally bucket uses the bucket's balance
+  const ally = st.accounts.find(a => a.id === 'acct-ally'); ally.buckets.push({ id: 'v', name: 'Trip', balance: 1000 }); E.syncBuckets(st);
+  st.goals[1].bucket = 'acct-ally/v';
+  p = E.planGoals(st, '2026-12-08');
+  assert.equal(p.goals[1].saved, 1000); assert.equal(p.goals[1].status, 'done');
+  // less leftover (half to goals) pushes the date out
+  st.goalShare = 0.5; assert.ok(E.planGoals(st, '2026-12-08').goals[0].eta >= ring.eta);
+  assert.ok(E.emergencyTarget(st, '2026-12-08') >= 3 * 1200);
+});
+
+test('investments: scheduled contributions are added on their dates, once, and projected forward', () => {
+  const st = E.defaultState();
+  const i = { id: 'n', name: 'NYL', kind: 'brokerage', balance: 1000, contrib: 500, freq: 'monthly', due: '2026-12-22', history: [{ date: '2026-12-08', balance: 1000 }] };
+  st.investments.push(i);
+  E.applyContributions(st, '2026-12-21'); assert.equal(i.balance, 1000);
+  E.applyContributions(st, '2027-01-22'); assert.equal(i.balance, 2000);
+  E.applyContributions(st, '2027-01-22'); assert.equal(i.balance, 2000);        // never twice
+  assert.deepEqual(i.history.map(x => [x.date, x.balance]), [['2026-12-08', 1000], ['2026-12-22', 1500], ['2027-01-22', 2000]]);
+  i.autoContrib = false; E.applyContributions(st, '2027-03-01'); assert.equal(i.balance, 2000);
+  const proj = E.projectInvestments([{ ...i, autoContrib: true, growth: 0 }], '2027-03-01', 12);
+  assert.equal(proj.length, 12); assert.equal(proj[11].total, 2000 + 12 * 500);
+  assert.ok(E.projectInvestments([{ ...i, contrib: 0, growth: 6 }], '2027-03-01', 12)[11].total > 2000 * 1.059);
+});
+
 console.log(`\n${n} tests passed`);
