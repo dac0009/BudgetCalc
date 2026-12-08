@@ -62,13 +62,23 @@ function render() {
   $('#top').innerHTML = `<div><p class="date">${fmt(T, { weekday: 'long', month: 'long', day: 'numeric' })}</p><h1>${NAV[S.view]}</h1></div>`;
   AFTER = [];
   $('#view').innerHTML = VIEWS[S.view]();
+  if (WIDE.matches) columns($('#view'));
   AFTER.forEach(f => f());
 }
+/** On a computer, cards go into two columns, each card into whichever column is shorter so far. */
+const WIDE = matchMedia('(min-width: 960px)');
+function columns(view) {
+  const cols = [0, 1].map(() => { const c = document.createElement('div'); c.className = 'col'; return c; });
+  const items = [...view.children].filter(el => !el.classList.contains('foot')), foot = view.querySelector(':scope > .foot');
+  view.prepend(...cols);
+  for (const el of items) (cols[0].offsetHeight <= cols[1].offsetHeight ? cols[0] : cols[1]).appendChild(el);
+  if (foot) view.appendChild(foot);
+}
+WIDE.addEventListener?.('change', () => render());
 const card = (title, body, extra = '', cls = '') => `<section class="card ${cls}">${title ? `<div class="head"><h2>${title}</h2>${extra}</div>` : ''}${body}</section>`;
 const addBtn = (act, label = 'Add') => `<button class="btn-ghost" data-act="${act}">+ ${label}</button>`;
 const row = (attrs, left, sub, right, rsub = '', lead = '') => `<button class="row" ${attrs}>${lead}<span class="row-main"><span class="row-t">${left}</span>${sub ? `<span class="row-s">${sub}</span>` : ''}</span><span class="row-r"><b>${right}</b>${rsub ? `<small>${rsub}</small>` : ''}</span></button>`;
 const dot = c => `<i class="dot" style="--c:var(--c-${c})"></i>`;
-const payer = () => S.payer || 'Sidney';
 const nm = (c, n) => c.querySelector(`[name="${n}"]`);
 const opts = (o, cur) => Object.entries(o).map(([k, l]) => `<option value="${k}" ${String(cur) === k ? 'selected' : ''}>${esc(typeof l === 'object' ? l.label : l)}</option>`).join('');
 
@@ -192,7 +202,7 @@ function vToday() {
     h += `<section class="hero"><p class="eyebrow">Left this pay period</p><p class="hero-sub">Add your last couple of paychecks to start.</p>
       <div class="btns"><button class="btn-gold" data-act="pastePay">Paste pay history</button><button class="btn" data-act="addPay">Add a paycheck</button></div></section>`;
   }
-  h += `<section class="card add-card">${smartAdd('todayAdd')}</section>`;
+  h += card('Log a purchase', spendForm('todayAdd'), '', 'add-card');
   const [from, to] = rangeDates(), sp = spendingBetween(S, from, to), isMonth = S.range === 'month';
   const cats = Object.keys(SPEND_CATS).map(c => ({ c, v: sp.byCat[c] || 0, lim: isMonth ? +S.limits[c] || 0 : 0 })).filter(x => x.v > 0 || x.lim > 0).sort((a, b) => b.v - a.v);
   const top = Math.max(1, ...cats.map(x => Math.max(x.v, x.lim)));
@@ -207,49 +217,39 @@ function vToday() {
   return h;
 }
 function spendRow(s) {
-  return row(`data-edit="spend" data-id="${s.id}"`, esc(s.note) || SPEND_CATS[s.cat] || 'Purchase', `${SPEND_CATS[s.cat] || 'Other'}${+s.back ? ` · <span class="good">↩ ${M(+s.back)} ${esc(payer())}</span>` : ''}`, M(yourShare(s)), +s.back ? `of ${M(+s.amount)}` : '', dot(s.cat));
+  return row(`data-edit="spend" data-id="${s.id}"`, esc(s.note) || SPEND_CATS[s.cat] || 'Purchase', SPEND_CATS[s.cat] || 'Other', M(yourShare(s)), '', dot(s.cat));
 }
 
-/* ---------- typed add: "23 chipotle", "200 costco half", "64 kroger sidney 30" ---------- */
-function smartAdd(id) {
+/* ---------- log a purchase: what · amount · category ---------- */
+function spendForm(id, inSheet = false) {
   const regs = regulars(S.spends, T);
-  return `<form class="smart" id="${id}" autocomplete="off">
-    <div class="smart-row"><input name="q" type="text" enterkeyhint="done" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="23 chipotle · 200 costco half" aria-label="What did you spend?"><button class="btn-gold" type="submit">Add</button></div>
-    <div class="pv" data-pv hidden></div>
-    ${regs.length ? `<div class="regs">${regs.map(r => `<button type="button" class="chip" data-act="again" data-note="${esc(r.note)}"><b>${esc(r.note)}</b> ${M(r.amount)}</button>`).join('')}</div>` : ''}</form>`;
+  return `<form class="spend-form" id="${id}" autocomplete="off" novalidate>
+    <div class="sf-grid">
+      <label class="field sf-what"><span>What did you buy</span><input name="note" type="text" enterkeyhint="next" placeholder="e.g. Chipotle"></label>
+      <label class="field sf-amt"><span>Amount</span><span class="money"><span>$</span><input name="amount" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0.00"></span></label>
+      <label class="field sf-cat"><span>Category</span><select name="cat">${opts(SPEND_CATS, S.lastCat || 'other')}</select></label>
+      <label class="field sf-date"><span>Date</span><input name="date" type="date" value="${T}"></label>
+      ${inSheet ? '' : '<button class="btn-gold sf-add" type="submit">Add purchase</button>'}
+    </div>
+    ${regs.length ? `<p class="sub-head"><span>Log again</span></p><div class="regs">${regs.map(r => `<button type="button" class="chip" data-act="again" data-note="${esc(r.note)}"><b>${esc(r.note)}</b> ${M(r.amount)}</button>`).join('')}</div>` : ''}</form>`;
 }
-function pvSync(f) {
-  const q = parseQuick(nm(f, 'q').value, S.spends, payer()), pv = f.querySelector('[data-pv]'); if (!pv) return;
-  if (!q) { pv.hidden = true; return; }
-  if (!pv.dataset.built) {
-    pv.innerHTML = `<span class="pv-amt"></span><select name="cat" class="pill" aria-label="Category">${opts(SPEND_CATS)}</select>
-      <label class="pill pill-in">↩ ${esc(payer())} $<input name="back" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0" aria-label="Paid back by ${esc(payer())}"></label>
-      <input name="date" type="date" class="pill" value="${T}" aria-label="Date">`;
-    pv.dataset.built = 1;
-  }
-  pv.hidden = false;
-  const cat = nm(f, 'cat'), bk = nm(f, 'back');
-  if (!cat.dataset.manual) cat.value = q.cat;
-  if (!bk.dataset.manual) bk.value = q.back || '';
-  const back = Math.min(q.amount, Math.max(0, parseFloat(bk.value) || 0));
-  pv.querySelector('.pv-amt').innerHTML = `${M(q.amount - back)}${q.note ? ` <span>${esc(q.note)}</span>` : ''}`;
-}
-function addTyped(f) {
-  const q = parseQuick(nm(f, 'q').value, S.spends, payer()), v = n => nm(f, n)?.value;
-  if (!q) { toast('Start with an amount, like 23 chipotle'); nm(f, 'q').focus(); return false; }
-  const back = Math.min(q.amount, Math.max(0, parseFloat(v('back')) || 0)), cat = v('cat') || q.cat, date = validDate(v('date')) ? v('date') : T;
-  const s = { id: uid(), date, amount: q.amount, ...(back ? { back: r2(back) } : {}), cat, note: q.note, at: Date.now() };
+function addSpend(f) {
+  const v = n => nm(f, n)?.value || '', amount = parseFloat(v('amount')), note = v('note').trim();
+  if (!(amount > 0)) { toast('Type an amount'); nm(f, 'amount').focus(); return false; }
+  const cat = SPEND_CATS[v('cat')] ? v('cat') : 'other', date = validDate(v('date')) ? v('date') : T;
+  const s = { id: uid(), date, amount: r2(amount), cat, note: note === note.toLowerCase() ? titleCase(note) : note, at: Date.now() };
   S.spends.push(s); S.lastCat = cat; persist(); render();
-  toast(`Added ${M(q.amount - back)} · ${q.note || SPEND_CATS[cat]}`, () => { S.spends = S.spends.filter(x => x.id !== s.id); });
+  toast(`Added ${M(s.amount)} · ${s.note || SPEND_CATS[cat]}`, () => { S.spends = S.spends.filter(x => x.id !== s.id); });
   return true;
 }
+/** Typing what you bought picks the category you used last time for it (or a good guess) until you choose one. */
 document.addEventListener('input', ev => {
-  const f = ev.target.closest && ev.target.closest('.smart'); if (!f) return;
-  if (ev.target.name === 'back') ev.target.dataset.manual = ev.target.value ? '1' : '';
-  pvSync(f);
+  const f = ev.target.closest && ev.target.closest('.spend-form'); if (!f || ev.target.name !== 'note') return;
+  const cat = nm(f, 'cat'); if (cat.dataset.manual) return;
+  const g = guessCat(ev.target.value, S.spends); if (g) cat.value = g;
 });
-document.addEventListener('change', ev => { const f = ev.target.closest && ev.target.closest('.smart'); if (f && ev.target.name === 'cat') { ev.target.dataset.manual = '1'; pvSync(f); } });
-document.addEventListener('submit', ev => { if (ev.target.id === 'todayAdd') { ev.preventDefault(); addTyped(ev.target); } });
+document.addEventListener('change', ev => { const f = ev.target.closest && ev.target.closest('.spend-form'); if (f && ev.target.name === 'cat') ev.target.dataset.manual = '1'; });
+document.addEventListener('submit', ev => { if (ev.target.id === 'todayAdd') { ev.preventDefault(); addSpend(ev.target); } });
 
 /* ---------- Pay ---------- */
 const freqWord = f => ({ weekly: 'Every week', biweekly: 'Every 2 weeks', semimonthly: 'Twice a month', monthly: 'Monthly' }[f] || '');
@@ -307,7 +307,7 @@ function vExtra() {
   const inPeriod = p ? list.filter(i => i.date >= p.start && i.date < p.next).reduce((t, i) => t + +i.amount, 0) : 0;
   const inYear = list.filter(i => i.date.slice(0, 4) === yr).reduce((t, i) => t + +i.amount, 0);
   return card('Extra income', `${list.length ? `<p class="big-line"><b>${M0(inYear)}</b> <span class="muted">in ${yr}${inPeriod ? ` · ${M0(inPeriod)} this pay period` : ''}</span></p>` : ''}
-    ${list.slice(0, 8).map(i => row(`data-edit="income" data-id="${i.id}"`, esc(i.name || 'Extra income'), dayName(i.date), '+' + M(+i.amount), '', dot('extra'))).join('') || '<p class="hint">Side work, gifts, refunds, selling something. It adds to what\'s left this pay period.</p>'}
+    ${list.slice(0, 8).map(i => row(`data-edit="income" data-id="${i.id}"`, esc(i.from || i.name || 'Extra income'), [i.from && i.name ? esc(i.name) : '', dayName(i.date)].filter(Boolean).join(' · '), '+' + M(+i.amount), '', dot('extra'))).join('') || '<p class="hint">Money from anyone besides your paycheck: someone paying you back, side work, gifts, refunds. It adds to what\'s left this pay period.</p>'}
     ${list.length > 8 ? `<p class="hint">${plural(list.length - 8, 'older entry')} not shown.</p>` : ''}`, addBtn('addIncome'));
 }
 
@@ -329,7 +329,7 @@ function vBills() {
   for (const x of S.bills) byCat[x.cat] = (byCat[x.cat] || 0) + monthlyOf({ amount: yourShare(x), freq: x.freq });
   const byNext = list => list.slice().sort((a, c) => (nextDate(a, T) || '9') < (nextDate(c, T) || '9') ? -1 : 1);
   h += card('Bills', `${S.bills.length ? `<p class="big-line"><b>${M0(b ? b.monthly.bills : Object.values(byCat).reduce((a, c) => a + c, 0))}</b> <span class="muted">a month${b ? ` · ${M0(b.perCheck.bills)} per paycheck` : ''}</span></p>` : ''}
-    ${byNext(S.bills).map(x => { const n = nextDate(x, T); return row(`data-edit="bill" data-id="${x.id}"`, esc(x.name), `${n ? `${dayName(n)} · ` : ''}${FREQ[x.freq]?.label || ''}${+x.back ? ` · <span class="good">${esc(payer())} pays ${M0(+x.back)}</span>` : ''}`, M(yourShare(x)), +x.back ? `of ${M(+x.amount)}` : ''); }).join('') || '<p class="hint">No bills yet.</p>'}`, addBtn('addBill'));
+    ${byNext(S.bills).map(x => { const n = nextDate(x, T); return row(`data-edit="bill" data-id="${x.id}"`, esc(x.name), `${n ? `${dayName(n)} · ` : ''}${FREQ[x.freq]?.label || ''}`, M(yourShare(x))); }).join('') || '<p class="hint">No bills yet.</p>'}`, addBtn('addBill'));
   const s = debtSummary(S, T);
   const cardRows = cards(S).map(c => { const d = +c.owed > 0 && validDate(c.due) ? nextDate({ freq: 'monthly', due: c.due }, T) : null; return row(`data-edit="debt" data-id="${c.id}"`, esc(c.name), d ? `Pay by ${dayName(d)}` : +c.owed > 0 ? 'Add the due date' : 'Nothing owed', M(+c.owed || 0), 'card'); }).join('');
   const loanRows = loans(S).map(d => row(`data-edit="debt" data-id="${d.id}"`, esc(d.name), payoffText(d), M(+d.owed || 0), `${M0(+d.payment || 0)}/${(FREQ[d.freq || 'monthly']?.label || 'mo').toLowerCase().replace('every 2 weeks', '2 wk')}`)).join('');
@@ -418,9 +418,8 @@ darkPref.addEventListener?.('change', () => theme === 'auto' && applyLook());
 const swatch = ([bg, cd, ac]) => `<span class="sw" style="--sw-bg:${bg};--sw-card:${cd};--sw-ac:${ac}"><i></i><i></i><i></i></span>`;
 function vSettings() {
   return card('Theme', `<div class="themes">${Object.entries(THEMES).map(([k, t]) => `<button class="theme-opt" data-act="theme" data-v="${k}" aria-pressed="${theme === k}">${swatch(t.sw)}<span class="theme-t">${t.label}</span><span class="theme-s">${t.note}</span></button>`).join('')}</div>
-    <button class="row" data-act="theme" data-v="auto" aria-pressed="${theme === 'auto'}"><span class="row-main"><span class="row-t">Match my phone</span><span class="row-s">Porcelain by day, Midnight at night</span></span><span class="row-r"><b class="check-mark">${theme === 'auto' ? '✓' : ''}</b></span></button>`)
-    + card('Preferences', `<label class="row select-row"><span class="row-main"><span class="row-t">Paid back by</span></span><input type="text" data-bind="payer" value="${esc(payer())}" aria-label="Who pays you back"></label>
-    <label class="row select-row"><span class="row-main"><span class="row-t">Keep in checking</span><span class="row-s">Calendar warns below</span></span><span class="money"><span>$</span><input type="number" inputmode="decimal" step="1" data-bind="buffer" data-num value="${+S.buffer || 0}" aria-label="Minimum in checking"></span></label>
+    <button class="row" data-act="theme" data-v="auto" aria-pressed="${theme === 'auto'}"><span class="row-main"><span class="row-t">Match my device</span><span class="row-s">Porcelain by day, Midnight at night</span></span><span class="row-r"><b class="check-mark">${theme === 'auto' ? '✓' : ''}</b></span></button>`)
+    + card('Preferences', `    <label class="row select-row"><span class="row-main"><span class="row-t">Keep in checking</span><span class="row-s">Calendar warns below</span></span><span class="money"><span>$</span><input type="number" inputmode="decimal" step="1" data-bind="buffer" data-num value="${+S.buffer || 0}" aria-label="Minimum in checking"></span></label>
 `)
     + card('Backup', `<p class="hint">Everything lives only on this phone. Download a copy now and then.</p>
       <p class="hint">${S.lastBackup ? `Last download: ${dayName(S.lastBackup)}` : 'No backup downloaded yet.'}</p>
@@ -490,7 +489,7 @@ const dateField = (name, label, v) => `<label class="field"><span>${label}</span
 const LOAN_KINDS = Object.fromEntries(Object.entries(DEBT_KINDS).filter(([k]) => k !== 'card'));
 const INV_KINDS = Object.fromEntries(Object.entries(INVEST_KINDS).filter(([k]) => k !== 'pension'));
 const SCHEMA = {
-  bill: { list: () => S.bills, title: 'Bill', fields: () => [['amount', 'money', 'Amount'], ['back', 'money', `${payer()} pays back`], ['name', 'text', 'Name'], ['due', 'date', 'Next due'], ['freq', 'select', 'How often', FREQ], ['cat', 'select', 'Category', BILL_CATS]] },
+  bill: { list: () => S.bills, title: 'Bill', fields: () => [['amount', 'money', 'Amount'], ['name', 'text', 'Name'], ['due', 'date', 'Next due'], ['freq', 'select', 'How often', FREQ], ['cat', 'select', 'Category', BILL_CATS]] },
   debt: { list: () => S.debts, title: d => isCard(d) ? 'Credit card' : 'Loan', rerender: 'kind',
     fields: d => isCard(d) ? [['owed', 'money', 'Owed now'], ['due', 'date', 'Due date'], ['name', 'text', 'Name'], ['kind', 'select', 'Kind', DEBT_KINDS]]
       : [['owed', 'money', 'Still owe'], ['payment', 'money', 'Payment'], ['name', 'text', 'Name'], ['due', 'date', 'Next due'], ['freq', 'select', 'How often', FREQ], ['apr', 'pct', 'Interest rate %'], ['kind', 'select', 'Kind', DEBT_KINDS]] },
@@ -499,7 +498,7 @@ const SCHEMA = {
   acct: { list: () => S.accounts, title: 'Account', fields: () => [['balance', 'money', 'Balance'], ['name', 'text', 'Name'], ['kind', 'select', 'Kind', CASH_KINDS]] },
   goal: { list: () => S.goals, title: 'Goal', fields: () => [['saved', 'money', 'Saved so far'], ['target', 'money', 'Goal'], ['perCheck', 'money', 'Put in each paycheck'], ['name', 'text', 'Name'], ['date', 'date', 'Want it by']] },
   ded: { list: () => S.deductionTypes, title: d => d.group === 'retirement' ? 'Pension per check' : 'Taxes per check', fields: () => [['usual', 'money', 'Usual amount per check']], noDelete: true },
-  income: { list: () => S.incomes, title: 'Extra income', fields: () => [['amount', 'money', 'Amount'], ['name', 'text', 'What was it'], ['date', 'date', 'Date']] },
+  income: { list: () => S.incomes, title: 'Extra income', fields: () => [['amount', 'money', 'How much'], ['from', 'text', 'From who'], ['name', 'text', 'What for (optional)'], ['date', 'date', 'Date']] },
 };
 function fieldsHTML(kind, x) {
   return SCHEMA[kind].fields(x).map(([k, type, label, o], i) =>
@@ -546,7 +545,7 @@ const NEW = {
   addInv: () => ['inv', { id: uid(), name: '', kind: 'brokerage', balance: 0, contrib: 0, freq: 'monthly', due: addDays(T, 14), payroll: false, updatedAt: 0 }],
   addAcct: () => ['acct', { id: uid(), name: '', kind: 'savings', balance: 0, updatedAt: 0 }],
   addGoal: () => ['goal', { id: uid(), name: S.goals.length ? '' : 'Emergency fund', target: 1000, saved: 0, date: addDays(T, 365), perCheck: 0 }],
-  addIncome: () => ['income', { id: uid(), name: '', amount: 0, date: T }],
+  addIncome: () => ['income', { id: uid(), from: '', name: '', amount: 0, date: T }],
 };
 function pensionUsualSheet() {
   const types = S.deductionTypes.filter(t => t.group === 'retirement');
@@ -579,12 +578,11 @@ function catSheet(c) {
 /* ---------- purchases & paychecks ---------- */
 function editSpend(id) {
   const s = S.spends.find(x => x.id === id); if (!s) return;
-  sheet({ title: 'Purchase', body: `<div class="fields">${moneyField('amount', 'Amount', s.amount, true)}
-      <label class="field"><span>${esc(payer())} paid back</span><span class="money with-btn"><span>$</span><input name="back" type="number" step="0.01" min="0" inputmode="decimal" value="${+s.back || ''}" placeholder="0.00"><button type="button" class="chip" data-half>Half</button></span></label>
-      ${textField('note', 'What was it', s.note, 'e.g. Chipotle')}${selectField('cat', 'Category', SPEND_CATS, s.cat)}${dateField('date', 'Date', s.date)}</div>`,
-    onOpen: f => { focusIn(f, '[name=amount]'); f.querySelector('[data-half]').onclick = () => { f.back.value = (Math.round((parseFloat(f.amount.value) || 0) * 50) / 100).toFixed(2); }; },
+  sheet({ title: 'Purchase', body: `<div class="fields">${textField('note', 'What did you buy', s.note, 'e.g. Chipotle')}${moneyField('amount', 'Amount', s.amount, true)}
+      ${selectField('cat', 'Category', SPEND_CATS, s.cat)}${dateField('date', 'Date', s.date)}</div>`,
+    onOpen: f => focusIn(f, '[name=amount]'),
     onSave: f => { const a = parseFloat(f.amount.value); if (!(a > 0)) { toast('Amount has to be more than $0'); return false; }
-      s.amount = r2(a); const bk = Math.min(s.amount, Math.max(0, parseFloat(f.back.value) || 0)); if (bk) s.back = r2(bk); else delete s.back;
+      s.amount = r2(a);
       s.cat = f.cat.value; s.note = f.note.value.trim(); if (validDate(f.date.value)) s.date = f.date.value; persist(); render(); toast('Saved'); },
     onDelete: () => { const i = S.spends.indexOf(s); S.spends.splice(i, 1); persist(); render(); toast('Deleted', () => S.spends.splice(i, 0, s)); } });
 }
@@ -635,39 +633,36 @@ function editPaycheck(id) {
   sheet({ title: 'Paycheck', body: paycheckFields(p), onOpen: f => { payCalc(nm(f, 'amount').closest('[data-paycheck]')); focusIn(f, '[name=amount]'); }, onSave: f => savePaycheck(f, p),
     onDelete: () => { const i = S.paychecks.indexOf(p); S.paychecks.splice(i, 1); persist(); render(); toast('Paycheck deleted', () => S.paychecks.splice(i, 0, p)); } });
 }
-/** The one + button: Spent (type it), Paycheck, Extra income, or Paid back. */
+/** The one + button: a purchase, extra income (from who, how much), or a paycheck. */
 function addSheet(mode = 'spent') {
-  const backOpts = S.spends.filter(s => s.date >= addDays(T, -45) && yourShare(s) > 0).sort((a, b) => a.date < b.date ? 1 : -1).slice(0, 30)
-    .map(s => `<option value="s:${s.id}">${shortDate(s.date)} · ${esc(s.note || SPEND_CATS[s.cat])} · ${M(+s.amount)}</option>`).join('')
-    + S.bills.map(b => `<option value="b:${b.id}">Bill · ${esc(b.name)} · ${M(+b.amount)}</option>`).join('');
-  const tabs = { spent: 'Spent', paid: 'Paycheck', extra: 'Extra', back: 'Paid back' };
-  const focusFor = m => `[data-pane="${m}"] ${m === 'spent' ? '[name=q]' : m === 'paid' ? '[name=amount]' : m === 'extra' ? '[name=xAmt]' : '[name=backAmt]'}`;
+  const tabs = { spent: 'Purchase', extra: 'Extra income', paid: 'Paycheck' };
+  const focusFor = m => `[data-pane="${m}"] ${m === 'spent' ? '[name=note]' : m === 'paid' ? '[name=amount]' : '[name=xFrom]'}`;
+  const froms = [...new Set((S.incomes || []).map(i => i.from).filter(Boolean))].slice(-8);
   const body = `<div class="seg wide" role="tablist">${Object.entries(tabs).map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${k === mode}">${l}</button>`).join('')}</div>
-    <div data-pane="spent" class="smart">${smartAdd('sheetAdd').replace(/^<form[^>]*>|<\/form>$/g, '').replace('<button class="btn-gold" type="submit">Add</button>', '')}</div>
-    <div data-pane="paid">${paycheckFields(null)}</div>
-    <div data-pane="extra"><div class="fields">${moneyField('xAmt', 'Amount', '', true)}${textField('xName', 'What was it', '', 'e.g. side job, gift, refund')}${dateField('xDate', 'Date', T)}</div><p class="hint">Adds to what's left this pay period. Your paychecks and average don't change.</p></div>
-    <div data-pane="back">${backOpts ? `<div class="fields"><label class="field"><span>What ${esc(payer())} paid you back for</span><select name="what">${backOpts}</select></label>${moneyField('backAmt', 'Amount', '', true)}</div><p class="hint">Comes off your share of that purchase or bill.</p>` : '<p class="hint">Log a purchase or bill first.</p>'}</div>`;
+    <div data-pane="spent">${spendForm('sheetAdd', true).replace(/^<form[^>]*>|<\/form>$/g, '')}</div>
+    <div data-pane="extra"><div class="fields sf-grid">
+      <label class="field"><span>From who</span><input name="xFrom" type="text" list="fromList" placeholder="e.g. Sidney, Venmo, side job"></label>
+      <label class="field"><span>How much</span><span class="money"><span>$</span><input name="xAmt" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0.00"></span></label>
+      <label class="field"><span>What for (optional)</span><input name="xName" type="text" placeholder="e.g. half of groceries"></label>
+      ${dateField('xDate', 'Date', T)}</div>
+      <datalist id="fromList">${froms.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+      <p class="hint">Adds to what's left this pay period. Your paychecks and their average don't change.</p></div>
+    <div data-pane="paid">${paycheckFields(null)}</div>`;
   const form = sheet({ title: 'Add', action: 'Add', body,
     onOpen: f => {
       const show = m => { mode = m; $$('[data-tab]', f).forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === m)); $$('[data-pane]', f).forEach(d => { d.hidden = d.dataset.pane !== m; }); };
       f.addEventListener('click', ev => { const t = ev.target.closest('[data-tab]'); if (t) { show(t.dataset.tab); focusIn(f, focusFor(t.dataset.tab)); } });
-      const sel = f.elements.what, half = () => { const [k, id] = sel.value.split(':'), x = (k === 's' ? S.spends : S.bills).find(y => y.id === id); if (x) f.elements.backAmt.value = r2(yourShare(x) / 2).toFixed(2); };
-      if (sel) { sel.addEventListener('change', half); half(); }
       show(mode); focusIn(f, focusFor(mode));
     },
     onSave: f => {
       const pane = f.querySelector(`[data-pane="${mode}"]`);
-      if (mode === 'spent') return addTyped(pane);
+      if (mode === 'spent') return addSpend(pane);
       if (mode === 'paid') return savePaycheck(pane);
-      if (mode === 'extra') {
-        const a = parseFloat(f.elements.xAmt.value); if (!(a > 0)) { toast('Type an amount'); return false; }
-        const x = { id: uid(), date: validDate(f.elements.xDate.value) ? f.elements.xDate.value : T, amount: r2(a), name: f.elements.xName.value.trim() || 'Extra income' };
-        S.incomes.push(x); persist(); render(); toast(`+${M(a)} · ${x.name}`, () => { S.incomes = S.incomes.filter(y => y.id !== x.id); }); return;
-      }
-      const sel = f.elements.what; if (!sel) return;
-      const [k, id] = sel.value.split(':'), x = (k === 's' ? S.spends : S.bills).find(y => y.id === id), a = parseFloat(f.elements.backAmt.value);
-      if (!x || !(a > 0)) { toast('Type an amount'); return false; }
-      x.back = r2(Math.min(+x.amount, (+x.back || 0) + a)); persist(); render(); toast(`${M(a)} from ${payer()} · your share now ${M(yourShare(x))}`);
+      const a = parseFloat(f.elements.xAmt.value), from = f.elements.xFrom.value.trim();
+      if (!(a > 0)) { toast('Type how much'); f.elements.xAmt.focus(); return false; }
+      if (!from) { toast('Who was it from?'); f.elements.xFrom.focus(); return false; }
+      const x = { id: uid(), date: validDate(f.elements.xDate.value) ? f.elements.xDate.value : T, amount: r2(a), from, name: f.elements.xName.value.trim() };
+      S.incomes.push(x); persist(); render(); toast(`+${M(a)} from ${from}`, () => { S.incomes = S.incomes.filter(y => y.id !== x.id); });
     } });
   return form;
 }
@@ -721,8 +716,8 @@ document.addEventListener('click', async ev => {
     case 'cat': catSheet(v); return;
     case 'again': {
       const r = regulars(S.spends, T).find(x => x.note === el.dataset.note); if (!r) return;
-      const s = { id: uid(), date: T, amount: r.amount, ...(r.back ? { back: r.back } : {}), cat: r.cat, note: r.note, at: Date.now() };
-      S.spends.push(s); closeSheet(); persist(); render(); toast(`Added ${M(r.amount - r.back)} · ${r.note}`, () => { S.spends = S.spends.filter(x => x.id !== s.id); }); return;
+      const s = { id: uid(), date: T, amount: r.amount, cat: r.cat, note: r.note, at: Date.now() };
+      S.spends.push(s); closeSheet(); persist(); render(); toast(`Added ${M(r.amount)} · ${r.note}`, () => { S.spends = S.spends.filter(x => x.id !== s.id); }); return;
     }
     case 'pastePay': pastePay(); return;
     case 'pensionUsual': pensionUsualSheet(); return;
@@ -733,7 +728,7 @@ document.addEventListener('click', async ev => {
     case 'creditGoal': { const g = S.goals.find(x => x.id === id); const was = g.saved; g.saved = r2(Math.min(+g.target || Infinity, (+g.saved || 0) + (+g.perCheck || 0))); persist(); render(); toast(`${g.name}: ${M0(g.saved)} saved`, () => { g.saved = was; }); return; }
     case 'theme': theme = v; ls.set(THEME_KEY, theme); applyLook(); render(); return;
     case 'exportJson': download(`my-money-backup-${T}.json`, JSON.stringify(S, null, 2), 'application/json'); S.lastBackup = T; persist(false); render(); return;
-    case 'exportCsv': download(`my-money-purchases-${T}.csv`, csv([['Date', 'Category', 'Note', 'Amount', 'Paid back', 'Your share'], ...S.spends.slice().sort((a, b) => a.date < b.date ? -1 : 1).map(s => [s.date, SPEND_CATS[s.cat] || 'Other', s.note || '', s.amount, +s.back || 0, yourShare(s)])]), 'text/csv'); return;
+    case 'exportCsv': download(`my-money-purchases-${T}.csv`, csv([['Date', 'Category', 'What', 'Amount'], ...S.spends.slice().sort((a, b) => a.date < b.date ? -1 : 1).map(s => [s.date, SPEND_CATS[s.cat] || 'Other', s.note || '', s.amount])]), 'text/csv'); return;
     case 'copyJson': try { await navigator.clipboard.writeText(JSON.stringify(S)); toast('Backup copied'); } catch (e) { const t = $('#impText'); t.value = JSON.stringify(S); t.select(); toast('Copy the selected text'); } return;
     case 'importText': importText($('#impText').value); return;
     case 'reset': if (!await confirmSheet('Erase everything on this phone? Download a backup first.', 'Erase')) return; S = defaultState(); seedPaychecks(S); persist(); render(); toast('Started over'); return;

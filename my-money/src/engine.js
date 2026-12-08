@@ -164,8 +164,9 @@ function defaultState() {
     ],
     goals: [],            // { id, name, target, saved, date, perCheck }
     spends: [],           // { id, date, amount, back (paid back to you), cat, note, at }
-    incomes: [],          // extra income on top of paychecks: { id, date, amount, name } (side work, gifts, refunds…)
+    incomes: [],          // extra income on top of paychecks: { id, date, amount, from (who), name (what for) }
     dedV2: true,          // deductions are Taxes + Pension
+    noBack: true,         // "paid back" is gone: money someone gives you is extra income
     payer: 'Sidney',      // who usually pays you back
     limits: {},           // spending category -> monthly limit
     snapshots: [],        // { date, cash, invested, owe, net }
@@ -196,6 +197,7 @@ function load(raw) {
     t.usual = d ? d[2] : 0;
   }
   if (!raw.dedV2) { collapseDeductions(st); st.dedV2 = true; }
+  if (!raw.noBack) { foldPaidBack(st); st.noBack = true; }
   if (!st.avgOver || +st.avgOver === 6) st.avgOver = 'all';   // every paycheck is the default (6 was the old one)
   if (!st.limits || typeof st.limits !== 'object') st.limits = {};
   if (!PAY_FREQ[st.pay.freq]) st.pay.freq = 'biweekly';
@@ -302,7 +304,8 @@ function budget(st, today) {
   const actual = info.list.filter(p => p.date >= addDays(period.start, -3) && p.date < period.next).pop();
   const payNow = actual ? num(actual.amount) : pay;
   const spendableNow = payNow - bills - debt - invest - goals;
-  const partial = Math.min(1, validDate(st.started) && st.started > period.start ? daysBetween(st.started, period.next) / period.days : 1);
+  // Started using the app mid-period: only count from then, unless this period's paycheck is logged (then the whole period is real).
+  const partial = actual ? 1 : Math.min(1, validDate(st.started) && st.started > period.start ? daysBetween(st.started, period.next) / period.days : 1);
   const thisPeriod = spendableNow * partial;
   const counted = partial < 1 ? st.started : period.start;       // purchases before you started aren't in this budget
   const spent = sum(st.spends.filter(s => s.date >= counted && s.date < period.next), yourShare);
@@ -320,6 +323,21 @@ function budget(st, today) {
   };
 }
 
+/**
+ * "Paid back" is replaced by extra income. A purchase that someone paid you back for becomes the full purchase
+ * plus an extra-income entry from them on the same day, so what's left this pay period doesn't change.
+ * A bill they paid part of each time keeps just your share. Ids are fixed so two devices that both upgrade agree.
+ */
+function foldPaidBack(st) {
+  const who = String(st.payer || '').trim() || 'Paid back';
+  for (const s of st.spends || []) {
+    const back = Math.min(num(s.amount), num(s.back));
+    if (back > 0 && !(st.incomes || []).some(i => i.id === 'back-' + s.id))
+      st.incomes.push({ id: 'back-' + s.id, date: s.date, amount: r2(back), from: who, name: s.note || SPEND_CATS[s.cat] || 'Purchase' });
+    delete s.back;
+  }
+  for (const b of st.bills || []) { if (num(b.back) > 0) b.amount = r2(yourShare(b)); delete b.back; }
+}
 /** Extra income logged in [from, to). */
 const extraBetween = (st, from, to) => (st.incomes || []).filter(i => validDate(i.date) && i.date >= from && i.date < to && num(i.amount) > 0);
 
@@ -358,7 +376,7 @@ function events(st, from, to, b = null, today = from) {
   const info = payInfo(st), payday = (d, e) => { add(d, e); if (goals > 0) add(d, { type: 'goal', name: 'To goals', amount: -goals }); };
   for (const p of info.list) if (p.date >= from && p.date < to) payday(p.date, { type: 'pay', name: p.note ? `Paycheck · ${p.note}` : 'Paycheck', amount: num(p.amount), actual: true });
   if (isSetUp(st)) for (const d of paydays(info, from, to)) if (!info.last || d > info.last) payday(d, { type: 'pay', name: 'Expected paycheck', amount: info.amount, expected: true });
-  for (const i of extraBetween(st, from, to)) add(i.date, { type: 'extra', name: i.name || 'Extra income', amount: num(i.amount), id: i.id });
+  for (const i of extraBetween(st, from, to)) add(i.date, { type: 'extra', name: [i.from, i.name].filter(Boolean).join(' · ') || 'Extra income', amount: num(i.amount), id: i.id });
   for (const item of scheduled(st)) for (const d of repeats(item.freq, item.due, from, to)) add(d, { type: item.type, name: item.name, amount: -item.amount, id: item.id });
   for (const c of cards(st)) {
     const due = num(c.owed) > 0 && repeats('monthly', c.due, today, addDays(today, 40))[0];
@@ -594,4 +612,4 @@ function mergeStates(base, loc, rem, localWins) {
 
 function money(n, dp) { const neg = n < 0; const v = Math.abs(n); const s = v.toLocaleString('en-US', { minimumFractionDigits: dp ?? (v % 1 && v < 10000 ? 2 : 0), maximumFractionDigits: dp ?? (v < 10000 ? 2 : 0) }); return (neg ? '−$' : '$') + s; }
 
-if (typeof module !== 'undefined') module.exports = { extraBetween, collapseDeductions, TAX_ID, PEN_ID, LEGACY_DEDUCTIONS, parseQuick, guessCat, regulars, burnDown, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
+if (typeof module !== 'undefined') module.exports = { foldPaidBack, extraBetween, collapseDeductions, TAX_ID, PEN_ID, LEGACY_DEDUCTIONS, parseQuick, guessCat, regulars, burnDown, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
