@@ -157,7 +157,8 @@ function defaultState() {
     buffer: 200,          // keep at least this in checking
     bills: [],            // { id, name, amount, back, freq, due, cat }
     debts: [],            // loans: { id, name, kind, owed, apr, payment, freq, due }; cards (kind 'card'): { id, name, kind, owed, due }, paid in full
-    investments: [],      // { id, name, kind, balance, contrib, freq, due, payroll }
+    investments: defaultInvestments(), // { id, name, kind, balance, contrib, freq, due, payroll, history }
+    invV3: true,          // Robinhood, NYL and Crypto blocks
     accounts: defaultAccounts(), // { id, name, kind, balance, updatedAt, buckets? }: buckets = [{ id, name, balance, target }]
     acctV2: true,         // the four PNC/Ally accounts
     goals: [],            // { id, name, target, saved, date, perCheck }
@@ -191,6 +192,24 @@ const hasBuckets = a => Array.isArray(a.buckets) && a.buckets.length > 0;
 /** An account with buckets is worth what its buckets add up to. */
 function syncBuckets(st) { for (const a of st.accounts || []) if (hasBuckets(a)) a.balance = r2(sum(a.buckets, b => num(b.balance))); }
 
+/* ---------- investment blocks: Robinhood, NYL and Crypto are always there ---------- */
+const INVESTMENTS = [['inv-robinhood', 'Robinhood', 'brokerage', /robin\s*hood/i], ['inv-nyl', 'NYL', 'other', /\bnyl\b|new york life/i], ['inv-crypto', 'Crypto', 'crypto', /crypto|coinbase|bitcoin|btc/i]];
+const blankInv = (id, name, kind) => ({ id, name, kind, balance: 0, recurring: false, contrib: 0, freq: 'monthly', due: '', payroll: false, growth: 0, updatedAt: 0, history: [] });
+const defaultInvestments = () => INVESTMENTS.map(([id, name, kind]) => blankInv(id, name, kind));
+/**
+ * Make sure the Robinhood, NYL and Crypto blocks exist. One you already have (matched by name, or a crypto-kind account)
+ * is kept as it is; a missing one is added at $0. Those three come first, in that order. Ids are fixed so two devices agree.
+ */
+function ensureInvestments(st) {
+  const list = st.investments, taken = new Set();
+  for (const [id, name, kind, re] of INVESTMENTS) {
+    const have = list.find(i => !taken.has(i) && i.id !== PENSION_ID && (i.id === id || re.test(String(i.name)) || (kind === 'crypto' && i.kind === 'crypto')));
+    if (have) taken.add(have); else { const n = blankInv(id, name, kind); list.push(n); taken.add(n); }
+  }
+  const rank = i => { const k = INVESTMENTS.findIndex(([id, , , re]) => i.id === id || re.test(String(i.name)) || (id === 'inv-crypto' && i.kind === 'crypto')); return k < 0 ? 99 : k; };
+  st.investments = list.map((i, k) => [i, k]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([i]) => i);
+}
+
 /** Accept a saved state (this version, or the earlier Daybook format). */
 function load(raw) {
   if (!raw || typeof raw !== 'object' || !raw.pay || !Array.isArray(raw.spends)) return null;
@@ -217,6 +236,7 @@ function load(raw) {
   if (!raw.dedV2) { collapseDeductions(st); st.dedV2 = true; }
   if (!raw.noBack) { foldPaidBack(st); st.noBack = true; }
   if (!raw.acctV2) { upgradeAccounts(st); st.acctV2 = true; }
+  if (!raw.invV3) { ensureInvestments(st); st.invV3 = true; }
   syncBuckets(st);
   if (!st.avgOver || +st.avgOver === 6) st.avgOver = 'all';   // every paycheck is the default (6 was the old one)
   if (!st.limits || typeof st.limits !== 'object') st.limits = {};
@@ -701,6 +721,16 @@ function recordBalance(i, date) {
   h.push({ date, balance: r2(num(i.balance)) });
   i.history = h.sort((a, b) => a.date < b.date ? -1 : 1);
 }
+/**
+ * Set what an investment was worth on a day. Today (or a day after every recorded one) changes the balance;
+ * an earlier day only fills in the graph's past, and the balance now stays as it is.
+ */
+function setBalance(i, amount, date) {
+  const later = (i.history || []).some(x => x.date > date);
+  if (later) { const keep = i.balance; i.balance = r2(num(amount)); recordBalance(i, date); i.balance = keep; }
+  else { i.balance = r2(num(amount)); recordBalance(i, date); }
+  return !later;
+}
 /** Put money into an investment on a day: the balance and every later point on its history go up by that much. */
 function addToBalance(i, amount, date) {
   const a = r2(num(amount));
@@ -715,12 +745,15 @@ function addToBalance(i, amount, date) {
  * Your investments (not the pension) added up on every day any balance changed, through today.
  * Each investment counts at its latest recorded balance as of that day.
  */
-function investHistory(st, today) {
+function investHistory(st, today, withPension = false) {
   const invs = (st.investments || []).filter(i => i.id !== PENSION_ID);
-  const dates = [...new Set(invs.flatMap(i => (i.history || []).map(x => x.date)))].filter(d => d <= today).sort();
+  const pts = withPension ? pension(st).points : [];
+  const dates = [...new Set([...invs.flatMap(i => (i.history || []).map(x => x.date)), ...pts.map(p => p.date)])].filter(d => d <= today).sort();
   if (!dates.length) return [];
   if (dates[dates.length - 1] !== today) dates.push(today);
-  return dates.map(d => ({ date: d, total: r2(sum(invs, i => { const h = (i.history || []).filter(x => x.date <= d); return h.length ? num(h[h.length - 1].balance) : 0; })) }));
+  const before = withPension ? Math.max(0, num(st.pensionBefore)) : 0;
+  const penAt = d => { const p = pts.filter(x => x.date <= d); return p.length ? p[p.length - 1].total : before; };
+  return dates.map(d => ({ date: d, total: r2(sum(invs, i => { const h = (i.history || []).filter(x => x.date <= d); return h.length ? num(h[h.length - 1].balance) : 0; }) + (withPension ? penAt(d) : 0)) }));
 }
 
 /* ---------- net worth ---------- */
@@ -810,4 +843,4 @@ function mergeStates(base, loc, rem, localWins) {
 
 function money(n, dp) { const neg = n < 0; const v = Math.abs(n); const s = v.toLocaleString('en-US', { minimumFractionDigits: dp ?? (v % 1 && v < 10000 ? 2 : 0), maximumFractionDigits: dp ?? (v < 10000 ? 2 : 0) }); return (neg ? '−$' : '$') + s; }
 
-if (typeof module !== 'undefined') module.exports = { GOAL_CATS, spendingPace, goalMoney, goalSaved, emergencyTarget, planGoals, applyContributions, growthOf, projectInvestments, invSeries, ACCOUNTS, defaultAccounts, upgradeAccounts, hasBuckets, syncBuckets, payPlaces, defaultPayFrom, addToBalance, payCard, recordBalance, investHistory, foldPaidBack, extraBetween, collapseDeductions, TAX_ID, PEN_ID, LEGACY_DEDUCTIONS, parseQuick, guessCat, regulars, burnDown, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
+if (typeof module !== 'undefined') module.exports = { INVESTMENTS, defaultInvestments, ensureInvestments, setBalance, GOAL_CATS, spendingPace, goalMoney, goalSaved, emergencyTarget, planGoals, applyContributions, growthOf, projectInvestments, invSeries, ACCOUNTS, defaultAccounts, upgradeAccounts, hasBuckets, syncBuckets, payPlaces, defaultPayFrom, addToBalance, payCard, recordBalance, investHistory, foldPaidBack, extraBetween, collapseDeductions, TAX_ID, PEN_ID, LEGACY_DEDUCTIONS, parseQuick, guessCat, regulars, burnDown, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
