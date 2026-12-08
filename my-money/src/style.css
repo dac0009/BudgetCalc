@@ -366,6 +366,9 @@ textarea{font-family:ui-monospace,Menlo,monospace;font-size:16px;margin-top:10px
 .kv-row span{background:var(--card2);border-radius:var(--r-m);padding:9px 11px}
 .kv-row small{display:block;font-size:11px;color:var(--muted)}
 .kv-row b{font-size:18px;font-weight:650;letter-spacing:-.02em}
+.inv-parts{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+.inv-parts small{display:block;font-size:11px;color:var(--muted)}
+.inv-parts b{font-size:14px;font-weight:600}
 .invest-one .btns{margin-top:6px}
 .hint.span{margin:0 4px}
 #view > .col > .hint.span{margin-top:-6px}

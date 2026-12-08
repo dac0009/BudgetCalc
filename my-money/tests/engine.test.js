@@ -122,7 +122,7 @@ test('Daybook data loads with debts and investments split out', () => {
   assert.deepEqual(st.bills.map(b => b.name), ['Rent']);
   assert.deepEqual([st.debts[0].name, st.debts[0].owed, st.debts[0].payment], ['Loan', 9000, 225]);
   assert.deepEqual(st.accounts.map(a => [a.name, a.balance]), [['PNC Checking', 900], ['PNC Reserve', 0], ['PNC Savings', 0], ['Ally Savings', 0]]);
-  assert.deepEqual([st.investments[0].name, st.investments[0].balance], ['Brokerage', 3000]);
+  assert.deepEqual(st.investments.filter(i => i.id !== E.PENSION_ID).map(i => [i.name, i.balance]), [['Robinhood', 0], ['NYL', 0], ['Crypto', 0], ['Brokerage', 3000]]);
   assert.equal(st.spends.length, 1);
   assert.equal(E.load(null), null);
   assert.equal(E.load(JSON.parse(JSON.stringify(st))).debts.length, 1); // current format passes through
@@ -490,6 +490,33 @@ test('investments: scheduled contributions are added on their dates, once, and p
   const proj = E.projectInvestments([{ ...i, autoContrib: true, growth: 0 }], '2027-03-01', 12);
   assert.equal(proj.length, 12); assert.equal(proj[11].total, 2000 + 12 * 500);
   assert.ok(E.projectInvestments([{ ...i, contrib: 0, growth: 6 }], '2027-03-01', 12)[11].total > 2000 * 1.059);
+});
+
+test('Robinhood, NYL and Crypto blocks: existing ones kept, missing ones added, those three first', () => {
+  const st = E.load({ ...E.defaultState(), invV3: undefined, investments: [
+    { id: 'mf', name: 'Mutual fund', kind: 'other', balance: 4000, contrib: 100, history: [] },
+    { id: 'n', name: 'NYL Whole Life', kind: 'other', balance: 2500, contrib: 500, history: [] },
+    { id: 'c', name: 'Coinbase', kind: 'crypto', balance: 900, history: [] }] });
+  assert.deepEqual(st.investments.filter(i => i.id !== E.PENSION_ID).map(i => [i.name, i.balance]),
+    [['Robinhood', 0], ['NYL Whole Life', 2500], ['Coinbase', 900], ['Mutual fund', 4000]]);
+  const again = E.load(JSON.parse(JSON.stringify(st)));
+  assert.equal(again.investments.length, st.investments.length);   // runs once, never duplicates
+  assert.deepEqual(E.defaultState().investments.map(i => i.name), ['Robinhood', 'NYL', 'Crypto']);
+});
+
+test('a balance for an earlier day fills in the graph without changing the balance now', () => {
+  const i = { balance: 0, history: [] };
+  assert.equal(E.setBalance(i, 1200, '2026-12-08'), true); assert.equal(i.balance, 1200);
+  assert.equal(E.setBalance(i, 800, '2026-06-01'), false); assert.equal(i.balance, 1200);
+  assert.deepEqual(i.history.map(x => [x.date, x.balance]), [['2026-06-01', 800], ['2026-12-08', 1200]]);
+  assert.deepEqual(E.invSeries(i, '2026-12-08').map(x => x.total), [800, 1200]);
+});
+
+test('total investments can include the pension', () => {
+  const st = E.load({ ...E.defaultState(), investments: [{ id: 'mf', name: 'MF', balance: 1000, history: [{ date: '2026-11-01', balance: 1000 }] }] });
+  const without = E.investHistory(st, '2026-12-08'), withP = E.investHistory(st, '2026-12-08', true), pen = E.pension(st);
+  assert.equal(without[without.length - 1].total, 1000);
+  assert.equal(withP[withP.length - 1].total, E.r2(1000 + pen.total));
 });
 
 console.log(`\n${n} tests passed`);
