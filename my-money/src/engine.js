@@ -524,6 +524,119 @@ function goalStatus(g, today, pay) {
   };
 }
 
+/* ---------- goals: categories, and a realistic plan from your real numbers ---------- */
+const GOAL_CATS = {
+  vacation:  { label: 'Vacation',            target: 3000 },
+  home:      { label: 'Home down payment',   target: 30000 },
+  ring:      { label: 'Wedding ring',        target: 6000 },
+  wedding:   { label: 'Wedding',             target: 30000 },
+  computer:  { label: 'Computer',            target: 2000 },
+  car:       { label: 'Car',                 target: 10000 },
+  emergency: { label: 'Emergency fund',      target: 0 },   // worked out: 3 months of bills + spending
+  custom:    { label: 'Custom',              target: 1000 },
+};
+/**
+ * What you really spend per day, from purchases logged over the last 90 days
+ * (or since you started, if that's shorter, and at least 14 days so one big day doesn't skew it).
+ */
+function spendingPace(st, today) {
+  const first = (st.spends || []).map(s => s.date).filter(validDate).sort()[0];
+  const since = [addDays(today, -89), first || today].sort().pop();   // from your first logged purchase, up to 90 days back
+  const days = Math.max(14, daysBetween(since, today) + 1), from = addDays(today, -(days - 1));
+  const total = sum((st.spends || []).filter(s => s.date >= from && s.date <= today), yourShare);
+  return { perDay: total / days, days, total, logged: (st.spends || []).length > 0 };
+}
+/**
+ * Money you have left each paycheck after bills, loans, investing, fixed goal amounts and your real average spending.
+ * Extra income adds its 90-day average too. `share` of it (0–1) is what goes to goals; the rest is cushion.
+ */
+function goalMoney(st, today) {
+  const b = budget(st, today), pace = spendingPace(st, today), days = b.period.days || 14;
+  const extra = sum(extraBetween(st, addDays(today, -89), addDays(today, 1)), i => num(i.amount)) / 90 * days;
+  const leftover = b.spendable + extra - pace.perDay * days;
+  const share = isFinite(parseFloat(st.goalShare)) ? Math.min(1, Math.max(0, parseFloat(st.goalShare))) : 0.75;
+  return { leftover, share, toGoals: Math.max(0, leftover) * share, spendPerCheck: pace.perDay * days, extraPerCheck: extra, pace, budget: b };
+}
+/** A goal's saved amount: the Ally bucket it follows, if it's linked to one; else what you entered. */
+function goalSaved(st, g) {
+  if (g.bucket) { const [aid, bid] = String(g.bucket).split('/'), a = (st.accounts || []).find(x => x.id === aid), bk = a && (a.buckets || []).find(x => x.id === bid); if (bk) return num(bk.balance); }
+  return num(g.saved);
+}
+/** An emergency fund: three months of bills, loan payments and your real spending. */
+function emergencyTarget(st, today) {
+  const m = goalMoney(st, today), b = m.budget, perMonth = b.monthly.bills + b.monthly.debt + m.pace.perDay * 30.44;
+  return Math.max(1000, Math.round(perMonth * 3 / 100) * 100);
+}
+/**
+ * Plan every goal paycheck by paycheck. Goals with a fixed amount get it each paycheck (already out of your budget).
+ * The rest share what goes to goals in your order: the first gets it until it's done, then the next.
+ * Returns, per goal: saved, remaining, its date (or null if not within 30 years), what a target date would need, and status.
+ */
+function planGoals(st, today) {
+  const info = payInfo(st), m = goalMoney(st, today);
+  const goals = (st.goals || []).map(g => ({ g, target: num(g.target), saved: goalSaved(st, g), fixed: num(g.perCheck), due: validDate(g.date) ? g.date : null }));
+  const left = goals.map(x => Math.max(0, x.target - x.saved)), eta = goals.map((x, k) => left[k] <= 0 && x.target > 0 ? today : null);
+  const got = goals.map(() => 0);
+  if (isSetUp(st)) {
+    const days = paydays(info, addDays(today, 1), addDays(today, 366 * 30));
+    for (const d of days) {
+      let pool = m.toGoals;
+      goals.forEach((x, k) => { if (left[k] > 0 && x.fixed > 0) { const a = Math.min(left[k], x.fixed); left[k] -= a; if (d <= (x.due || d)) got[k] += a; if (left[k] <= 1e-6) eta[k] = d; } });
+      goals.forEach((x, k) => { if (pool > 0 && left[k] > 0 && !(x.fixed > 0)) { const a = Math.min(left[k], pool); left[k] -= a; pool -= a; if (left[k] <= 1e-6) eta[k] = d; } });
+      if (left.every((l, k) => l <= 1e-6 || eta[k])) break;
+    }
+  }
+  return { money: m, goals: goals.map((x, k) => {
+    const remaining = Math.max(0, x.target - x.saved);
+    const checksLeft = x.due ? paydays(info, addDays(today, 1), addDays(x.due, 1)).length : null;
+    const needed = x.due && remaining > 0 ? (checksLeft > 0 ? remaining / checksLeft : remaining) : 0;
+    const done = x.target > 0 && remaining <= 0;
+    const status = done ? 'done' : !eta[k] ? 'never' : x.due ? (eta[k] <= x.due ? 'ontrack' : 'late') : 'planned';
+    return { id: x.g.id, goal: x.g, target: x.target, saved: x.saved, remaining, eta: eta[k], due: x.due, checksLeft, needed, fixed: x.fixed,
+      pct: x.target > 0 ? Math.min(100, x.saved / x.target * 100) : 0, done, status, realistic: !x.due || needed <= m.toGoals + x.fixed + 0.005 };
+  }) };
+}
+
+/* ---------- investments: contributions on schedule, and where they're headed ---------- */
+/**
+ * Add each scheduled contribution since the last one counted, through today (like the pension adds each paycheck).
+ * Contributions from your paycheck land on paydays; others on their own schedule from "next contribution".
+ * Turn it off per investment with autoContrib = false. Returns true if anything changed.
+ */
+function applyContributions(st, today) {
+  let changed = false;
+  const info = payInfo(st);
+  for (const i of st.investments || []) {
+    if (i.id === PENSION_ID || !(num(i.contrib) > 0) || i.autoContrib === false) continue;
+    const h = i.history || [], lastH = h.length ? h[h.length - 1].date : null;
+    const start = i.contribThrough ? addDays(i.contribThrough, 1) : lastH ? addDays(lastH, 1) : addDays(today, 1);
+    if (start > today) { if (!i.contribThrough) { i.contribThrough = today; changed = true; } continue; }
+    const dates = i.payroll ? (isSetUp(st) ? paydays(info, start, addDays(today, 1)) : [])
+      : validDate(i.due) ? repeats(i.freq || 'monthly', i.due, start, addDays(today, 1)) : [];
+    for (const d of dates) addToBalance(i, num(i.contrib), d);
+    i.contribThrough = today; changed = true;
+  }
+  return changed;
+}
+/** Expected yearly growth for projections: your number, else 6% (0% for cash-like HSA left uninvested is up to you). */
+const growthOf = i => isFinite(parseFloat(i.growth)) ? parseFloat(i.growth) : 6;
+/** Month-end balances for the next `months`, with contributions and expected growth. Pass several to add them up. */
+function projectInvestments(list, today, months = 12) {
+  const pts = [];
+  let bals = list.map(i => num(i.balance));
+  for (let m = 1; m <= months; m++) {
+    bals = bals.map((v, k) => { const i = list[k], r = Math.pow(1 + growthOf(i) / 100, 1 / 12) - 1, c = num(i.contrib) > 0 && i.autoContrib !== false ? num(i.contrib) * (FREQ[i.freq || 'monthly']?.perYear || 12) / 12 : 0; return v * (1 + r) + c; });
+    pts.push({ date: monthStart(today, m), total: r2(sum(bals, v => v)) });
+  }
+  return pts;
+}
+/** One investment's recorded balances through today. */
+function invSeries(i, today) {
+  const h = (i.history || []).filter(x => x.date <= today).map(x => ({ date: x.date, total: num(x.balance) }));
+  if (h.length && h[h.length - 1].date !== today) h.push({ date: today, total: num(i.balance) });
+  return h;
+}
+
 /* ---------- debt ---------- */
 /** Months to pay off a balance with a monthly payment, and the interest paid on the way. */
 function payoff(owed, aprPct, monthly) {
@@ -697,4 +810,4 @@ function mergeStates(base, loc, rem, localWins) {
 
 function money(n, dp) { const neg = n < 0; const v = Math.abs(n); const s = v.toLocaleString('en-US', { minimumFractionDigits: dp ?? (v % 1 && v < 10000 ? 2 : 0), maximumFractionDigits: dp ?? (v < 10000 ? 2 : 0) }); return (neg ? '−$' : '$') + s; }
 
-if (typeof module !== 'undefined') module.exports = { ACCOUNTS, defaultAccounts, upgradeAccounts, hasBuckets, syncBuckets, payPlaces, defaultPayFrom, addToBalance, payCard, recordBalance, investHistory, foldPaidBack, extraBetween, collapseDeductions, TAX_ID, PEN_ID, LEGACY_DEDUCTIONS, parseQuick, guessCat, regulars, burnDown, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
+if (typeof module !== 'undefined') module.exports = { GOAL_CATS, spendingPace, goalMoney, goalSaved, emergencyTarget, planGoals, applyContributions, growthOf, projectInvestments, invSeries, ACCOUNTS, defaultAccounts, upgradeAccounts, hasBuckets, syncBuckets, payPlaces, defaultPayFrom, addToBalance, payCard, recordBalance, investHistory, foldPaidBack, extraBetween, collapseDeductions, TAX_ID, PEN_ID, LEGACY_DEDUCTIONS, parseQuick, guessCat, regulars, burnDown, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
