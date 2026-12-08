@@ -1,4 +1,4 @@
--- My Money sync table (applied to the Supabase project the app points at in src/sync.js).
+-- My Money sync table, applied to the BudgetCalc Supabase project (the one src/sync.js points at).
 -- One private row per signed-in person. Row-level security: you can only read, add or change your own row.
 create table if not exists public.mymoney_state (
   user_id uuid primary key default auth.uid() references auth.users(id) on delete cascade,
