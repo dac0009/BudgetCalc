@@ -1273,7 +1273,6 @@ const svg = (d, w = 1.8) => `<svg viewBox="0 0 24 24" fill="none" stroke="curren
 const IC = {
   settings: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>', 1.6),
   overview: svg('<path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/>'),
-  goals: svg('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.3"/>'),
   today: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>'),
   pay: svg('<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v5M18 9.5v5"/>'),
   bills: svg('<rect x="3" y="4.5" width="18" height="16.5" rx="2.5"/><path d="M8 2.5v4M16 2.5v4M3 10h18M8 14.5h2M14 14.5h2M8 17.5h2"/>'),
@@ -1282,9 +1281,9 @@ const IC = {
   back: svg('<path d="M15 5l-7 7 7 7"/>', 2.2),
 };
 /* ---------- screens ---------- */
-const NAV = { today: 'Today', overview: 'Overview', pay: 'Income', bills: 'Bills', stash: 'Stash', goals: 'Goals', settings: 'Settings' };
-const ALIAS = { spending: 'today', income: 'pay', calendar: 'bills', debt: 'bills', invest: 'stash', accounts: 'stash' };
-const VIEWS = { today: vToday, overview: vOverview, pay: vPay, bills: vBills, stash: vStash, goals: vGoals, settings: vSettings };
+const NAV = { today: 'Today', overview: 'Overview', pay: 'Income', bills: 'Bills', stash: 'Stash', settings: 'Settings' };
+const ALIAS = { spending: 'today', income: 'pay', calendar: 'bills', debt: 'bills', invest: 'stash', accounts: 'stash', goals: 'overview' };
+const VIEWS = { today: vToday, overview: vOverview, pay: vPay, bills: vBills, stash: vStash, settings: vSettings };
 const TYPE_LABEL = { pay: 'Payday', extra: 'Extra income', bill: 'Bill', debt: 'Loan', card: 'Card due', invest: 'Investing', goal: 'To goals' };
 let AFTER = [];
 function render() {
@@ -1710,79 +1709,12 @@ function vOverview() {
     const left = m.income + extraM - m.bills - m.debt - m.invest - m.goals - spendM;
     const line = (l, v, sub = '', cls = '') => `<div class="row static ${cls}"><span class="row-main"><span class="row-t">${l}</span>${sub ? `<span class="row-s">${sub}</span>` : ''}</span><span class="row-r"><b>${v}</b></span></div>`;
     h += card('An average month', `${line('Take-home pay', M0(m.income), `${M0(b.pay)} × ${Math.round(b.checks)} paychecks a year`)}${extraM > 0.5 ? line('Extra income', '+' + M0(extraM), 'average of the last 90 days') : ''}
-      ${line('Bills', '−' + M0(m.bills))}${line('Loan payments', '−' + M0(m.debt))}${m.invest > 0.5 ? line('Investing from checking', '−' + M0(m.invest)) : ''}${m.goals > 0.5 ? line('Fixed goal amounts', '−' + M0(m.goals)) : ''}
+      ${line('Bills', '−' + M0(m.bills))}${line('Loan payments', '−' + M0(m.debt))}${m.invest > 0.5 ? line('Investing from checking', '−' + M0(m.invest)) : ''}${m.goals > 0.5 ? line('Set aside for goals', '−' + M0(m.goals)) : ''}
       ${line('Spending', '−' + M0(spendM), gm.pace.logged ? `your real average over ${gm.pace.days} days` : 'log purchases to see this')}
       ${line('Left over', `<span class="${left < 0 ? 'neg' : 'good'}">${left < 0 ? '−' : ''}${M0(Math.abs(left))}</span>`, '', 'total-row')}
       <p class="hint">Also going to your future from your paycheck: ${M0(m.payrollInvest)}/mo (pension${S.investments.some(i => i.payroll && i.id !== PENSION_ID) ? ' and payroll investing' : ''}).</p>`);
-    const plan = planGoals(S, T).goals.filter(g => !g.done).slice(0, 4);
-    if (plan.length) h += card('Goals', plan.map(g => row('data-act="nav" data-v="goals"', esc(g.goal.name), g.eta ? `Realistic: ${monthYear(g.eta)}` : 'Not reachable at this pace', `${Math.round(g.pct)}%`, `${M0(g.saved)} of ${M0(g.target)}`)).join(''));
   }
   return h;
-}
-
-/* ---------- Goals: pick a kind, and see when it's realistic ---------- */
-const GOAL_ORDER = Object.keys(GOAL_CATS);
-const bucketOpts = () => Object.fromEntries([['', 'Not linked'], ...S.accounts.flatMap(a => (a.buckets || []).map(b => [a.id + '/' + b.id, `${a.name} · ${b.name}`]))]);
-function vGoals() {
-  if (!isSetUp(S)) return `<section class="hero"><p class="eyebrow">Goals</p><p class="hero-sub">Add your paychecks first, so goals can be planned from real numbers.</p><div class="btns"><button class="btn-gold" data-act="pastePay">Paste pay history</button></div></section>`;
-  const plan = planGoals(S, T), m = plan.money, pct = Math.round(m.share * 100);
-  let h = `<section class="hero"><p class="eyebrow">Toward goals each paycheck</p><p class="hero-num">${M0(m.toGoals)}</p>
-    <p class="hero-sub">${m.leftover > 0 ? `${pct}% of the <b>${M0(m.leftover)}</b> left after bills, loans, investing and your usual spending` : `<b class="neg">Nothing left over</b>: bills and your usual spending use the whole paycheck`}</p>
-    <div class="seg hero-seg" role="group" aria-label="Share of leftover for goals">${[[0.5, '50%'], [0.75, '75%'], [1, '100%']].map(([v, l]) => `<button data-act="goalShare" data-v="${v}" aria-pressed="${Math.abs(m.share - v) < 0.01}">${l}</button>`).join('')}</div>
-    <p class="hero-note">${m.pace.logged ? `Spending ≈ ${M0(m.spendPerCheck)} a paycheck, from ${m.pace.days} days of purchases.` : 'Log purchases so this uses your real spending.'} The rest stays as a cushion.</p></section>`;
-  h += card('Add a goal', `<div class="cat-grid">${GOAL_ORDER.map(c => `<button class="chip" data-act="newGoal" data-v="${c}">${GOAL_CATS[c].label}</button>`).join('')}</div>`);
-  plan.goals.forEach((g, k) => {
-    const x = g.goal, bk = x.bucket ? bucketOpts()[x.bucket] : null;
-    const status = g.done ? '<span class="good">Fully saved</span>'
-      : g.status === 'never' ? '<span class="neg">Not reachable at this pace</span>'
-      : `Realistic: <b>${monthYear(g.eta)}</b>${g.due ? (g.status === 'ontrack' ? ` · <span class="good">ahead of ${monthYear(g.due)}</span>` : ` · <span class="neg">after ${monthYear(g.due)}</span>`) : ''}`;
-    const need = g.due && !g.done ? `${M0(g.needed)} a paycheck hits ${monthYear(g.due)} (${plural(g.checksLeft, 'paycheck')})${g.realistic ? '' : ` · more than the ${M0(m.toGoals + g.fixed)} you can put toward it`}` : '';
-    h += `<section class="card goal-card"><div class="head"><button class="goal-title" data-edit="goal" data-id="${x.id}"><span class="tag">${GOAL_CATS[x.cat]?.label || 'Goal'}</span><h2>${esc(x.name)}</h2></button>
-        <span class="goal-move">${k ? `<button class="icon-btn" data-act="goalUp" data-id="${x.id}" aria-label="Move up">↑</button>` : ''}<span class="rank">#${k + 1}</span></span></div>
-      <p class="big-line"><b>${M0(g.saved)}</b> <span class="muted">of ${M0(g.target)}${bk ? ` · follows ${esc(bk)}` : ''}</span></p>
-      <span class="meter big"><i style="width:${g.pct}%;--c:var(--gold)"></i></span>
-      <p class="goal-status">${status}</p>${need ? `<p class="hint">${need}</p>` : ''}
-      ${g.fixed ? `<p class="hint">Fixed ${M0(g.fixed)} each paycheck (already out of your budget).</p>` : ''}
-      <div class="btns"><button class="btn" data-act="addToGoal" data-id="${x.id}">+ Add money</button><button class="btn" data-edit="goal" data-id="${x.id}">Edit</button></div></section>`;
-  });
-  if (!plan.goals.length) h += `<p class="hint span">Pick a kind of goal above. Goals are planned in order: #1 gets your goal money first, then #2. Move one up to put it first.</p>`;
-  else h += `<p class="hint span">Planned in order: #1 gets your goal money until it's done, then #2. Goals with a fixed amount each paycheck get that instead. Dates update as your pay, bills and spending change.</p>`;
-  return h;
-}
-function goalSheet(id, cat) {
-  const fresh = !id, g = fresh ? { id: uid(), cat: cat || 'custom', name: cat && cat !== 'custom' ? GOAL_CATS[cat].label : '', target: cat === 'emergency' ? emergencyTarget(S, T) : GOAL_CATS[cat || 'custom'].target, saved: 0, date: '', perCheck: 0, bucket: '' } : S.goals.find(x => x.id === id);
-  if (!g) return;
-  const body = `<div class="fields">${selectField('cat', 'Kind', Object.fromEntries(GOAL_ORDER.map(c => [c, GOAL_CATS[c].label])), g.cat || 'custom')}${textField('name', 'Name', g.name, 'e.g. Italy trip')}
-    ${moneyField('target', 'Goal amount', g.target || '', true)}${selectField('bucket', 'Follows an Ally bucket (optional)', bucketOpts(), g.bucket || '')}
-    <div data-saved ${g.bucket ? 'hidden' : ''}>${moneyField('saved', 'Saved so far', g.saved || '')}</div>${dateField('date', 'Want it by (optional)', g.date)}
-    ${moneyField('perCheck', 'Fixed amount each paycheck (optional)', +g.perCheck || '')}</div>
-    <p class="hint">Leave the fixed amount empty and the plan uses what you have left over, in your goal order. ${g.cat === 'emergency' || cat === 'emergency' ? `Emergency fund suggestion: 3 months of bills, loans and spending ≈ ${M0(emergencyTarget(S, T))}.` : ''}</p>`;
-  sheet({ title: fresh ? 'New goal' : esc(g.name), action: fresh ? 'Add' : 'Save', body,
-    onOpen: f => {
-      focusIn(f, fresh ? '[name=target]' : '[name=target]');
-      f.cat.addEventListener('change', () => { const c = f.cat.value; if (!f.name.value || Object.values(GOAL_CATS).some(x => x.label === f.name.value)) f.name.value = c === 'custom' ? '' : GOAL_CATS[c].label; if (fresh) f.target.value = c === 'emergency' ? emergencyTarget(S, T) : GOAL_CATS[c].target; });
-      f.bucket.addEventListener('change', () => { f.querySelector('[data-saved]').hidden = !!f.bucket.value; });
-    },
-    onSave: f => {
-      const target = parseFloat(f.target.value); if (!(target > 0)) { toast('Set the goal amount'); return false; }
-      Object.assign(g, { cat: f.cat.value, name: f.name.value.trim() || GOAL_CATS[f.cat.value].label, target: r2(target), bucket: f.bucket.value, saved: r2(Math.max(0, parseFloat(f.saved.value) || 0)),
-        date: validDate(f.date.value) ? f.date.value : '', perCheck: r2(Math.max(0, parseFloat(f.perCheck.value) || 0)) });
-      if (fresh) S.goals.push(g);
-      persist(); render(); toast(fresh ? `Added ${g.name}` : 'Saved');
-    },
-    onDelete: fresh ? null : () => { S.goals.splice(S.goals.indexOf(g), 1); persist(); render(); toast(`Deleted ${g.name}`); } });
-}
-function addToGoalSheet(id) {
-  const g = S.goals.find(x => x.id === id); if (!g) return;
-  const [aid, bid] = String(g.bucket || '').split('/'), a = S.accounts.find(x => x.id === aid), bk = a && (a.buckets || []).find(x => x.id === bid);
-  sheet({ title: `Add to ${esc(g.name)}`, action: 'Add', body: `<p class="sheet-msg">${bk ? `Goes into your ${esc(a.name)} · ${esc(bk.name)} bucket.` : 'Adds to what you have saved for this goal.'}</p><div class="fields">${moneyField('v', 'Amount', '', true)}</div>`,
-    onOpen: f => focusIn(f, '[name=v]'),
-    onSave: f => {
-      const v = parseFloat(f.v.value); if (!(v > 0)) { toast('Type an amount'); return false; }
-      const was = bk ? bk.balance : g.saved;
-      if (bk) { bk.balance = r2((+bk.balance || 0) + v); syncBuckets(S); a.updatedAt = Date.now(); } else g.saved = r2((+g.saved || 0) + v);
-      persist(); render(); toast(`+${M(v)} to ${g.name}`, () => { if (bk) { bk.balance = was; syncBuckets(S); } else g.saved = was; });
-    } });
 }
 
 /* ---------- Settings ---------- */
@@ -2125,7 +2057,7 @@ document.addEventListener('change', ev => {
 document.addEventListener('click', ev => {
   const r = ev.target.closest('[data-edit]'); if (!r || ev.target.closest('[data-act]') && ev.target.closest('[data-act]') !== r) return;
   const { edit, id } = r.dataset;
-  if (edit === 'spend') editSpend(id); else if (edit === 'pc') editPaycheck(id); else if (edit === 'goal') goalSheet(id); else editItem(edit, id);
+  if (edit === 'spend') editSpend(id); else if (edit === 'pc') editPaycheck(id); else editItem(edit, id);
 });
 document.addEventListener('click', async ev => {
   const el = ev.target.closest('[data-act]'); if (!el) return;
@@ -2165,10 +2097,6 @@ document.addEventListener('click', async ev => {
     case 'calMove': S.calMonth = monthStart(S.calMonth, +v); persist(false); render(); return;
     case 'calToday': S.calMonth = monthStart(T); S.calDay = T; persist(false); render(); return;
     case 'calPick': S.calDay = v; if (v.slice(0, 7) !== S.calMonth.slice(0, 7)) S.calMonth = monthStart(v); persist(false); render(); return;
-    case 'newGoal': goalSheet(null, v); return;
-    case 'addToGoal': addToGoalSheet(id); return;
-    case 'goalUp': { const i = S.goals.findIndex(x => x.id === id); if (i > 0) { [S.goals[i - 1], S.goals[i]] = [S.goals[i], S.goals[i - 1]]; persist(); render(); } return; }
-    case 'goalShare': S.goalShare = +v; persist(); render(); return;
     case 'theme': theme = v; ls.set(THEME_KEY, theme); applyLook(); render(); return;
     case 'exportJson': download(`my-money-backup-${T}.json`, JSON.stringify(S, null, 2), 'application/json'); S.lastBackup = T; persist(false); render(); return;
     case 'exportCsv': download(`my-money-purchases-${T}.csv`, csv([['Date', 'Category', 'What', 'Amount'], ...S.spends.slice().sort((a, b) => a.date < b.date ? -1 : 1).map(s => [s.date, SPEND_CATS[s.cat] || 'Other', s.note || '', s.amount])]), 'text/csv'); return;
