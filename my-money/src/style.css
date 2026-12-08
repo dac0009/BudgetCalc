@@ -359,3 +359,40 @@ textarea{font-family:ui-monospace,Menlo,monospace;font-size:16px;margin-top:10px
 .buckets .row.bucket{min-height:48px;padding:9px 0}
 .buckets .row.bucket:first-child{border-top:0}
 .buckets .btn-ghost{padding-left:0}
+
+/* ---------- growth charts (investments): recorded + dashed estimate ---------- */
+.chart .proj{fill:none;stroke:var(--gold);stroke-width:2;stroke-dasharray:5 5;opacity:.75}
+.kv-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.kv-row span{background:var(--card2);border-radius:var(--r-m);padding:9px 11px}
+.kv-row small{display:block;font-size:11px;color:var(--muted)}
+.kv-row b{font-size:18px;font-weight:650;letter-spacing:-.02em}
+.invest-one .btns{margin-top:6px}
+.hint.span{margin:0 4px}
+#view > .col > .hint.span{margin-top:-6px}
+
+/* ---------- overview ---------- */
+.hero-share{margin-top:14px;height:10px}
+.hero-note{margin-top:12px;font-size:13px;color:var(--hero-muted)}
+.hero-note .link{color:var(--hero-ink);text-decoration:underline;font-size:13px;padding:0}
+.total-row{border-top:2px solid var(--line2)!important}
+.total-row .row-t{font-weight:700}
+
+/* ---------- goals ---------- */
+.hero-seg{margin-top:14px;background:var(--hero-chip);border-color:var(--hero-line);max-width:280px}
+.hero-seg button{color:var(--hero-muted)}
+.hero-seg button[aria-pressed="true"]{background:var(--hero-ink);color:var(--bg)}
+.cat-grid{display:flex;flex-wrap:wrap;gap:8px}
+.goal-card .head{align-items:flex-start}
+.goal-title{border:0;background:none;padding:0;text-align:left;display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0}
+.goal-title h2{font-size:20px}
+.goal-move{display:flex;align-items:center;gap:4px;color:var(--muted);font-size:13px;font-weight:600}
+.goal-move .icon-btn{width:32px;height:32px;font-size:16px;color:var(--gold)}
+.meter.big{height:10px;margin:2px 0 10px}
+.goal-status{font-size:15px}
+
+/* phone: seven tabs fit */
+@media (max-width:959px){
+  .bnav{padding-left:2px;padding-right:2px}
+  .bnav button{font-size:10px;gap:2px;letter-spacing:-.01em}
+  .bnav button svg{width:22px;height:22px}
+}

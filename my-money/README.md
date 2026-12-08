@@ -6,10 +6,12 @@ A personal budget for your phone or computer: how much is left until payday, whe
 
 | Tab | What's on it |
 |---|---|
+| **Overview** | Net worth; where your money is (each account, Ally bucket, investment, pension); what you owe (cards and loans, payoff date); an average month: take-home, extra income, bills, loans, investing, real spending, left over |
 | **Today** | Money left this pay period (tap it for the math), how much is spent, per day left and safe to spend today, spending vs. an even pace to payday, log a purchase (what, amount, category, date), one-tap regulars, where it went by category, purchases |
 | **Income** | Average paycheck, extra income, every paycheck as a bar, where a typical check goes (take-home, taxes, pension), all paychecks, pay schedule, usual taxes and pension |
 | **Bills** | Everything due in the next 30 days on a timeline with paydays and extra income, month calendar with projected checking, bills, credit cards (what you owe now, with a Paid button) and loans |
-| **Stash** | Net worth over time, pension, cash (PNC Checking, PNC Reserve, PNC Savings, Ally Savings with buckets), investments with a graph (+ Add when you put money in), goals |
+| **Stash** | Net worth, cash (PNC Checking, PNC Reserve, PNC Savings, Ally Savings with buckets), pension, total investments, and a card with its own graph for each investment |
+| **Goals** | Pick a kind (vacation, home, wedding ring, wedding, computer, car, emergency fund, custom); each goal can follow an Ally bucket; realistic dates from your real numbers |
 | **Settings** | Theme (Midnight, Graphite, Navy & Gold, Porcelain, Sand, Mono, or match the device), checking minimum, backup download and restore |
 | **+** | Purchase, Extra income (from who, how much, what for), or Paycheck |
 
@@ -29,6 +31,9 @@ Tap any row to edit it. Tap or drag any chart for exact numbers.
 - **Extra income** (side work, gifts, refunds) lands in the pay period it arrives in. It doesn't change your paychecks or their average.
 - **Deductions are two lines: Taxes and Pension.** Taxes covers everything that isn't pension (federal, state, FICA, health). Older itemized data is folded into these two on load, keeping each check's totals.
 - **Pension counts as investing.** The Pension deduction is added up from every paycheck: itemized checks use their own amounts; built-in and pasted checks use your usual amount. The total is recomputed from paychecks each time (`pension()` in `engine.js`), so it can't drift or count a check twice, and it never comes out of safe-to-spend because it's already out of take-home.
+
+- **Goals plan** uses what's left each paycheck: average paycheck − bills − loans − investing − fixed goal amounts − your real average spending (purchases over the last 90 days) + average extra income. A share of that (50/75/100%, set on Goals) goes to goals in your order: #1 until done, then #2. A goal with a fixed amount each paycheck gets that instead. With a target date you see what it needs per paycheck and whether that fits.
+- **Investment contributions** (with "add automatically" on) are added to the balance on their dates, like the pension each payday; payroll ones land on paydays. The dashed line projects 12 months with contributions and the account's expected growth (6% unless you change it).
 
 ## Build, test, deploy
 
