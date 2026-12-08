@@ -331,14 +331,13 @@ function vBills() {
   h += card('Bills', `${S.bills.length ? `<p class="big-line"><b>${M0(b ? b.monthly.bills : Object.values(byCat).reduce((a, c) => a + c, 0))}</b> <span class="muted">a month${b ? ` · ${M0(b.perCheck.bills)} per paycheck` : ''}</span></p>` : ''}
     ${byNext(S.bills).map(x => { const n = nextDate(x, T); return row(`data-edit="bill" data-id="${x.id}"`, esc(x.name), `${n ? `${dayName(n)} · ` : ''}${FREQ[x.freq]?.label || ''}`, M(yourShare(x))); }).join('') || '<p class="hint">No bills yet.</p>'}`, addBtn('addBill'));
   const s = debtSummary(S, T);
-  const from = payFrom(S);
   const cardRows = cards(S).map(c => {
     const owed = +c.owed || 0, d = owed > 0 && validDate(c.due) ? nextDate({ freq: 'monthly', due: c.due }, T) : null;
     const sub = owed > 0 ? (d ? `Due ${dayName(d)}` : 'Tap to add the due date') : c.paidAt ? `Paid ${shortDate(iso(new Date(c.paidAt)))}` : 'Nothing owed';
     return `<div class="pay-row">${row(`data-edit="debt" data-id="${c.id}"`, esc(c.name), sub, M(owed), 'owed now')}${owed > 0 ? `<button class="btn-gold sm" data-act="payCard" data-id="${c.id}">Paid</button>` : ''}</div>`;
   }).join('');
   h += card('Credit cards', `${cards(S).length ? `<p class="big-line"><b>${M0(s.cardsOwed)}</b> <span class="muted">owed now</span></p>` : ''}${cardRows || '<p class="hint">Add a card and keep "owed now" up to date. Tap Paid when you pay it off.</p>'}
-    ${cardRows && from ? `<p class="hint">Paid sets the card to $0 and takes that amount out of ${esc(from.name)} on Stash.</p>` : ''}`, addBtn('addCard', 'Card'));
+    ${cardRows ? '<p class="hint">Paid sets the card to $0 and takes that amount out of the account you pick on Stash.</p>' : ''}`, addBtn('addCard', 'Card'));
   const loanRows = loans(S).map(d => row(`data-edit="debt" data-id="${d.id}"`, esc(d.name), payoffText(d), M(+d.owed || 0), `${M0(+d.payment || 0)}/${(FREQ[d.freq || 'monthly']?.label || 'mo').toLowerCase().replace('every 2 weeks', '2 wk')}`)).join('');
   h += card('Loans', `${loans(S).length ? `<p class="big-line"><b>${M0(s.owed)}</b> <span class="muted">owed</span></p>` : ''}${loanRows || '<p class="hint">Student, car or personal loans: balance, payment and rate.</p>'}`, addBtn('addLoan', 'Loan'));
   return h;
@@ -387,7 +386,14 @@ function vStash() {
     ${row('data-act="pensionBefore"', 'Before ' + (pn.points[0] ? shortDate(pn.points[0].date) + ', ' + pn.points[0].date.slice(0, 4) : 'your first check'), 'Contributions before your pay history', M(pn.before))}
     <p class="hint">Taken out before take-home, so it never comes out of safe-to-spend.</p></section>`;
   AFTER.push(() => drawArea($('#pchart'), ppts, { step: true, cls: 'inv', label: 'Add paychecks to see it grow.' }));
-  h += card('Cash', S.accounts.map(a => row(`data-edit="acct" data-id="${a.id}"`, esc(a.name), a.updatedAt ? 'Updated ' + shortDate(iso(new Date(a.updatedAt))) : 'Tap to set the balance', M(+a.balance || 0), CASH_KINDS[a.kind] || '')).join('') || '<p class="hint">No accounts.</p>', addBtn('addAcct'));
+  const cash = S.accounts.reduce((t, a) => t + (+a.balance || 0), 0);
+  h += card('Cash', `<p class="big-line"><b>${M0(cash)}</b> <span class="muted">across ${plural(S.accounts.length, 'account')}</span></p>` + S.accounts.map(a => {
+    const sub = Array.isArray(a.buckets) ? (a.buckets.length ? `${plural(a.buckets.length, 'bucket')}` : 'Add buckets to split it up') : a.updatedAt ? 'Updated ' + shortDate(iso(new Date(a.updatedAt))) : 'Tap to set the balance';
+    return row(`data-edit="acct" data-id="${a.id}"`, esc(a.name), sub, M(+a.balance || 0), CASH_KINDS[a.kind] || '') + (Array.isArray(a.buckets) ? `<div class="buckets">${a.buckets.map(b => {
+      const pct = +b.target > 0 ? Math.min(100, (+b.balance || 0) / +b.target * 100) : 0;
+      return `<button class="row bucket" data-act="bucket" data-id="${a.id}" data-b="${b.id}"><span class="row-main"><span class="row-t">${esc(b.name)}</span>${+b.target > 0 ? `<span class="meter"><i style="width:${pct}%;--c:var(--gold)"></i></span>` : ''}</span><span class="row-r"><b>${M(+b.balance || 0)}</b>${+b.target > 0 ? `<small>of ${M0(+b.target)}</small>` : ''}</span></button>`;
+    }).join('')}<button class="btn-ghost" data-act="addBucket" data-id="${a.id}">+ Bucket</button></div>` : '');
+  }).join('') || '<p class="hint">No accounts.</p>', addBtn('addAcct'));
   const invs = S.investments.filter(i => i.id !== PENSION_ID), ih = investHistory(S, T), invTotal = invs.reduce((t, i) => t + (+i.balance || 0), 0);
   const ipts = ih.map((p, k) => ({ date: p.date, v: p.total, tip: `<b>${M(p.total)}</b> ${shortDate(p.date)}${k ? `<br><span class="muted">${p.total >= ih[k - 1].total ? '+' : '−'}${M(Math.abs(p.total - ih[k - 1].total))} since ${shortDate(ih[k - 1].date)}</span>` : ''}` }));
   h += `<section class="card invest"><div class="head"><h2>Investments</h2>${addBtn('addInv')}</div>
@@ -507,7 +513,7 @@ const SCHEMA = {
       : [['owed', 'money', 'Still owe'], ['payment', 'money', 'Payment'], ['name', 'text', 'Name'], ['due', 'date', 'Next due'], ['freq', 'select', 'How often', FREQ], ['apr', 'pct', 'Interest rate %'], ['kind', 'select', 'Kind', DEBT_KINDS]] },
   inv: { list: () => S.investments, title: 'Investment', rerender: 'payroll',
     fields: i => [['balance', 'money', 'Balance now'], ['contrib', 'money', 'You put in'], ['name', 'text', 'Name'], ['freq', 'select', 'How often', FREQ], ['payroll', 'check', 'Comes out of my paycheck'], ...(i.payroll ? [] : [['due', 'date', 'Next contribution']]), ['kind', 'select', 'Kind', INV_KINDS]] },
-  acct: { list: () => S.accounts, title: 'Account', fields: () => [['balance', 'money', 'Balance'], ['name', 'text', 'Name'], ['kind', 'select', 'Kind', CASH_KINDS]] },
+  acct: { list: () => S.accounts, title: 'Account', fields: a => [...(hasBuckets(a) ? [] : [['balance', 'money', 'Balance']]), ['name', 'text', 'Name'], ['kind', 'select', 'Kind', CASH_KINDS]] },
   goal: { list: () => S.goals, title: 'Goal', fields: () => [['saved', 'money', 'Saved so far'], ['target', 'money', 'Goal'], ['perCheck', 'money', 'Put in each paycheck'], ['name', 'text', 'Name'], ['date', 'date', 'Want it by']] },
   ded: { list: () => S.deductionTypes, title: d => d.group === 'retirement' ? 'Pension per check' : 'Taxes per check', fields: () => [['usual', 'money', 'Usual amount per check']], noDelete: true },
   income: { list: () => S.incomes, title: 'Extra income', fields: () => [['amount', 'money', 'How much'], ['from', 'text', 'From who'], ['name', 'text', 'What for (optional)'], ['date', 'date', 'Date']] },
@@ -587,6 +593,36 @@ function catSheet(c) {
   sheet({ title: SPEND_CATS[c], body: `<div class="fields">${moneyField('lim', 'Monthly limit (0 = none)', S.limits[c] || '', true)}</div>
     <div class="day-head"><span>${RANGES[S.range]}</span><span>${M(list.reduce((t, s) => t + yourShare(s), 0))}</span></div>${list.map(spendRow).join('') || '<p class="hint">Nothing in this range.</p>'}`,
     onSave: f => { const v = r2(Math.max(0, parseFloat(f.lim.value) || 0)); if (v) S.limits[c] = v; else delete S.limits[c]; persist(); render(); } });
+}
+
+/* ---------- credit card payments & Ally buckets ---------- */
+function payCardSheet(id) {
+  const c = cards(S).find(x => x.id === id); if (!c || !(+c.owed > 0)) return;
+  const places = payPlaces(S), cur = defaultPayFrom(S);
+  sheet({ title: `Pay ${esc(c.name)}`, action: 'Paid', body: `<p class="sheet-msg">Sets ${esc(c.name)} to $0 and takes <b>${M(+c.owed)}</b> out of the account you pick.</p>
+    <div class="fields"><label class="field"><span>Paid from</span><select name="from">${places.map(p => `<option value="${p.key}" ${p.key === cur ? 'selected' : ''}>${esc(p.label)} · ${M(p.balance)}</option>`).join('')}</select></label></div>`,
+    onSave: f => {
+      const r = payCard(S, id, Date.now(), f.from.value); if (!r) { toast('Pick an account'); return false; }
+      persist(); render(); toast(`${r.card.name} paid · ${M(r.amount)} out of ${r.bucket ? r.bucket.name : r.account ? r.account.name : 'cash'}`, r.undo);
+    } });
+}
+/** A bucket inside an account (Ally Savings): its own name, balance and optional target. The account adds them up. */
+function editBucket(aid, bid) {
+  const a = S.accounts.find(x => x.id === aid); if (!a) return;
+  a.buckets = a.buckets || [];
+  const fresh = !bid, b = fresh ? { id: uid(), name: '', balance: 0, target: 0 } : a.buckets.find(x => x.id === bid); if (!b) return;
+  sheet({ title: fresh ? `New bucket in ${esc(a.name)}` : esc(b.name), action: fresh ? 'Add' : 'Save',
+    body: `<div class="fields">${textField('name', 'Name', b.name, 'e.g. Vacation, Car, Wedding')}${moneyField('balance', 'In this bucket', fresh ? '' : b.balance, true)}${moneyField('target', 'Target (optional)', +b.target || '')}</div>
+      ${fresh && !a.buckets.length && +a.balance > 0 ? `<p class="hint">Once ${esc(a.name)} has buckets, its balance is what they add up to. Put the ${M(+a.balance)} it has now into your buckets.</p>` : ''}
+      <p class="hint">Buckets are separate from the Goals list.</p>`,
+    onOpen: f => focusIn(f, fresh ? '[name=name]' : '[name=balance]'),
+    onSave: f => {
+      const name = f.elements.name.value.trim(); if (!name) { toast('Name the bucket'); return false; }
+      Object.assign(b, { name, balance: r2(parseFloat(f.elements.balance.value) || 0), target: r2(Math.max(0, parseFloat(f.elements.target.value) || 0)) });
+      if (fresh) a.buckets.push(b);
+      syncBuckets(S); a.updatedAt = Date.now(); persist(); render(); toast(fresh ? `Added ${name}` : 'Saved');
+    },
+    onDelete: fresh ? null : () => { a.buckets.splice(a.buckets.indexOf(b), 1); syncBuckets(S); persist(); render(); toast(`Deleted ${b.name}`); } });
 }
 
 /* ---------- purchases & paychecks ---------- */
@@ -747,10 +783,9 @@ document.addEventListener('click', async ev => {
         } });
       return;
     }
-    case 'payCard': {
-      const r = payCard(S, id, Date.now()); if (!r) return;
-      persist(); render(); toast(`${r.card.name} paid · ${M(r.amount)} out of ${r.account ? r.account.name : 'cash'}`, r.undo); return;
-    }
+    case 'payCard': payCardSheet(id); return;
+    case 'addBucket': editBucket(id, null); return;
+    case 'bucket': editBucket(id, el.dataset.b); return;
     case 'pensionUsual': pensionUsualSheet(); return;
     case 'pensionBefore': numberSheet('Contributed before', S.pensionBefore || '', n => { S.pensionBefore = n; }, 'Pension you paid in before your first paycheck in the app. Check your PERS statement.'); return;
     case 'calMove': S.calMonth = monthStart(S.calMonth, +v); persist(false); render(); return;
