@@ -348,3 +348,8 @@ textarea{font-family:ui-monospace,Menlo,monospace;font-size:16px;margin-top:10px
 @media (min-width:1400px){
   #top,#view{margin-left:max(232px,calc(50vw - 580px + 116px))}
 }
+
+/* ---------- credit cards: Paid button beside each card ---------- */
+.pay-row{display:flex;align-items:center;gap:12px;border-top:1px solid var(--line)}
+.pay-row .row{flex:1;min-width:0;border-top:0}
+.big-line + .pay-row{border-top:0}

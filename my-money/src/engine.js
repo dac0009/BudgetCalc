@@ -208,6 +208,11 @@ function load(raw) {
     st.pensionV2 = true;
   }
   if (!isFinite(parseFloat(st.pensionBefore))) st.pensionBefore = 0;
+  // Investments keep a balance history for the chart; older ones start from their current balance.
+  for (const i of st.investments) if (i.id !== PENSION_ID && !Array.isArray(i.history)) {
+    i.history = [];
+    if (num(i.balance) > 0) recordBalance(i, num(i.updatedAt) > 0 ? iso(new Date(num(i.updatedAt))) : iso(new Date()));
+  }
   syncPension(st);
   return st;
 }
@@ -525,6 +530,51 @@ function debtSummary(st, today) {
   };
 }
 
+/* ---------- paying off a credit card ---------- */
+/** The cash account a card payment comes out of: your first checking account, else the first account. */
+const payFrom = st => st.accounts.find(a => a.kind === 'checking') || st.accounts[0] || null;
+/**
+ * Mark a card paid: what's owed goes to $0 and comes out of checking. Returns what to put back for undo.
+ * `now` is a timestamp (the checking balance counts as just updated).
+ */
+function payCard(st, id, now) {
+  const c = cards(st).find(x => x.id === id), acct = payFrom(st);
+  if (!c || !(num(c.owed) > 0)) return null;
+  const amount = r2(num(c.owed)), undo = { owed: c.owed, balance: acct ? acct.balance : 0, updatedAt: acct ? acct.updatedAt : 0 };
+  c.owed = 0; c.paidAt = now;
+  if (acct) { acct.balance = r2(num(acct.balance) - amount); acct.updatedAt = now; }
+  return { amount, card: c, account: acct, undo: () => { c.owed = undo.owed; delete c.paidAt; if (acct) { acct.balance = undo.balance; acct.updatedAt = undo.updatedAt; } } };
+}
+
+/* ---------- investments over time ---------- */
+/** Remember an investment's balance for the day (one point per day; the latest edit wins). */
+function recordBalance(i, date) {
+  const h = (i.history || []).filter(x => x.date !== date);
+  h.push({ date, balance: r2(num(i.balance)) });
+  i.history = h.sort((a, b) => a.date < b.date ? -1 : 1);
+}
+/** Put money into an investment on a day: the balance and every later point on its history go up by that much. */
+function addToBalance(i, amount, date) {
+  const a = r2(num(amount));
+  i.balance = r2(num(i.balance) + a);
+  const h = i.history || [];
+  const before = h.filter(x => x.date <= date).pop();
+  i.history = h.filter(x => x.date !== date).map(x => x.date > date ? { ...x, balance: r2(num(x.balance) + a) } : x);
+  i.history.push({ date, balance: r2((before ? num(before.balance) : 0) + a) });
+  i.history.sort((x, y) => x.date < y.date ? -1 : 1);
+}
+/**
+ * Your investments (not the pension) added up on every day any balance changed, through today.
+ * Each investment counts at its latest recorded balance as of that day.
+ */
+function investHistory(st, today) {
+  const invs = (st.investments || []).filter(i => i.id !== PENSION_ID);
+  const dates = [...new Set(invs.flatMap(i => (i.history || []).map(x => x.date)))].filter(d => d <= today).sort();
+  if (!dates.length) return [];
+  if (dates[dates.length - 1] !== today) dates.push(today);
+  return dates.map(d => ({ date: d, total: r2(sum(invs, i => { const h = (i.history || []).filter(x => x.date <= d); return h.length ? num(h[h.length - 1].balance) : 0; })) }));
+}
+
 /* ---------- net worth ---------- */
 function worth(st) {
   const cash = sum(st.accounts, a => num(a.balance));
@@ -612,4 +662,4 @@ function mergeStates(base, loc, rem, localWins) {
 
 function money(n, dp) { const neg = n < 0; const v = Math.abs(n); const s = v.toLocaleString('en-US', { minimumFractionDigits: dp ?? (v % 1 && v < 10000 ? 2 : 0), maximumFractionDigits: dp ?? (v < 10000 ? 2 : 0) }); return (neg ? '−$' : '$') + s; }
 
-if (typeof module !== 'undefined') module.exports = { foldPaidBack, extraBetween, collapseDeductions, TAX_ID, PEN_ID, LEGACY_DEDUCTIONS, parseQuick, guessCat, regulars, burnDown, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
+if (typeof module !== 'undefined') module.exports = { addToBalance, payFrom, payCard, recordBalance, investHistory, foldPaidBack, extraBetween, collapseDeductions, TAX_ID, PEN_ID, LEGACY_DEDUCTIONS, parseQuick, guessCat, regulars, burnDown, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
