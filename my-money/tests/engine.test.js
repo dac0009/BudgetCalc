@@ -378,4 +378,28 @@ test('burn-down: spending vs an even pace through payday', () => {
   assert.equal(bd.days[3].spent, 130); assert.equal(bd.days[3].pace, 400); assert.equal(bd.ahead, 270);
 });
 
+test('paid back becomes extra income from that person, and money left is unchanged', () => {
+  const raw = { version: 2, dedV2: true, seededPay: true, started: '2026-11-01', payer: 'Sidney', pay: { amount: 0, freq: 'biweekly', anchor: '' },
+    paychecks: [{ id: 'a', date: '2026-11-20', amount: 1700, deds: {}, note: '' }, { id: 'b', date: '2026-12-04', amount: 1500, deds: {}, note: '' }],
+    spends: [{ id: 's1', date: '2026-12-05', amount: 100, back: 50, cat: 'groceries', note: 'Costco', at: 1 }, { id: 's2', date: '2026-12-06', amount: 20, cat: 'eating', note: 'Tacos', at: 2 }],
+    bills: [{ id: 'r', name: 'Rent', amount: 2000, back: 1000, freq: 'monthly', due: '2026-12-01', cat: 'housing' }] };
+  const oldLeft = (() => { const st = E.load({ ...E.clone(raw), noBack: true }); return E.budget(st, '2026-12-08').left; })();
+  const st = E.load(E.clone(raw));
+  assert.deepEqual(st.incomes, [{ id: 'back-s1', date: '2026-12-05', amount: 50, from: 'Sidney', name: 'Costco' }]);
+  assert.ok(st.spends.every(s => !('back' in s))); assert.equal(st.spends[0].amount, 100);
+  assert.equal(st.bills[0].amount, 1000); assert.ok(!('back' in st.bills[0]));
+  assert.equal(f(E.budget(st, '2026-12-08').left), f(oldLeft));
+  assert.deepEqual(E.load(E.clone(st)).incomes, st.incomes);                 // loading again adds nothing
+});
+
+test('a logged paycheck makes the whole pay period count, even if you started using the app mid-period', () => {
+  const st = E.defaultState(); E.seedPaychecks(st);
+  st.started = '2026-12-08';                                                 // opened the app today, period began Dec 4
+  st.spends.push({ id: 'x', date: '2026-12-05', amount: 40, cat: 'eating', note: 'Lunch', at: 1 });
+  const b = E.budget(st, '2026-12-08');
+  assert.equal(b.payIsActual, true); assert.equal(b.partial, 1);
+  assert.equal(b.spent, 40);                                                 // purchases before today count
+  assert.equal(f(b.left), f(b.spendableNow - 40));
+});
+
 console.log(`\n${n} tests passed`);

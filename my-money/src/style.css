@@ -316,3 +316,35 @@ textarea{font-family:ui-monospace,Menlo,monospace;font-size:16px;margin-top:10px
 .toast .undo{border:0;background:var(--gold);color:var(--on-gold);font-weight:800;border-radius:999px;padding:5px 12px;font-size:14px}
 
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* ---------- log a purchase: separate boxes ---------- */
+.sf-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}
+.sf-grid .sf-what{grid-column:1/-1}
+.sf-grid .sf-add{min-height:46px;width:100%}
+.add-card .sub-head{margin-top:14px}
+.add-card .regs{margin-top:6px}
+
+/* ---------- computer: sidebar, two columns, centered dialogs ---------- */
+@media (min-width:960px){
+  .bnav{top:0;right:auto;width:232px;flex-direction:column;justify-content:flex-start;align-items:stretch;gap:2px;padding:28px 14px;border-top:0;border-right:1px solid var(--line);background:var(--card)}
+  .bnav::before{content:'My Money';font:700 19px/1 var(--display);letter-spacing:-.02em;color:var(--ink);padding:4px 12px 22px}
+  .bnav button{flex:none;flex-direction:row;gap:12px;padding:10px 12px;border-radius:10px;font-size:15px}
+  .bnav button svg{width:20px;height:20px}
+  .bnav button:hover{background:var(--card2)}
+  .bnav button[aria-current="page"]{background:var(--card2)}
+  #top,#view{max-width:1160px;margin:0 0 0 232px;padding-left:40px;padding-right:40px}
+  #top{padding-top:32px;padding-bottom:18px}
+  #view{flex-direction:row;flex-wrap:wrap;gap:20px;align-items:flex-start;padding-bottom:64px}
+  #view > .col{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:20px}
+  #view > .foot{flex:1 0 100%}
+  .fab{right:40px;bottom:32px}
+  .toast{bottom:40px}
+  .sf-grid{grid-template-columns:2fr 1fr}
+  .sheet-bg{display:grid;place-items:center}
+  .sheet{position:relative;bottom:auto;width:min(560px,calc(100vw - 48px));max-height:86vh;border-radius:20px;border-bottom:1px solid var(--line2);transform:translateY(12px)}
+  .sheet-body{padding-bottom:22px}
+  .row:hover:not(.static){background:linear-gradient(90deg,transparent,var(--line),transparent)}
+}
+@media (min-width:1400px){
+  #top,#view{margin-left:max(232px,calc(50vw - 580px + 116px))}
+}
