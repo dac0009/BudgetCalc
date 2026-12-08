@@ -3,7 +3,7 @@ import re
 
 css = open('src/style.css').read()
 engine = open('src/engine.js').read()
-ui = open('src/ui.js').read()
+ui = open('src/ui.js').read() + '\n' + open('src/sync.js').read()
 version = re.search(r"VERSION = 'mymoney-(v\d+)'", open('sw.js').read()).group(1)
 
 html = f'''<!DOCTYPE html>
