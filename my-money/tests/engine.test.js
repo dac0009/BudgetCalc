@@ -1,6 +1,10 @@
 const E = require('../src/engine.js');
 const assert = require('assert');
 const f = x => Math.round(x * 100) / 100, r = f;
+// Made-up pay history for the tests: every 2 weeks, $2,400 gross and $1,700 take-home, a short last check on Dec 4.
+// A filled-in starting point for the tests (made-up usual deductions; the four PNC/Ally accounts; the three investment blocks).
+const fresh = () => { const st = E.defaultState(); st.deductionTypes = [{ id: E.TAX_ID, name: 'Taxes', group: 'tax', usual: 604.54 }, { id: E.PEN_ID, name: 'Pension', group: 'retirement', usual: 216.36 }]; st.accounts = E.defaultAccounts(); st.investments = E.defaultInvestments(); return st; };
+const CHECKS = ['2026-07-02', '2026-07-17', '2026-07-31', '2026-08-14', '2026-08-28', '2026-09-11', '2026-09-25', '2026-10-09', '2026-10-23', '2026-11-06', '2026-11-20', '2026-12-04'].map((d, i) => [d, 72, i === 11 ? 2100 : 2400, i === 11 ? 1450 : 1700]);
 let n = 0; const test = (name, fn) => { fn(); n++; console.log('ok  ' + name); };
 
 test('paydays for every schedule', () => {
@@ -23,7 +27,7 @@ test('pay period around today', () => {
 });
 
 function sample() {
-  const st = E.defaultState();
+  const st = fresh();
   st.pay = { amount: 1600, freq: 'biweekly', anchor: '2026-11-20' };
   st.bills = [
     { id: 'r', name: 'Rent', amount: 1050, freq: 'monthly', due: '2026-12-01', cat: 'housing' },
@@ -153,8 +157,8 @@ test('average paycheck and schedule come from what you logged', () => {
   assert.deepEqual([info.min, info.max], [1480, 1905.75]);
   st.avgOver = 2; assert.equal(f(E.payInfo(st).amount), f((1550 + 1905.75) / 2));
   st.payFreq = 'weekly'; assert.equal(E.payInfo(st).freq, 'weekly'); // you can override the guess
-  assert.equal(E.isSetUp({ ...E.defaultState(), paychecks: [{ date: '2026-11-20', amount: 1500 }] }), false); // need a second paycheck (or a chosen schedule)
-  assert.equal(E.isSetUp({ ...E.defaultState(), paychecks: [{ date: '2026-11-20', amount: 1500 }], payFreq: 'biweekly' }), true);
+  assert.equal(E.isSetUp({ ...fresh(), paychecks: [{ date: '2026-11-20', amount: 1500 }] }), false); // need a second paycheck (or a chosen schedule)
+  assert.equal(E.isSetUp({ ...fresh(), paychecks: [{ date: '2026-11-20', amount: 1500 }], payFreq: 'biweekly' }), true);
 });
 
 test('this pay period uses the paycheck you actually got', () => {
@@ -193,34 +197,34 @@ test('deductions: just Taxes and Pension, averaged from paychecks with detail', 
 });
 
 test('usual deductions: Taxes + Pension fill new paychecks', () => {
-  const st = E.defaultState(), u = E.usualDeds(st);
+  const st = fresh(), u = E.usualDeds(st);
   assert.deepEqual(u, { [E.TAX_ID]: 604.54, [E.PEN_ID]: 216.36 });
   assert.equal(f(u[E.TAX_ID] + u[E.PEN_ID]), 820.90);           // same total as the old itemized stub
 });
 
 test('old itemized deductions fold into Taxes + Pension without losing a cent', () => {
   const types = [
-    { id: 'fed', name: 'Federal W/T', group: 'tax' },            // no usual yet: picked up by name
-    { id: 'hz', name: 'Horizon Direct Access 15', group: 'health', usual: 213.23 },
+    { id: 'fed', name: 'Federal W/T', group: 'tax' },            // no usual yet: $0 (nothing personal is built in)
+    { id: 'hz', name: 'Horizon Direct Access 15', group: 'health', usual: 200 },
     { id: 'dues', name: 'Union dues', group: 'other', usual: 10 },
-    { id: 'pc', name: 'Pension CI', group: 'retirement', usual: 13.52 }, { id: 'pp', name: 'Pension PERS', group: 'retirement', usual: 202.84 },
+    { id: 'pc', name: 'Pension CI', group: 'retirement', usual: 15 }, { id: 'pp', name: 'Pension PERS', group: 'retirement', usual: 200 },
   ];
-  const pc = { id: 'n', date: '2026-12-18', amount: 1500, gross: 2400, deds: { fed: 150, hz: 213.23, dues: 10, pc: 13.52, pp: 210 }, note: '' };
+  const pc = { id: 'n', date: '2026-12-18', amount: 1500, gross: 2400, deds: { fed: 150, hz: 200, dues: 10, pc: 15, pp: 210 }, note: '' };
   const st = E.load({ version: 2, pay: {}, spends: [], paychecks: [pc], deductionTypes: types });
-  assert.deepEqual(st.deductionTypes.map(t => [t.id, t.usual]), [[E.TAX_ID, E.r2(139.06 + 213.23 + 10)], [E.PEN_ID, 216.36]]);
-  assert.deepEqual(st.paychecks[0].deds, { [E.TAX_ID]: 373.23, [E.PEN_ID]: 223.52 });
-  assert.equal(E.pension(st).total, 223.52);
+  assert.deepEqual(st.deductionTypes.map(t => [t.id, t.usual]), [[E.TAX_ID, 210], [E.PEN_ID, 215]]);
+  assert.deepEqual(st.paychecks[0].deds, { [E.TAX_ID]: 360, [E.PEN_ID]: 225 });
+  assert.equal(E.pension(st).total, 225);
   // loading again (or on a second device) changes nothing
   assert.deepEqual(E.load(E.clone(st)).deductionTypes, st.deductionTypes);
   assert.deepEqual(E.load(E.clone(st)).paychecks[0].deds, st.paychecks[0].deds);
 });
 
 test('pension: every paycheck counts, itemized or usual, never twice', () => {
-  const st = E.defaultState(), u = E.usualDeds(st);
+  const st = fresh(), u = E.usualDeds(st);
   assert.equal(E.usualPension(st), 216.36);
   assert.equal(E.pensionOf(st, { deds: u }), 216.36);
   assert.equal(E.pensionOf(st, { deds: {} }), 216.36);                       // no itemized deductions: usual amounts
-  E.seedPaychecks(st);                                                       // the 12 built-in checks
+  E.seedPaychecks(st, CHECKS);                                                       // the 12 built-in checks
   let p = E.pension(st);
   assert.equal(p.count, 12); assert.equal(p.total, E.r2(216.36 * 12)); assert.equal(p.perCheck, 216.36);
   assert.equal(p.points[11].total, p.total); assert.equal(p.points[0].date, '2026-07-02');
@@ -241,7 +245,7 @@ test('pension: every paycheck counts, itemized or usual, never twice', () => {
 });
 
 test('extra income adds to money left this pay period and shows on the calendar', () => {
-  const st = E.defaultState(); E.seedPaychecks(st); st.started = '2026-11-01';
+  const st = fresh(); E.seedPaychecks(st, CHECKS); st.started = '2026-11-01';
   const before = E.budget(st, '2026-12-08');
   st.incomes.push({ id: 'x1', date: '2026-12-06', amount: 150, name: 'Side job' }, { id: 'x2', date: '2026-11-01', amount: 999, name: 'Old' });
   const after = E.budget(st, '2026-12-08');
@@ -257,7 +261,7 @@ test('extra income adds to money left this pay period and shows on the calendar'
 });
 
 test('pension is already out of take-home: safe-to-spend is the same with or without it', () => {
-  const a = E.defaultState(); E.seedPaychecks(a);
+  const a = fresh(); E.seedPaychecks(a, CHECKS);
   const b = E.clone(a); b.deductionTypes = b.deductionTypes.filter(t => t.group !== 'retirement'); E.syncPension(b);
   E.syncPension(a);
   const x = E.budget(a, '2026-12-07'), y = E.budget(b, '2026-12-07');
@@ -268,7 +272,7 @@ test('pension is already out of take-home: safe-to-spend is the same with or wit
 
 test('old data: the old running pension balance is kept for reference and replaced by the real total', () => {
   const raw = { version: 2, pay: { amount: 0, freq: 'biweekly', anchor: '' }, spends: [{ id: 's', date: '2026-12-01', amount: 5, cat: 'eating', note: 'x', at: 1, extra: 'kept' }],
-    seededPay: true, paychecks: [{ id: 'a', date: '2026-11-20', amount: 1700, deds: {}, note: '' }, { id: 'b', date: '2026-12-04', amount: 1500, deds: {}, note: '' }],
+    seededPay: true, deductionTypes: fresh().deductionTypes, paychecks: [{ id: 'a', date: '2026-11-20', amount: 1700, deds: {}, note: '' }, { id: 'b', date: '2026-12-04', amount: 1500, deds: {}, note: '' }],
     investments: [{ id: 'pension-auto', name: 'Pension', kind: 'pension', balance: 50, contrib: 216.36, freq: 'biweekly', payroll: true, auto: true, myNote: 'hi' }], futureField: 42 };
   const st = E.load(JSON.parse(JSON.stringify(raw)));
   const inv = st.investments.find(i => i.id === E.PENSION_ID);
@@ -332,27 +336,27 @@ test('merging two devices keeps both sides\' changes', () => {
 
 test('pasted pay history, rows or one cell per line', () => {
   const rows = `Check	Check Date	Pay To	Units	Gross	Net	Direct Deposit	Check Amount
-253213	12-04-2026	Dominick Cifelli	63.50	2,273.59	1,452.69	1,452.69	0.00
-251779	11-20-2026	Dominick Cifelli	74.50	2,737.22	1,780.43	1,780.43	0.00
+100002	12-04-2026	Alex Sample	60.00	2,100.00	1,450.00	1,450.00	0.00
+100001	11-20-2026	Alex Sample	72.00	2,400.00	1,700.00	1,700.00	0.00
 «
 1
 2
 »Search:`;
   const a = E.parsePayTable(rows);
-  assert.deepEqual(a, [{ date: '2026-11-20', gross: 2737.22, amount: 1780.43, hours: 74.5 }, { date: '2026-12-04', gross: 2273.59, amount: 1452.69, hours: 63.5 }]);
-  const cells = '237445\n07-17-2026\nDominick Cifelli\n71.00\n2,374.10\n1,889.83\n1,889.83\n0.00\n235617\n07-02-2026\nDominick Cifelli\n70.72\n2,360.16\n1,879.60\n1,879.60\n0.00';
-  assert.deepEqual(E.parsePayTable(cells).map(p => p.date + ' ' + p.amount), ['2026-07-02 1879.6', '2026-07-17 1889.83']);
+  assert.deepEqual(a, [{ date: '2026-11-20', gross: 2400, amount: 1700, hours: 72 }, { date: '2026-12-04', gross: 2100, amount: 1450, hours: 60 }]);
+  const cells = '100004\n07-17-2026\nAlex Sample\n72.00\n2,400.00\n1,700.25\n1,700.25\n0.00\n100003\n07-02-2026\nAlex Sample\n72.00\n2,400.00\n1,699.50\n1,699.50\n0.00';
+  assert.deepEqual(E.parsePayTable(cells).map(p => p.date + ' ' + p.amount), ['2026-07-02 1699.5', '2026-07-17 1700.25']);
   assert.equal(E.parsePayTable('nothing here').length, 0);
 });
 
-test('pay history loads once: 12 checks, every 2 weeks, $1,700.36 average', () => {
-  const st = E.defaultState(); st.avgOver = 'all';
-  assert.ok(E.seedPaychecks(st));
+test('pay history loads once: 12 checks, every 2 weeks, $1,679.17 average', () => {
+  const st = fresh(); st.avgOver = 'all';
+  assert.ok(E.seedPaychecks(st, CHECKS));
   assert.equal(st.paychecks.length, 12);
   const info = E.payInfo(st);
-  assert.equal(info.freq, 'biweekly'); assert.equal(r(info.amount), 1700.36); assert.equal(info.last, '2026-12-04');
-  st.paychecks.pop(); assert.ok(!E.seedPaychecks(st)); assert.equal(st.paychecks.length, 11);   // a deleted one stays deleted
-  const had = E.defaultState(); had.paychecks.push({ id: 'x', date: '2026-12-04', amount: 1452.69 }); E.seedPaychecks(had); assert.equal(had.paychecks.length, 12);
+  assert.equal(info.freq, 'biweekly'); assert.equal(r(info.amount), 1679.17); assert.equal(info.last, '2026-12-04');
+  st.paychecks.pop(); assert.ok(!E.seedPaychecks(st, CHECKS)); assert.equal(st.paychecks.length, 11);   // a deleted one stays deleted
+  const had = fresh(); had.paychecks.push({ id: 'x', date: '2026-12-04', amount: 1450 }); E.seedPaychecks(had, CHECKS); assert.equal(had.paychecks.length, 12);
 });
 
 test('typed purchases: amount, place, category, Sidney\'s part', () => {
@@ -370,7 +374,7 @@ test('typed purchases: amount, place, category, Sidney\'s part', () => {
   assert.deepEqual(E.regulars(sp, '2026-12-07').map(r => r.note + r.amount), ['wawa35', 'Kroger80']);
 });
 test('burn-down: spending vs an even pace through payday', () => {
-  const st = E.defaultState(); st.avgOver = 'all';
+  const st = fresh(); st.avgOver = 'all';
   st.paychecks = [{ id: 'a', date: '2026-11-20', amount: 1400 }, { id: 'b', date: '2026-12-04', amount: 1400 }];
   st.spends = [{ id: 's', date: '2026-12-05', amount: 100, cat: 'other' }, { id: 't', date: '2026-12-07', amount: 50, back: 20, cat: 'other' }];
   const bd = E.burnDown(st, '2026-12-07');
@@ -393,7 +397,7 @@ test('paid back becomes extra income from that person, and money left is unchang
 });
 
 test('a logged paycheck makes the whole pay period count, even if you started using the app mid-period', () => {
-  const st = E.defaultState(); E.seedPaychecks(st);
+  const st = fresh(); E.seedPaychecks(st, CHECKS);
   st.started = '2026-12-08';                                                 // opened the app today, period began Dec 4
   st.spends.push({ id: 'x', date: '2026-12-05', amount: 40, cat: 'eating', note: 'Lunch', at: 1 });
   const b = E.budget(st, '2026-12-08');
@@ -403,7 +407,7 @@ test('a logged paycheck makes the whole pay period count, even if you started us
 });
 
 test('the four accounts: PNC Checking, Reserve, Savings and Ally Savings (with buckets)', () => {
-  assert.deepEqual(E.defaultState().accounts.map(a => [a.id, a.name, a.kind]), E.ACCOUNTS);
+  assert.deepEqual(fresh().accounts.map(a => [a.id, a.name, a.kind]), E.ACCOUNTS);
   const old = E.load({ version: 2, pay: {}, spends: [], accounts: [{ id: 'c', name: 'Checking', kind: 'checking', balance: 900 }, { id: 's', name: 'Savings', kind: 'savings', balance: 4000 }, { id: 'x', name: 'Emergency', kind: 'savings', balance: 50 }] });
   assert.deepEqual(old.accounts.map(a => [a.id, a.name, a.balance]), [['c', 'PNC Checking', 900], ['acct-pnc-reserve', 'PNC Reserve', 0], ['s', 'PNC Savings', 4000], ['acct-ally', 'Ally Savings', 0], ['x', 'Emergency', 50]]);
   assert.deepEqual(E.load(E.clone(old)).accounts, old.accounts);              // loading again changes nothing
@@ -413,7 +417,7 @@ test('the four accounts: PNC Checking, Reserve, Savings and Ally Savings (with b
 });
 
 test('paying a card from the account (or bucket) you pick, with undo', () => {
-  const st = E.defaultState(), acct = id => st.accounts.find(a => a.id === id);
+  const st = fresh(), acct = id => st.accounts.find(a => a.id === id);
   acct('acct-pnc-checking').balance = 1000; acct('acct-pnc-reserve').balance = 5000;
   const ally = acct('acct-ally'); ally.buckets.push({ id: 'v', name: 'Vacation', balance: 700 }); E.syncBuckets(st);
   st.debts.push({ id: 'c', name: 'Chase', kind: 'card', owed: 432.10, due: '2026-12-20' }, { id: 'l', name: 'Car', kind: 'car', owed: 9000, payment: 300 });
@@ -432,7 +436,7 @@ test('paying a card from the account (or bucket) you pick, with undo', () => {
 });
 
 test('investments: a balance history, added up across accounts, through today', () => {
-  const st = E.defaultState();
+  const st = fresh();
   const a = { id: 'a', name: 'Roth', kind: 'ira', balance: 1000 }, b = { id: 'b', name: 'Brokerage', kind: 'brokerage', balance: 500 };
   st.investments.push(a, b);
   E.recordBalance(a, '2026-10-01'); E.recordBalance(b, '2026-11-01');
@@ -455,7 +459,7 @@ test('adding money to an investment raises the balance and the graph from that d
 });
 
 test('goals: planned in order from real leftover money, with fixed amounts and target dates', () => {
-  const st = E.defaultState(); E.seedPaychecks(st); st.started = '2026-11-01'; st.goalShare = 1;
+  const st = fresh(); E.seedPaychecks(st, CHECKS); st.started = '2026-11-01'; st.goalShare = 1;
   st.bills.push({ id: 'r', name: 'Rent', amount: 1200, freq: 'monthly', due: '2026-12-01', cat: 'housing' });
   for (let d = 0; d < 28; d++) st.spends.push({ id: 's' + d, date: E.addDays('2026-12-08', -d), amount: 25, cat: 'eating', note: 'x', at: d });
   const pace = E.spendingPace(st, '2026-12-08');
@@ -479,7 +483,7 @@ test('goals: planned in order from real leftover money, with fixed amounts and t
 });
 
 test('investments: scheduled contributions are added on their dates, once, and projected forward', () => {
-  const st = E.defaultState();
+  const st = fresh();
   const i = { id: 'n', name: 'NYL', kind: 'brokerage', balance: 1000, contrib: 500, freq: 'monthly', due: '2026-12-22', history: [{ date: '2026-12-08', balance: 1000 }] };
   st.investments.push(i);
   E.applyContributions(st, '2026-12-21'); assert.equal(i.balance, 1000);
@@ -493,7 +497,7 @@ test('investments: scheduled contributions are added on their dates, once, and p
 });
 
 test('Robinhood, NYL and Crypto blocks: existing ones kept, missing ones added, those three first', () => {
-  const st = E.load({ ...E.defaultState(), invV3: undefined, investments: [
+  const st = E.load({ ...fresh(), invV3: undefined, investments: [
     { id: 'mf', name: 'Mutual fund', kind: 'other', balance: 4000, contrib: 100, history: [] },
     { id: 'n', name: 'NYL Whole Life', kind: 'other', balance: 2500, contrib: 500, history: [] },
     { id: 'c', name: 'Coinbase', kind: 'crypto', balance: 900, history: [] }] });
@@ -501,7 +505,7 @@ test('Robinhood, NYL and Crypto blocks: existing ones kept, missing ones added, 
     [['Robinhood', 0], ['NYL Whole Life', 2500], ['Coinbase', 900], ['Mutual fund', 4000]]);
   const again = E.load(JSON.parse(JSON.stringify(st)));
   assert.equal(again.investments.length, st.investments.length);   // runs once, never duplicates
-  assert.deepEqual(E.defaultState().investments.map(i => i.name), ['Robinhood', 'NYL', 'Crypto']);
+  assert.deepEqual(E.defaultInvestments().map(i => i.name), ['Robinhood', 'NYL', 'Crypto']);
 });
 
 test('a balance for an earlier day fills in the graph without changing the balance now', () => {
@@ -513,14 +517,14 @@ test('a balance for an earlier day fills in the graph without changing the balan
 });
 
 test('total investments can include the pension', () => {
-  const st = E.load({ ...E.defaultState(), investments: [{ id: 'mf', name: 'MF', balance: 1000, history: [{ date: '2026-11-01', balance: 1000 }] }] });
+  const st = E.load({ ...fresh(), investments: [{ id: 'mf', name: 'MF', balance: 1000, history: [{ date: '2026-11-01', balance: 1000 }] }] });
   const without = E.investHistory(st, '2026-12-08'), withP = E.investHistory(st, '2026-12-08', true), pen = E.pension(st);
   assert.equal(without[without.length - 1].total, 1000);
   assert.equal(withP[withP.length - 1].total, E.r2(1000 + pen.total));
 });
 
 test('paid with: a card purchase adds to what it owes, checking comes down, Paid settles it', () => {
-  const st = E.load({ ...E.defaultState(), debts: [{ id: 'visa', name: 'Visa', kind: 'card', owed: 100 }] });
+  const st = E.load({ ...fresh(), debts: [{ id: 'visa', name: 'Visa', kind: 'card', owed: 100 }] });
   st.accounts.find(a => a.id === E.CHECKING_ID).balance = 1000;
   assert.deepEqual(E.spendPlaces(st).map(p => p.key), [E.CHECKING_ID, 'visa', E.OTHER_VIA]);
   assert.equal(E.defaultVia(st), E.CHECKING_ID);
@@ -542,7 +546,7 @@ test('paid with: a card purchase adds to what it owes, checking comes down, Paid
 });
 
 test('look ahead: buckets fill in order (dated first), growth pays loans off, recommendations from real numbers', () => {
-  const st = E.load({ ...E.defaultState() }); const T = '2026-12-08';
+  const st = E.load({ ...fresh() }); const T = '2026-12-08';
   st.accounts.find(a => a.id === 'acct-ally').buckets = [{ id: 'v', name: 'Vacation', balance: 500, target: 3000 }, { id: 'r', name: 'Ring', balance: 0, target: 6000, date: '2027-12-01' }, { id: 'n', name: 'No target', balance: 50 }];
   E.syncBuckets(st);
   st.debts.push({ id: 'l', name: 'Loan', kind: 'student', owed: 9000, apr: 5.5, payment: 225, freq: 'monthly', due: '2026-12-20' });
@@ -558,6 +562,16 @@ test('look ahead: buckets fill in order (dated first), growth pays loans off, re
   assert.ok(E.growthPath(st, T, 10, { savePerMonth: 500, raise: 3 }).pts[120].cash > g.pts[120].cash);
   const recs = E.recommendations(st, T, { savePerMonth: 500 });
   assert.ok(recs.some(r => /\+\$50 a month on Loan/.test(r.title)));
+});
+
+test('someone new starts blank: no built-in pay, deductions, accounts or investments of anyone else', () => {
+  const st = E.defaultState();
+  assert.deepEqual(st.paychecks, []); assert.deepEqual(st.investments, []); assert.equal(st.payer, '');
+  assert.deepEqual(st.deductionTypes.map(t => t.usual), [0, 0]);
+  assert.deepEqual(st.accounts.map(a => a.name), ['Checking', 'Savings']);
+  assert.equal(E.seedPaychecks(st), true); assert.deepEqual(st.paychecks, []);
+  const again = E.load(JSON.parse(JSON.stringify(st)));                   // and loading it doesn't add anyone's accounts or investments
+  assert.deepEqual([again.accounts.length, again.investments.length], [2, 0]);
 });
 
 console.log(`\n${n} tests passed`);
