@@ -9,7 +9,7 @@ A personal budget for your phone or computer: how much is left until payday, whe
 | **Today** | Money left this pay period (tap it for the math), how much is spent, per day left and safe to spend today, spending vs. an even pace to payday, log a purchase (what, amount, category, date), one-tap regulars, where it went by category, purchases |
 | **Income** | Average paycheck, extra income, every paycheck as a bar, where a typical check goes (take-home, taxes, pension), all paychecks, pay schedule, usual taxes and pension |
 | **Bills** | Everything due in the next 30 days on a timeline with paydays and extra income, month calendar with projected checking, bills, credit cards (what you owe now, with a Paid button) and loans |
-| **Stash** | Net worth over time, pension, cash, investments with a graph (+ Add when you put money in), goals |
+| **Stash** | Net worth over time, pension, cash (PNC Checking, PNC Reserve, PNC Savings, Ally Savings with buckets), investments with a graph (+ Add when you put money in), goals |
 | **Settings** | Theme (Midnight, Graphite, Navy & Gold, Porcelain, Sand, Mono, or match the device), checking minimum, backup download and restore |
 | **+** | Purchase, Extra income (from who, how much, what for), or Paycheck |
 
@@ -23,7 +23,8 @@ Tap any row to edit it. Tap or drag any chart for exact numbers.
 - **Pay frequency** is read from paycheck dates. Amounts vary with overtime, so the average uses every logged check by default.
 - **No more "paid back".** Money someone gives you is extra income. Older paid-back amounts on purchases became extra income from that person on the same day; a bill someone paid part of keeps just your share. Money left doesn't change.
 - **This pay period counts in full** once its paycheck is logged, even on a device where you just started using the app.
-- **Credit cards** are paid in full: just what you owe now and when it's due. **Paid** sets the card to $0 and takes that amount out of your first checking account on Stash (Undo puts both back). No interest math.
+- **Credit cards** are paid in full: just what you owe now and when it's due. **Paid** sets the card to $0 and takes that amount out of the account you pick (PNC Reserve unless you pick another; it remembers your last pick; Ally buckets can be picked too). Undo puts both back. No interest math.
+- **Cash accounts**: PNC Checking, PNC Reserve, PNC Savings and Ally Savings. Older "Checking" and "Savings" become PNC Checking and PNC Savings. Ally Savings can be split into **buckets** (name, amount, optional target), separate from Goals; once it has buckets, its balance is what they add up to.
 - **Investments** keep a balance history: adding one, setting its balance, or **+ Add** (money you put in, on any date) adds a point. The graph adds up every account (not the pension) on each of those days.
 - **Extra income** (side work, gifts, refunds) lands in the pay period it arrives in. It doesn't change your paychecks or their average.
 - **Deductions are two lines: Taxes and Pension.** Taxes covers everything that isn't pension (federal, state, FICA, health). Older itemized data is folded into these two on load, keeping each check's totals.

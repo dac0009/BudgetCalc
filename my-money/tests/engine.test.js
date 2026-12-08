@@ -121,7 +121,7 @@ test('Daybook data loads with debts and investments split out', () => {
   assert.equal(st.version, 2);
   assert.deepEqual(st.bills.map(b => b.name), ['Rent']);
   assert.deepEqual([st.debts[0].name, st.debts[0].owed, st.debts[0].payment], ['Loan', 9000, 225]);
-  assert.deepEqual(st.accounts.map(a => a.name), ['Checking']);
+  assert.deepEqual(st.accounts.map(a => [a.name, a.balance]), [['PNC Checking', 900], ['PNC Reserve', 0], ['PNC Savings', 0], ['Ally Savings', 0]]);
   assert.deepEqual([st.investments[0].name, st.investments[0].balance], ['Brokerage', 3000]);
   assert.equal(st.spends.length, 1);
   assert.equal(E.load(null), null);
@@ -402,17 +402,33 @@ test('a logged paycheck makes the whole pay period count, even if you started us
   assert.equal(f(b.left), f(b.spendableNow - 40));
 });
 
-test('paying a card sets it to $0 and takes that out of checking, with undo', () => {
-  const st = E.defaultState();
-  st.accounts[0].balance = 1000; st.accounts[1].balance = 5000;          // Checking, Savings
+test('the four accounts: PNC Checking, Reserve, Savings and Ally Savings (with buckets)', () => {
+  assert.deepEqual(E.defaultState().accounts.map(a => [a.id, a.name, a.kind]), E.ACCOUNTS);
+  const old = E.load({ version: 2, pay: {}, spends: [], accounts: [{ id: 'c', name: 'Checking', kind: 'checking', balance: 900 }, { id: 's', name: 'Savings', kind: 'savings', balance: 4000 }, { id: 'x', name: 'Emergency', kind: 'savings', balance: 50 }] });
+  assert.deepEqual(old.accounts.map(a => [a.id, a.name, a.balance]), [['c', 'PNC Checking', 900], ['acct-pnc-reserve', 'PNC Reserve', 0], ['s', 'PNC Savings', 4000], ['acct-ally', 'Ally Savings', 0], ['x', 'Emergency', 50]]);
+  assert.deepEqual(E.load(E.clone(old)).accounts, old.accounts);              // loading again changes nothing
+  const ally = old.accounts.find(a => a.id === 'acct-ally');
+  ally.buckets.push({ id: 'v', name: 'Vacation', balance: 1200, target: 3000 }, { id: 'k', name: 'Car', balance: 800 });
+  E.syncBuckets(old); assert.equal(ally.balance, 2000); assert.equal(E.worth(old).cash, 900 + 4000 + 50 + 2000);
+});
+
+test('paying a card from the account (or bucket) you pick, with undo', () => {
+  const st = E.defaultState(), acct = id => st.accounts.find(a => a.id === id);
+  acct('acct-pnc-checking').balance = 1000; acct('acct-pnc-reserve').balance = 5000;
+  const ally = acct('acct-ally'); ally.buckets.push({ id: 'v', name: 'Vacation', balance: 700 }); E.syncBuckets(st);
   st.debts.push({ id: 'c', name: 'Chase', kind: 'card', owed: 432.10, due: '2026-12-20' }, { id: 'l', name: 'Car', kind: 'car', owed: 9000, payment: 300 });
+  assert.equal(E.defaultPayFrom(st), 'acct-pnc-reserve');                    // not checking unless you pick it
+  assert.deepEqual(E.payPlaces(st).map(p => p.key), ['acct-pnc-checking', 'acct-pnc-reserve', 'acct-pnc-savings', 'acct-ally/v']);
   const r = E.payCard(st, 'c', 123);
   assert.equal(r.amount, 432.10); assert.equal(st.debts[0].owed, 0);
-  assert.equal(st.accounts[0].balance, 567.90); assert.equal(st.accounts[0].updatedAt, 123); assert.equal(st.accounts[1].balance, 5000);
-  assert.equal(f(E.worth(st).net), f(567.90 + 5000 - 9000));              // owe only the car loan now
+  assert.equal(acct('acct-pnc-reserve').balance, 4567.90); assert.equal(acct('acct-pnc-checking').balance, 1000);
   assert.equal(E.payCard(st, 'c', 124), null);                           // nothing owed: nothing happens
   assert.equal(E.payCard(st, 'l', 124), null);                           // loans aren't paid this way
-  r.undo(); assert.equal(st.debts[0].owed, 432.10); assert.equal(st.accounts[0].balance, 1000);
+  r.undo(); assert.equal(st.debts[0].owed, 432.10); assert.equal(acct('acct-pnc-reserve').balance, 5000);
+  const r2 = E.payCard(st, 'c', 125, 'acct-ally/v');                     // from an Ally bucket
+  assert.equal(ally.buckets[0].balance, 267.90); assert.equal(ally.balance, 267.90); assert.equal(st.cardFrom, 'acct-ally/v');
+  assert.equal(E.defaultPayFrom(st), 'acct-ally/v');                     // remembers your last pick
+  r2.undo(); assert.equal(ally.buckets[0].balance, 700); assert.equal(ally.balance, 700);
 });
 
 test('investments: a balance history, added up across accounts, through today', () => {
