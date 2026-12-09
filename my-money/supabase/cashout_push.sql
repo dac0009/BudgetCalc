@@ -28,14 +28,23 @@ create table if not exists public.cashout_sent (
 alter table public.cashout_sent enable row level security;   -- no policies: only the server (service role) touches it
 revoke all on public.cashout_sent from anon, authenticated;
 
--- Every hour, the cashout-alerts function looks for new alerts and sends them (8 AM to 9 PM in each device's time zone).
--- The function checks a shared secret kept in Vault, so nobody else can trigger it.
+-- The push keys and the cron secret sit in Vault. Only the server role can read them, through this function.
+create or replace function public.cashout_secret(secret_name text) returns text
+  language sql security definer set search_path = '' as
+  $$ select decrypted_secret from vault.decrypted_secrets where name = secret_name and name like 'cashout\_%' $$;
+revoke all on function public.cashout_secret(text) from public, anon, authenticated;
+grant execute on function public.cashout_secret(text) to service_role;
+-- Created once, by hand, with generated values (never committed):
+--   select vault.create_secret('<public key>', 'cashout_vapid_public');
+--   select vault.create_secret('<private key>', 'cashout_vapid_private');
+--   select vault.create_secret('<random>', 'cashout_cron');
+
+-- Every hour at :05, run the alerts function. It only sends 8 AM to 9 PM in each device's time zone.
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
--- select vault.create_secret('<random>', 'cashout_cron');   -- run once with a random value, and set the same value as the function's CRON_SECRET
--- select cron.schedule('cashout-alerts', '5 * * * *', $$
---   select net.http_post(
---     url := 'https://fsimfcycmhzbneappheg.supabase.co/functions/v1/cashout-alerts',
---     headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'cashout_cron')),
---     body := '{}'::jsonb)
--- $$);
+select cron.schedule('cashout-alerts', '5 * * * *', $cron$
+  select net.http_post(
+    url := 'https://fsimfcycmhzbneappheg.supabase.co/functions/v1/cashout-alerts',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'cashout_cron')),
+    body := '{}'::jsonb)
+$cron$);

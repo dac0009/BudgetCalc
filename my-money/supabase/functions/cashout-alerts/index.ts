@@ -6,7 +6,13 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { load, alertsNow } from './engine.js';
 
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
-webpush.setVapidDetails('mailto:alerts@cashout.app', Deno.env.get('VAPID_PUBLIC')!, Deno.env.get('VAPID_PRIVATE')!);
+// Keys live in the database's Vault; only the server role can read them.
+const secret = async (name: string) => { const { data, error } = await db.rpc('cashout_secret', { secret_name: name }); if (error) throw error; return data as string; };
+let ready: Promise<string> | null = null;
+const setup = () => ready ??= (async () => {
+  webpush.setVapidDetails('mailto:alerts@cashout.app', await secret('cashout_vapid_public'), await secret('cashout_vapid_private'));
+  return await secret('cashout_cron');
+})();
 
 const localNow = (tz: string) => {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map(x => [x.type, x.value]));
@@ -14,7 +20,8 @@ const localNow = (tz: string) => {
 };
 
 Deno.serve(async req => {
-  if (req.headers.get('x-cron-secret') !== Deno.env.get('CRON_SECRET')) return new Response('no', { status: 401 });
+  const cron = await setup();
+  if (!cron || req.headers.get('x-cron-secret') !== cron) return new Response('no', { status: 401 });
   const { data: subs, error } = await db.from('cashout_push').select('id,user_id,endpoint,p256dh,auth,tz');
   if (error) return new Response(error.message, { status: 500 });
   const byUser = new Map<string, any[]>();
