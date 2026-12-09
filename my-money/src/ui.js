@@ -67,9 +67,9 @@ function render() {
   if (ALIAS[S.view]) S.view = ALIAS[S.view];
   if (!VIEWS[S.view]) S.view = 'today';
   const tab = k => `<button data-act="nav" data-v="${k}" ${S.view === k ? 'aria-current="page"' : ''}>${IC[k]}<span>${NAV[k]}</span></button>`;
-  $('#bnav').innerHTML = Object.keys(NAV).map(tab).join('');
+  $('#bnav').innerHTML = `<div class="side-brand">${WORDMARK}</div>` + Object.keys(NAV).map(tab).join('');
   $('#fab').innerHTML = S.view === 'settings' || S.view === 'admin' ? '' : `<button class="fab" data-act="add" aria-label="Add a purchase or income">${IC.plus}</button>`;
-  $('#top').innerHTML = `<div><p class="date">${fmt(T, { weekday: 'long', month: 'long', day: 'numeric' })}</p><h1>${S.view === 'ahead' ? 'Look ahead' : NAV[S.view]}</h1></div>`;
+  $('#top').innerHTML = `<div class="top-row">${WORDMARK}<p class="date">${fmt(T, { weekday: 'long', month: 'long', day: 'numeric' })}</p></div><h1>${S.view === 'ahead' ? 'Look ahead' : NAV[S.view]}</h1>`;
   AFTER = [];
   $('#view').innerHTML = VIEWS[S.view]();
   if (WIDE.matches) columns($('#view'));
@@ -91,6 +91,21 @@ const row = (attrs, left, sub, right, rsub = '', lead = '') => `<button class="r
 const dot = c => `<i class="dot" style="--c:var(--c-${c})"></i>`;
 const nm = (c, n) => c.querySelector(`[name="${n}"]`);
 const opts = (o, cur) => Object.entries(o).map(([k, l]) => `<option value="${k}" ${String(cur) === k ? 'selected' : ''}>${esc(typeof l === 'object' ? l.label : l)}</option>`).join('');
+
+/* ---------- the CashOut mark and wordmark ---------- */
+const MARK = `<svg class="mark-svg" viewBox="0 0 64 64" aria-hidden="true"><circle cx="31" cy="33" r="25" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="31" cy="33" r="20.5" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray=".5 3.2" stroke-linecap="round"/><text x="29.5" y="45.5" text-anchor="middle" font-family="Fraunces,Georgia,serif" font-weight="800" font-size="35" fill="currentColor">C</text><path d="M37 29 L52 14 M42.5 13.5 H52.5 V23.5" fill="none" stroke="var(--card)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M37 29 L52 14 M42.5 13.5 H52.5 V23.5" fill="none" stroke="var(--stamp)" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const WORDMARK = `<span class="brand">${MARK}<span class="wm">Cash<i>Out</i></span></span>`;
+/** $1,700.42 → "One thousand seven hundred and 42/100", the way a check spells it. */
+function checkWords(n) {
+  const ones = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+  const tens = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+  const under1k = x => [x >= 100 ? ones[Math.floor(x / 100)] + ' hundred' : '', x % 100 < 20 ? ones[x % 100] : tens[Math.floor(x % 100 / 10)] + (x % 10 ? '-' + ones[x % 10] : '')].filter(Boolean).join(' ');
+  const d = Math.floor(Math.abs(n)), c = Math.round((Math.abs(n) - d) * 100);
+  const w = [d >= 1e6 ? under1k(Math.floor(d / 1e6)) + ' million' : '', d % 1e6 >= 1000 ? under1k(Math.floor(d % 1e6 / 1000)) + ' thousand' : '', under1k(d % 1000)].filter(Boolean).join(' ') || 'zero';
+  return w[0].toUpperCase() + w.slice(1) + ` and ${String(c).padStart(2, '0')}/100`;
+}
+/** A receipt line: label, dotted leader, amount. */
+const tapeLine = (l, v, cls = '') => `<div class="ln ${cls}"><span>${l}</span><i></i><b>${v}</b></div>`;
 
 /* ---------- charts: plain SVG sized to the screen, tap or drag for exact numbers ---------- */
 const svgEl = (w, h, inner) => `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true">${inner}</svg>`;
@@ -169,6 +184,36 @@ function drawBars(box, bars, ref, refLabel) {
     + (ref ? `<line x1="0" x2="${W}" y1="${y(ref)}" y2="${y(ref)}" class="refline"/><text x="${W}" y="${y(ref) - 5}" text-anchor="end" class="lbl ref-lbl"><tspan class="halo">${refLabel}</tspan></text>` : ''));
   scrub(box, bars.map((_, i) => cx(i)), i => ({ html: bars[i].tip }), W);
 }
+/** Paychecks as pins on a ledger: a stem up from $0 for each, the newest inked in, the average drawn in red pencil. */
+function drawStems(box, bars, ref, refLabel) {
+  if (!box) return;
+  const W = widthOf(box), H = 150, B = 22, Tp = 18, n = Math.max(1, bars.length), pad = 14;
+  const vals = bars.map(b => b.value), max = Math.max(ref ? ref * 1.18 : 0, ...vals, 1);
+  const lo = Math.max(0, Math.floor(Math.min(...vals, ref || Infinity) * .7 / 100) * 100);   // start below the lowest so the differences read; the axis says where
+  const y = v => Tp + (H - Tp - B) * (1 - (v - lo) / (max - lo || 1)), cx = i => pad + (W - pad * 2) * (n === 1 ? .5 : i / (n - 1));
+  const every = Math.max(1, Math.ceil(40 / ((W - pad * 2) / Math.max(1, n - 1))));
+  const show = i => (n - 1 - i) % every === 0;
+  const rules = [0, 1, 2, 3].map(k => Tp + (H - Tp - B) * k / 3).map(yy => `<line x1="0" x2="${W}" y1="${yy}" y2="${yy}" class="rule"/>`).join('');
+  box.innerHTML = svgEl(W, H, rules + bars.map((b, i) => {
+    const last = i === n - 1, x = cx(i);
+    return `<g data-i="${i}"><rect x="${x - 14}" y="${Tp}" width="28" height="${H - Tp - B}" class="hit"/>
+      <line x1="${x}" x2="${x}" y1="${y(lo)}" y2="${y(b.value)}" class="stem${last ? ' latest' : ''}"/>
+      <circle cx="${x}" cy="${y(b.value)}" r="${last ? 6.5 : 5}" class="pin${last ? ' latest' : ''}${ref && b.value < ref ? ' under' : ''}"/>
+      ${show(i) ? `<text x="${x}" y="${H - 5}" text-anchor="${last && x > W - 24 ? 'end' : i === 0 && x < 24 ? 'start' : 'middle'}" class="lbl${last ? ' strong' : ''}">${b.label}</text>` : ''}</g>`;
+  }).join('') + `<line x1="0" x2="${W}" y1="${y(lo)}" y2="${y(lo)}" class="axis"/><text x="0" y="${y(lo) - 4}" class="lbl gl">${Mk(lo)}</text>`
+    + (ref ? `<path d="M0,${y(ref).toFixed(1)} ${Array.from({ length: 12 }, (_, k) => `L${(W * (k + 1) / 12).toFixed(1)},${(y(ref) + (k % 2 ? -.8 : .8)).toFixed(1)}`).join(' ')}" class="pencil"/>` : ''));
+  scrub(box, bars.map((_, i) => cx(i)), i => ({ html: bars[i].tip }), W);
+}
+/** A savings jar, filled to `f` (0–1) with a wavy top; null means no goal, drawn as an outline with a dashed lid. */
+function jarSvg(f) {
+  const top = 22, bot = 92, lv = f === null ? null : bot - (bot - top) * Math.max(0, Math.min(1, f));
+  const body = 'M18,18 C18,12 22,10 26,10 H54 C58,10 62,12 62,18 V20 C68,24 70,30 70,38 V84 C70,92 64,96 56,96 H24 C16,96 10,92 10,84 V38 C10,30 12,24 18,20Z';
+  return `<svg class="jar-svg" viewBox="0 0 80 100" aria-hidden="true"><defs><clipPath id="jc${++jarSvg.n}"><path d="${body}"/></clipPath></defs><path d="${body}" class="jar-back"/>
+    ${lv !== null && f > 0 ? `<g clip-path="url(#jc${jarSvg.n})"><path d="M0,${lv} q10,-4 20,0 t20,0 t20,0 t20,0 V100 H0Z" class="jar-fill"/><path d="M0,${lv} q10,-4 20,0 t20,0 t20,0 t20,0" class="jar-top"/></g>` : ''}
+    <path d="${body}" class="jar-glass"/><rect x="20" y="3" width="40" height="9" rx="2.5" class="jar-lid${f === null ? ' none' : ''}"/>
+    <path d="M18,36 V78" class="jar-shine"/></svg>`;
+}
+jarSvg.n = 0;
 /** A value over time (net worth, pension). `step` draws it as a staircase: it only changes on paydays. */
 function drawArea(box, pts, { step = false, cls = '', label, dateLbl = shortDate } = {}) {
   if (!box) return;
@@ -285,15 +330,25 @@ function vToday() {
   if (isSetUp(S)) {
     const b = budget(S, T), bd = burnDown(S, T), p = b.period, avail = Math.max(0, b.available);
     const used = avail ? Math.min(1, Math.max(0, b.spent) / avail) : 1, perDay = b.left / Math.max(1, p.daysLeft);
-    h += `<section class="hero">
-      <div class="hero-top"><p class="eyebrow">Left this pay period</p><span class="pill-date">Payday ${shortDate(p.next)}</span></div>
+    const even = bd.total / Math.max(1, bd.n), byDay = {};
+    for (const x of S.spends) if (x.date >= bd.start && x.date <= bd.end) byDay[x.date] = (byDay[x.date] || 0) + yourShare(x);
+    const cells = Array.from({ length: bd.n }, (_, i) => {
+      const d = addDays(bd.start, i), v = byDay[d] || 0, past = d < T, now = d === T, over = v > even + 0.005;
+      const mark = past || now ? (v ? `<span class="db-v${over ? ' over' : ''}">${M0(v)}</span>` : `<span class="db-v ok">${past ? '✓' : '·'}</span>`) : `<span class="db-v fut">${M0(even)}</span>`;
+      return `<div class="db-c${past ? ' past' : ''}${now ? ' now' : ''}${!past && !now ? ' fut' : ''}${over && (past || now) ? ' over' : ''}" title="${dayName(d)}${past || now ? ` · spent ${M(v)}` : ` · about ${M0(even)} a day`}"><span class="db-w">${fmt(d, { weekday: 'narrow' })}</span><span class="db-d">${+d.slice(8)}</span>${mark}</div>`;
+    }).join('');
+    h += `<section class="hero ticket">
+      <div class="tk-head"><span>Pay period</span><span>${shortDate(bd.start)} – ${shortDate(bd.end)}</span></div>
+      <div class="stamp${b.safeToday < 0 ? ' bad' : ''}"><small>Safe today</small><b>${M0(b.safeToday)}</b></div>
+      <p class="eyebrow">Left to spend this pay period</p>
       <button class="hero-num${b.left < -0.005 ? ' neg' : ''}" data-act="explain" aria-label="How this is worked out">${M(b.left)}</button>
-      <p class="hero-sub">${b.left >= 0 ? `of <b>${M0(avail)}</b> · ${plural(p.daysLeft, 'day')} to go` : `<b class="neg">over by ${M0(-b.left)}</b> · ${plural(p.daysLeft, 'day')} to go`}${b.extra ? ` · incl. <b>${M0(b.extra)}</b> extra income` : ''}</p>
-      <div class="progress" role="img" aria-label="${Math.round(used * 100)}% spent"><i class="${b.left < 0 ? 'over' : ''}" style="width:${used * 100}%"></i></div>
-      <div class="trio"><span><small>Spent</small><b>${M0(b.spent)}</b></span><span><small>Per day left</small><b class="${perDay < 0 ? 'neg' : ''}">${M0(perDay)}</b></span><span><small>Safe today</small><b class="${b.safeToday < 0 ? 'neg' : ''}">${M0(b.safeToday)}</b></span></div>
-      <div class="chart trail" id="trail" role="img" aria-label="${M0(Math.max(0, b.left))} left of ${M0(avail)} this pay period"></div>
-      <p class="pace ${bd.ahead < 0 ? 'bad' : 'good'}">${M0(Math.abs(bd.ahead))} ${bd.ahead < 0 ? 'over' : 'under'} an even pace</p></section>`;
-    AFTER.push(() => drawTrail($('#trail'), bd));
+      <p class="hero-sub">${b.left >= 0 ? `of <b>${M0(avail)}</b>` : `<b class="neg">over by ${M0(-b.left)}</b>`} · payday <b>${dayName(p.next)}</b>${b.extra ? ` · incl. <b>${M0(b.extra)}</b> extra` : ''}</p>
+      <div class="daybook" style="--cols:${Math.min(7, bd.n)}" role="img" aria-label="Each day this pay period and what you spent">${cells}</div>
+      <div class="tape">
+        ${tapeLine('Spent so far', M(b.spent))}
+        ${tapeLine(`Left per day · ${plural(p.daysLeft, 'day')}`, `<span class="${perDay < 0 ? 'neg' : ''}">${M0(perDay)}</span>`)}
+        ${tapeLine(bd.ahead < 0 ? 'Behind an even pace' : 'Ahead of an even pace', `<span class="${bd.ahead < 0 ? 'neg' : 'good'}">${M0(Math.abs(bd.ahead))}</span>`, 'total')}
+      </div></section>`;
   } else {
     h += `<section class="hero"><p class="eyebrow">Left this pay period</p><p class="hero-sub">Add your last couple of paychecks to start.</p>
       <div class="btns"><button class="btn-gold" data-act="pastePay">Paste pay history</button><button class="btn" data-act="addPay">Add a paycheck</button></div></section>`;
@@ -381,20 +436,29 @@ function vPay() {
   const info = payInfo(S), ok = isSetUp(S);
   const next = ok ? paydays(info, addDays(T, 1), addDays(T, 40)).find(d => !info.last || d > info.last) : null;
   const perYear = PAY_FREQ[info.freq]?.perYear || 0;
-  let h = `<section class="hero"><p class="eyebrow">Average paycheck</p><p class="hero-num">${info.amount ? M(info.amount) : '—'}</p>
-    <p class="hero-sub">${info.freq ? freqWord(info.freq) : 'Add 2 paychecks'}${next ? ` · next <b>${dayName(next)}</b>` : ''}</p>
-    <div class="trio"><span><small>Low</small><b>${info.used ? M0(info.min) : '—'}</b></span><span><small>High</small><b>${info.used ? M0(info.max) : '—'}</b></span><span><small>Per month</small><b>${perYear ? M0(info.amount * perYear / 12) : '—'}</b></span></div></section>`;
+  const who = String(S.name || '').trim() || 'You';
+  let h = `<section class="hero paycheck">
+    <div class="ck-head"><span class="ck-bank">${MARK}<span>CashOut Payroll</span></span><span class="ck-no">No. ${String(info.list.length).padStart(4, '0')}</span></div>
+    <p class="eyebrow">Your average paycheck</p>
+    <div class="ck-pay"><span class="ck-lbl">Pay to the<br>order of</span><button class="ck-to" data-act="setName" title="Change the name on your checks">${esc(who)}</button><span class="ck-amt">${info.amount ? M(info.amount) : '—'}</span></div>
+    <p class="ck-words">${info.amount ? checkWords(info.amount) : 'Add two paychecks'}<i></i><span>Dollars</span></p>
+    <div class="ck-foot"><span class="ck-memo"><small>Memo</small>${info.freq ? freqWord(info.freq) : 'pay schedule unknown'}${next ? ` · next ${dayName(next)}` : ''}</span><span class="ck-sig">Cash<i>Out</i></span></div>
+    <p class="micr">⑆ LOW ${info.used ? M0(info.min) : '—'} ⑆ HIGH ${info.used ? M0(info.max) : '—'} ⑈ ${perYear ? M0(info.amount * perYear / 12) : '—'} A MONTH</p></section>`;
   h += vExtra();
   const recent = info.list.slice(-12);
-  h += card('Paychecks', `<div class="chart" id="payChart"></div><p class="chart-note">Last ${plural(recent.length, 'paycheck')} · the line is your average · tap a bar for details</p>`);
-  AFTER.push(() => drawBars($('#payChart'), recent.map(p => ({ value: +p.amount, label: fmt(p.date, { month: 'numeric', day: 'numeric' }), cls: 'pay',
+  h += card('Paychecks', `<div class="chart" id="payChart"></div><p class="chart-note">Last ${plural(recent.length, 'paycheck')}, each a stub on the line. The red pencil line is your average, ${M0(info.amount)}. Tap one for details.</p>`);
+  AFTER.push(() => drawStems($('#payChart'), recent.map(p => ({ value: +p.amount, label: fmt(p.date, { month: 'numeric', day: 'numeric' }), cls: 'pay',
     tip: `<b>${M(+p.amount)}</b> ${dayName(p.date)}${+p.gross ? `<br><span class="muted">Gross ${M(+p.gross)}${p.hours ? ` · ${p.hours} h` : ''}</span>` : ''}` })), info.amount, `avg ${M0(info.amount)}`));
   const tc = typicalCheck(info), G = { tax: 'Taxes', retirement: 'Pension', net: 'Take-home' };
   const parts = [['net', tc.net], ['tax', Object.entries(tc.groups).filter(([g]) => g !== 'retirement').reduce((t, [, v]) => t + v, 0)], ['retirement', tc.groups.retirement || 0]].filter(([, v]) => v > 0.5);
-  h += card('Where a check goes', `<p class="big-line"><b>${M0(tc.gross)}</b> <span class="muted">gross · ${tc.n ? `avg of ${plural(tc.n, 'check')}` : 'usual amounts'}</span></p>
-    <div class="share">${parts.map(([k, v]) => `<span style="flex-grow:${v};--c:var(--g-${k})" title="${G[k]} ${M0(v)}"></span>`).join('')}</div>
-    <div class="rows">${parts.map(([k, v]) => k === 'retirement' ? row('data-act="nav" data-v="stash"', 'Pension', 'counts as investing · see Stash', M(v), `${Math.round(v / tc.gross * 100)}%`, `<i class="dot" style="--c:var(--g-${k})"></i>`)
-      : `<div class="row static"><i class="dot" style="--c:var(--g-${k})"></i><span class="row-main"><span class="row-t">${G[k]}</span></span><span class="row-r"><b>${M(v)}</b><small>${Math.round(v / tc.gross * 100)}%</small></span></div>`).join('')}</div>`);
+  const pct = v => tc.gross ? Math.round(v / tc.gross * 100) + '%' : '';
+  h += card('Where a check goes', `<p class="big-line"><b>${M0(tc.gross)}</b> <span class="muted">gross · ${tc.n ? `average of ${plural(tc.n, 'check')}` : 'usual amounts'}</span></p>
+    <div class="split">${parts.map(([k, v]) => `<span style="flex-grow:${v};--c:var(--g-${k})" title="${G[k]} ${M0(v)}"><em>${G[k]}</em><b>${pct(v)}</b></span>`).join('')}</div>
+    <div class="tape in-card">
+      ${tapeLine('Gross pay', M(tc.gross))}
+      ${parts.filter(([k]) => k !== 'net').map(([k, v]) => tapeLine(`<i class="dot" style="--c:var(--g-${k})"></i>${G[k]}${k === 'retirement' ? ' <button class="link sm" data-act="nav" data-v="stash">see Stash</button>' : ''}`, '−' + M(v))).join('')}
+      ${tapeLine(`<i class="dot" style="--c:var(--g-net)"></i>Take-home`, M(tc.net), 'total')}
+    </div>`);
   h += card('All paychecks', info.list.slice().reverse().map(p => { const dv = info.amount ? +p.amount - info.amount : 0;
     return row(`data-edit="pc" data-id="${p.id}"`, dayName(p.date), [+p.gross ? `Gross ${M(+p.gross)}` : '', pensionOf(S, p) ? `pension ${M0(pensionOf(S, p))}` : '', dedSum(p.deds) ? 'itemized' : '', esc(p.note)].filter(Boolean).join(' · '), M(+p.amount),
       Math.abs(dv) >= 1 ? `<span class="vs ${dv > 0 ? 'up' : 'down'}">${dv > 0 ? '▲' : '▼'} ${M0(Math.abs(dv))} vs avg</span>` : 'average'); }).join('') || '<p class="hint">No paychecks yet.</p>',
@@ -501,8 +565,8 @@ function vStash() {
     const sub = Array.isArray(a.buckets) ? (a.buckets.length ? `${plural(a.buckets.length, 'bucket')}` : 'Add buckets to split it up') : a.updatedAt ? 'Updated ' + shortDate(iso(new Date(a.updatedAt))) : 'Tap to set the balance';
     return row(`data-edit="acct" data-id="${a.id}"`, esc(a.name), sub, M(+a.balance || 0), CASH_KINDS[a.kind] || '') + (Array.isArray(a.buckets) ? `<div class="buckets">${a.buckets.map(b => {
       const pct = +b.target > 0 ? Math.min(100, (+b.balance || 0) / +b.target * 100) : 0;
-      return `<button class="row bucket" data-act="bucket" data-id="${a.id}" data-b="${b.id}"><span class="row-main"><span class="row-t">${esc(b.name)}</span>${+b.target > 0 ? `<span class="meter"><i style="width:${pct}%;--c:var(--gold)"></i></span>` : ''}</span><span class="row-r"><b>${M(+b.balance || 0)}</b>${+b.target > 0 ? `<small>of ${M0(+b.target)}</small>` : ''}</span></button>`;
-    }).join('')}<button class="btn-ghost" data-act="addBucket" data-id="${a.id}">+ Bucket</button></div>` : '');
+      return `<button class="jar" data-act="bucket" data-id="${a.id}" data-b="${b.id}" aria-label="${esc(b.name)} ${M0(+b.balance || 0)}${+b.target > 0 ? ' of ' + M0(+b.target) : ''}">${jarSvg(+b.target > 0 ? pct / 100 : null)}<span class="jar-n">${esc(b.name)}</span><b>${M0(+b.balance || 0)}</b><small>${+b.target > 0 ? `of ${M0(+b.target)} · ${Math.round(pct)}%` : 'no goal set'}</small></button>`;
+    }).join('')}<button class="jar add" data-act="addBucket" data-id="${a.id}">${jarSvg(0)}<span class="jar-n">+ Bucket</span><small>a new jar</small></button></div>` : '');
   }).join('') || '<p class="hint">No accounts.</p>', addBtn('addAcct'));
   h += investCards();
   return h;
@@ -681,31 +745,35 @@ function vOverview() {
 }
 
 /* ---------- Settings ---------- */
-/** Themes: each is a full palette in style.css under [data-theme="…"]. sw = background, card, accent for the preview. */
+/** Themes: each is a full palette AND typeface in style.css under [data-theme="…"].
+ *  sw = background, card, accent for the preview; font = the face its numbers are set in; paper = drawn like a ledger. */
 const THEMES = {
-  midnight:  { label: 'Midnight',     note: 'Deep ink, indigo accent',   sw: ['#0B0E14', '#161B26', '#7C8CFF'] },
-  graphite:  { label: 'Graphite',     note: 'Neutral dark, emerald',     sw: ['#0A0A0B', '#18181B', '#34D399'] },
-  navy:      { label: 'Navy & Gold',  note: 'Classic blue and gold',     sw: ['#04172F', '#0B2546', '#EAAA00'] },
-  porcelain: { label: 'Porcelain',    note: 'Bright white, indigo',      sw: ['#F5F6F8', '#FFFFFF', '#4F46E5'] },
-  sand:      { label: 'Sand',         note: 'Warm paper, forest green',  sw: ['#F4F1EA', '#FFFFFF', '#1F5C45'] },
-  mono:      { label: 'Mono',         note: 'Black and white',           sw: ['#FFFFFF', '#FFFFFF', '#09090B'] },
+  ledger:      { label: 'Ledger',       note: 'Cream paper, ink, bottle green', sw: ['#EDE6D6', '#FBF8F0', '#1F4D3A'], font: "'Fraunces',Georgia,serif", paper: true },
+  nightledger: { label: 'Night Ledger', note: 'The ledger by lamplight',        sw: ['#13110D', '#1C1914', '#D9A441'], font: "'Fraunces',Georgia,serif", paper: true },
+  greenback:   { label: 'Greenback',    note: 'Banknote green and gold',        sw: ['#0D2219', '#122D21', '#D8BE72'], font: "'DM Serif Display',Georgia,serif", paper: true },
+  typewriter:  { label: 'Typewriter',   note: 'Blue ink on white bond',         sw: ['#F2EFE6', '#FFFEF9', '#2343A0'], font: "'Courier Prime',monospace", paper: true },
+  midnight:    { label: 'Midnight',     note: 'Modern dark, indigo',            sw: ['#0B0E14', '#161B26', '#7C8CFF'], font: 'system-ui,sans-serif' },
+  porcelain:   { label: 'Porcelain',    note: 'Modern bright white',            sw: ['#F5F6F8', '#FFFFFF', '#4F46E5'], font: 'system-ui,sans-serif' },
 };
-const OLD_THEMES = { dark: 'midnight', light: 'porcelain' };
-let theme = ls.get(THEME_KEY) || ls.get('daybook-theme') || 'midnight';
+// CashOut starts everyone on Ledger once; after that, whatever they pick sticks. Retired themes map to their closest.
+const OLD_THEMES = { dark: 'nightledger', light: 'ledger', graphite: 'nightledger', navy: 'greenback', sand: 'ledger', mono: 'typewriter' };
+const LOOK_KEY = 'cashout-theme';
+let theme = ls.get(LOOK_KEY) || 'ledger';
 theme = OLD_THEMES[theme] || theme;
-if (theme !== 'auto' && !THEMES[theme]) theme = 'midnight';
+if (theme !== 'auto' && !THEMES[theme]) theme = 'ledger';
 const darkPref = matchMedia('(prefers-color-scheme: dark)');
 function applyLook() {
-  const r = document.documentElement, name = theme === 'auto' ? (darkPref.matches ? 'midnight' : 'porcelain') : theme;
+  const r = document.documentElement, name = theme === 'auto' ? (darkPref.matches ? 'nightledger' : 'ledger') : theme;
   r.setAttribute('data-theme', name);
+  r.classList.toggle('paper', !!THEMES[name].paper);
   $('meta[name=theme-color]').setAttribute('content', getComputedStyle(r).getPropertyValue('--bg').trim() || THEMES[name].sw[0]);
 }
 darkPref.addEventListener?.('change', () => theme === 'auto' && applyLook());
-const swatch = ([bg, cd, ac]) => `<span class="sw" style="--sw-bg:${bg};--sw-card:${cd};--sw-ac:${ac}"><i></i><i></i><i></i></span>`;
+const swatch = ([bg, cd, ac], font) => `<span class="sw" style="--sw-bg:${bg};--sw-card:${cd};--sw-ac:${ac}"><i></i><i></i><i></i><em style="font-family:${font};color:${ac}">$1,284</em></span>`;
 function vSettings() {
   const adminRow = typeof Sync !== 'undefined' && Sync.admin ? card('', row('data-act="nav" data-v="admin"', 'Admin', 'Sign-ups and update emails', '›', '', `<span class="row-ic">${IC.admin}</span>`), '', 'admin-link') : '';
-  return accountCard() + adminRow + card('Theme', `<div class="themes">${Object.entries(THEMES).map(([k, t]) => `<button class="theme-opt" data-act="theme" data-v="${k}" aria-pressed="${theme === k}">${swatch(t.sw)}<span class="theme-t">${t.label}</span><span class="theme-s">${t.note}</span></button>`).join('')}</div>
-    <button class="row" data-act="theme" data-v="auto" aria-pressed="${theme === 'auto'}"><span class="row-main"><span class="row-t">Match my device</span><span class="row-s">Porcelain by day, Midnight at night</span></span><span class="row-r"><b class="check-mark">${theme === 'auto' ? '✓' : ''}</b></span></button>`)
+  return accountCard() + adminRow + card('Theme', `<div class="themes">${Object.entries(THEMES).map(([k, t]) => `<button class="theme-opt" data-act="theme" data-v="${k}" aria-pressed="${theme === k}">${swatch(t.sw, t.font)}<span class="theme-t">${t.label}</span><span class="theme-s">${t.note}</span></button>`).join('')}</div>
+    <button class="row" data-act="theme" data-v="auto" aria-pressed="${theme === 'auto'}"><span class="row-main"><span class="row-t">Match my device</span><span class="row-s">Ledger by day, Night Ledger at night</span></span><span class="row-r"><b class="check-mark">${theme === 'auto' ? '✓' : ''}</b></span></button>`)
     + card('Preferences', `    <label class="row select-row"><span class="row-main"><span class="row-t">Keep in checking</span><span class="row-s">Calendar warns below</span></span><span class="money"><span>$</span><input type="number" inputmode="decimal" step="1" data-bind="buffer" data-num value="${+S.buffer || 0}" aria-label="Minimum in checking"></span></label>
 `)
     + card('Backup', `<p class="hint">${signedIn() ? 'Your account keeps a copy too. A download is still a good extra backup.' : 'Everything lives only on this device. Download a copy now and then.'}</p>
@@ -716,7 +784,7 @@ function vSettings() {
       <textarea id="impText" placeholder="…or paste backup text here" rows="3"></textarea>
       <div class="btns"><button class="btn" data-act="importText">Restore pasted backup</button></div>`)
     + card('', `<div class="btns"><button class="btn danger" data-act="reset">${signedIn() ? 'Sign out and erase this device' : 'Erase everything on this device'}</button></div>${signedIn() ? '<p class="hint">Your account’s copy stays. Sign in again to bring it back.</p>' : ''}`)
-    + `<p class="foot">My Money ${esc(APP_VERSION)} · saved on this device${saveOk ? '' : ' (blocked)'}${signedIn() ? ' and in your account' : ''}</p>`;
+    + `<p class="foot">CashOut ${esc(APP_VERSION)} · saved on this device${saveOk ? '' : ' (blocked)'}${signedIn() ? ' and in your account' : ''}</p>`;
 }
 function download(name, text, type) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name;
@@ -1050,6 +1118,8 @@ document.addEventListener('click', async ev => {
     case 'add': addSheet(); return;
     case 'addPay': addSheet('paid'); return;
     case 'explain': explainSheet(); return;
+    case 'setName': sheet({ title: 'Name on your checks', body: `<div class="fields">${textField('name', 'Your name', S.name || '', 'First name or nickname')}</div>`, onOpen: f => focusIn(f, 'input'),
+      onSave: f => { S.name = f.name.value.trim().slice(0, 40); persist(); render(); } }); return;
     case 'range': S.range = v; persist(false); render(); return;
     case 'cat': catSheet(v); return;
     case 'again': {
@@ -1081,7 +1151,7 @@ document.addEventListener('click', async ev => {
     case 'calMove': S.calMonth = monthStart(S.calMonth, +v); persist(false); render(); return;
     case 'calToday': S.calMonth = monthStart(T); S.calDay = T; persist(false); render(); return;
     case 'calPick': S.calDay = v; if (v.slice(0, 7) !== S.calMonth.slice(0, 7)) S.calMonth = monthStart(v); persist(false); render(); return;
-    case 'theme': theme = v; ls.set(THEME_KEY, theme); applyLook(); render(); return;
+    case 'theme': theme = v; ls.set(LOOK_KEY, theme); applyLook(); render(); return;
     case 'exportJson': download(`my-money-backup-${T}.json`, JSON.stringify(S, null, 2), 'application/json'); S.lastBackup = T; persist(false); render(); return;
     case 'exportCsv': download(`my-money-purchases-${T}.csv`, csv([['Date', 'Category', 'What', 'Amount'], ...S.spends.slice().sort((a, b) => a.date < b.date ? -1 : 1).map(s => [s.date, SPEND_CATS[s.cat] || 'Other', s.note || '', s.amount])]), 'text/csv'); return;
     case 'copyJson': try { await navigator.clipboard.writeText(JSON.stringify(S)); toast('Backup copied'); } catch (e) { const t = $('#impText'); t.value = JSON.stringify(S); t.select(); toast('Copy the selected text'); } return;

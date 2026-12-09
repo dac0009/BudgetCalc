@@ -1,59 +1,31 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- CashOut: a ledger-paper tile with a postmark seal, a serif C, and an arrow heading out -->
   <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#FF8CC6"/><stop offset=".35" stop-color="#B98CFF"/><stop offset=".68" stop-color="#6CC6FF"/><stop offset="1" stop-color="#FFE07A"/>
-    </linearGradient>
-    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="22"/></filter>
-    <filter id="swirl" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="5"/></filter>
-    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#001A3D" flood-opacity=".45"/></filter>
-    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFD965"/><stop offset="1" stop-color="#E29A00"/></linearGradient>
-    <linearGradient id="far" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9C8FE0"/><stop offset="1" stop-color="#7C86D6"/></linearGradient>
-    <linearGradient id="mid" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2D4F95"/><stop offset="1" stop-color="#1B356E"/></linearGradient>
-    <clipPath id="card"><rect width="512" height="512"/></clipPath>
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="3" stitchTiles="stitch"/>
+      <feColorMatrix values="0 0 0 0 .2  0 0 0 0 .15  0 0 0 0 .05  0 0 0 .10 0"/>
+      <feComposite in2="SourceGraphic" operator="in"/>
+    </filter>
+    <clipPath id="tile"><rect width="512" height="512" rx="0"/></clipPath>
   </defs>
-  <g clip-path="url(#card)">
-  <!-- swirled yogurt sky -->
-  <rect width="512" height="512" fill="url(#sky)"/>
-  <g filter="url(#soft)" opacity=".9">
-    <ellipse cx="90" cy="120" rx="150" ry="90" fill="#FF9BD0"/>
-    <ellipse cx="400" cy="90" rx="160" ry="80" fill="#8FD0FF"/>
-    <ellipse cx="300" cy="250" rx="170" ry="70" fill="#FFE58A"/>
-    <ellipse cx="120" cy="290" rx="130" ry="60" fill="#C59BFF"/>
+  <g clip-path="url(#tile)">
+    <rect width="512" height="512" fill="#F4EEDF"/>
+    <rect width="512" height="512" fill="#F4EEDF" filter="url(#grain)"/>
+    <!-- ledger rules -->
+    <g stroke="#1F4D3A" stroke-opacity=".10" stroke-width="3">
+      <path d="M0 88H512M0 152H512M0 216H512M0 280H512M0 344H512M0 408H512M0 472H512"/>
+    </g>
+    <path d="M96 0V512" stroke="#A8361F" stroke-opacity=".28" stroke-width="3"/>
+    <!-- the seal -->
+    <circle cx="256" cy="262" r="170" fill="#F4EEDF" stroke="#1F4D3A" stroke-width="10"/>
+    <circle cx="256" cy="262" r="146" fill="none" stroke="#1F4D3A" stroke-width="3" stroke-dasharray="2 10" stroke-linecap="round"/>
+    <text x="242" y="350" text-anchor="middle" font-family="Fraunces, Georgia, serif" font-weight="800" font-size="250" fill="#1F4D3A">C</text>
+    <!-- the arrow, out of the C and through the seal -->
+    <g stroke="#F4EEDF" stroke-width="44" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M300 228 L412 116"/><path d="M342 112 H416 V186"/>
+    </g>
+    <g stroke="#A8361F" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M300 228 L412 116"/><path d="M342 112 H416 V186"/>
+    </g>
   </g>
-  <g fill="none" stroke-linecap="round" filter="url(#swirl)" opacity=".85">
-    <path d="M-20 150 C 80 70, 180 230, 290 140 S 470 90, 540 170" stroke="#FFFFFF" stroke-width="16" opacity=".55"/>
-    <path d="M-20 215 C 90 150, 200 300, 320 205 S 470 170, 540 240" stroke="#FFB3DC" stroke-width="22"/>
-    <path d="M-20 95 C 70 40, 190 150, 300 80 S 450 40, 540 100" stroke="#A9E1FF" stroke-width="20"/>
-    <path d="M60 300 C 150 250, 260 330, 380 270 S 500 260, 540 290" stroke="#FFF0A8" stroke-width="18"/>
-  </g>
-
-  <!-- far range -->
-  <path d="M0 330 L46 300 L88 316 L140 262 L190 300 L236 276 L282 306 L330 258 L384 300 L430 274 L476 296 L512 284 V512 H0Z" fill="url(#far)" opacity=".85"/>
-  <!-- main peaks with lit and shaded faces and snow -->
-  <path d="M-10 392 L104 252 L150 300 L214 214 L276 300 L330 240 L392 320 L446 270 L522 360 V512 H-10Z" fill="url(#mid)"/>
-  <g fill="#132A5C">
-    <path d="M104 252 L122 392 L-10 392Z" opacity=".55"/>
-    <path d="M214 214 L232 360 L150 300Z"/><path d="M214 214 L276 300 L244 330 L232 360Z" opacity=".0"/>
-    <path d="M330 240 L344 360 L276 300Z"/>
-    <path d="M446 270 L452 380 L392 320Z"/>
-  </g>
-  <g fill="#F7F3EA">
-    <path d="M214 214 L192 244 L206 238 L214 252 L224 236 L238 246Z"/>
-    <path d="M330 240 L312 264 L324 259 L331 270 L340 258 L350 266Z"/>
-    <path d="M104 252 L88 272 L100 268 L106 278 L114 266 L122 274Z"/>
-    <path d="M446 270 L432 288 L442 284 L448 293 L455 283 L462 290Z"/>
-  </g>
-  <!-- foothills -->
-  <path d="M-10 430 C 60 392, 130 404, 200 418 S 340 392, 420 408 S 500 400, 522 404 V512 H-10Z" fill="#2A4C8C"/>
-  <!-- pine forest -->
-  <path d="M-10 512 V440 C 60 420, 160 434, 256 428 S 440 420, 522 434 V512Z" fill="#0B2148"/>
-  <path d="M-5.6 449.9 L10.0 418.1 L25.6 449.9Z M-2.5 435.5 L10.0 405.8 L22.5 435.5Z M0.6 423.2 L10.0 398.6 L19.4 423.2Z M7.0 457.9 h6 v-10 h-6Z M21.5 446.9 L36.0 409.8 L50.5 446.9Z M24.4 430.1 L36.0 395.5 L47.6 430.1Z M27.3 415.8 L36.0 387.1 L44.7 415.8Z M33.0 454.9 h6 v-10 h-6Z M48.9 446.7 L62.0 410.0 L75.1 446.7Z M51.5 430.1 L62.0 395.8 L72.5 430.1Z M54.1 415.9 L62.0 387.5 L69.9 415.9Z M59.0 454.7 h6 v-10 h-6Z M74.6 451.2 L88.0 420.5 L101.4 451.2Z M77.3 437.3 L88.0 408.6 L98.7 437.3Z M80.0 425.4 L88.0 401.7 L96.0 425.4Z M85.0 459.2 h6 v-10 h-6Z M100.5 451.1 L114.0 410.1 L127.5 451.1Z M103.2 432.6 L114.0 394.2 L124.8 432.6Z M105.9 416.7 L114.0 384.9 L122.1 416.7Z M111.0 459.1 h6 v-10 h-6Z M123.2 448.7 L140.0 410.4 L156.8 448.7Z M126.6 431.4 L140.0 395.5 L153.4 431.4Z M129.9 416.5 L140.0 386.9 L150.1 416.5Z M137.0 456.7 h6 v-10 h-6Z M149.1 452.9 L166.0 417.8 L182.9 452.9Z M152.5 437.0 L166.0 404.1 L179.5 437.0Z M155.9 423.4 L166.0 396.2 L176.1 423.4Z M163.0 460.9 h6 v-10 h-6Z M177.8 446.6 L192.0 405.1 L206.2 446.6Z M180.7 427.8 L192.0 389.0 L203.3 427.8Z M183.5 411.8 L192.0 379.7 L200.5 411.8Z M189.0 454.6 h6 v-10 h-6Z M203.8 447.7 L218.0 416.4 L232.2 447.7Z M206.6 433.6 L218.0 404.2 L229.4 433.6Z M209.5 421.4 L218.0 397.1 L226.5 421.4Z M215.0 455.7 h6 v-10 h-6Z M228.7 455.8 L244.0 423.6 L259.3 455.8Z M231.7 441.2 L244.0 411.1 L256.3 441.2Z M234.8 428.8 L244.0 403.8 L253.2 428.8Z M241.0 463.8 h6 v-10 h-6Z M254.8 453.7 L270.0 418.8 L285.2 453.7Z M257.8 437.9 L270.0 405.3 L282.2 437.9Z M260.9 424.4 L270.0 397.5 L279.1 424.4Z M267.0 461.7 h6 v-10 h-6Z M282.2 446.8 L296.0 416.2 L309.8 446.8Z M284.9 432.9 L296.0 404.3 L307.1 432.9Z M287.7 421.1 L296.0 397.4 L304.3 421.1Z M293.0 454.8 h6 v-10 h-6Z M307.7 454.2 L322.0 418.6 L336.3 454.2Z M310.6 438.1 L322.0 404.8 L333.4 438.1Z M313.4 424.3 L322.0 396.8 L330.6 424.3Z M319.0 462.2 h6 v-10 h-6Z M333.8 453.0 L348.0 417.1 L362.2 453.0Z M336.6 436.8 L348.0 403.2 L359.4 436.8Z M339.5 422.9 L348.0 395.1 L356.5 422.9Z M345.0 461.0 h6 v-10 h-6Z M360.0 455.5 L374.0 416.2 L388.0 455.5Z M362.8 437.8 L374.0 401.0 L385.2 437.8Z M365.6 422.6 L374.0 392.2 L382.4 422.6Z M371.0 463.5 h6 v-10 h-6Z M383.5 452.9 L400.0 416.0 L416.5 452.9Z M386.8 436.2 L400.0 401.7 L413.2 436.2Z M390.1 421.9 L400.0 393.3 L409.9 421.9Z M397.0 460.9 h6 v-10 h-6Z M409.1 454.8 L426.0 421.1 L442.9 454.8Z M412.5 439.5 L426.0 408.0 L439.5 439.5Z M415.8 426.5 L426.0 400.4 L436.2 426.5Z M423.0 462.8 h6 v-10 h-6Z M436.0 447.4 L452.0 412.0 L468.0 447.4Z M439.2 431.4 L452.0 398.2 L464.8 431.4Z M442.4 417.7 L452.0 390.2 L461.6 417.7Z M449.0 455.4 h6 v-10 h-6Z M464.8 447.8 L478.0 411.4 L491.2 447.8Z M467.5 431.4 L478.0 397.3 L488.5 431.4Z M470.1 417.3 L478.0 389.1 L485.9 417.3Z M475.0 455.8 h6 v-10 h-6Z M488.7 454.0 L504.0 413.8 L519.3 454.0Z M491.8 435.9 L504.0 398.3 L516.2 435.9Z M494.8 420.3 L504.0 389.2 L513.2 420.3Z M501.0 462.0 h6 v-10 h-6Z" fill="#0D2A57"/>
-  <path d="M-10 512 V470 C 90 458, 200 470, 300 464 S 460 458, 522 468 V512Z" fill="#06142C"/>
-  <path d="M-31.2 503.0 L-6.0 446.0 L19.2 503.0Z M-26.1 477.3 L-6.0 424.0 L14.1 477.3Z M-21.1 455.2 L-6.0 411.1 L9.1 455.2Z M-9.0 511.0 h6 v-10 h-6Z M16.3 500.8 L40.0 437.5 L63.7 500.8Z M21.0 472.2 L40.0 413.0 L59.0 472.2Z M25.8 447.7 L40.0 398.7 L54.2 447.7Z M37.0 508.8 h6 v-10 h-6Z M72.2 502.7 L96.0 430.9 L119.8 502.7Z M76.9 470.3 L96.0 403.0 L115.1 470.3Z M81.7 442.5 L96.0 386.8 L110.3 442.5Z M93.0 510.7 h6 v-10 h-6Z M124.8 501.3 L150.0 450.3 L175.2 501.3Z M129.8 478.3 L150.0 430.5 L170.2 478.3Z M134.9 458.5 L150.0 419.0 L165.1 458.5Z M147.0 509.3 h6 v-10 h-6Z M180.1 501.2 L206.0 428.2 L231.9 501.2Z M185.3 468.2 L206.0 399.9 L226.7 468.2Z M190.4 440.0 L206.0 383.4 L221.6 440.0Z M203.0 509.2 h6 v-10 h-6Z M237.0 498.3 L262.0 439.6 L287.0 498.3Z M242.0 471.8 L262.0 416.9 L282.0 471.8Z M247.0 449.1 L262.0 403.6 L277.0 449.1Z M259.0 506.3 h6 v-10 h-6Z M296.0 496.2 L318.0 435.7 L340.0 496.2Z M300.4 468.9 L318.0 412.3 L335.6 468.9Z M304.8 445.5 L318.0 398.6 L331.2 445.5Z M315.0 504.2 h6 v-10 h-6Z M346.4 496.9 L372.0 445.9 L397.6 496.9Z M351.5 473.9 L372.0 426.2 L392.5 473.9Z M356.6 454.2 L372.0 414.7 L387.4 454.2Z M369.0 504.9 h6 v-10 h-6Z M404.7 497.0 L428.0 441.6 L451.3 497.0Z M409.3 472.0 L428.0 420.1 L446.7 472.0Z M414.0 450.5 L428.0 407.6 L442.0 450.5Z M425.0 505.0 h6 v-10 h-6Z M460.3 503.0 L484.0 451.5 L507.7 503.0Z M465.0 479.7 L484.0 431.5 L503.0 479.7Z M469.8 459.8 L484.0 419.9 L498.2 459.8Z M481.0 511.0 h6 v-10 h-6Z M504.1 500.4 L530.0 430.0 L555.9 500.4Z M509.3 468.6 L530.0 402.7 L550.7 468.6Z M514.5 441.3 L530.0 386.8 L545.5 441.3Z M527.0 508.4 h6 v-10 h-6Z" fill="#06142C"/>
-  <!-- the gold $ -->
-  <g filter="url(#shadow)">
-    <text x="256" y="250" text-anchor="middle" font-family="DejaVu Serif, Georgia, serif" font-weight="700" font-style="italic" font-size="236" fill="url(#gold)" stroke="#002855" stroke-width="9" paint-order="stroke">$</text>
-  </g>
-  </g>
-  <rect x="22" y="22" width="468" height="468" rx="96" fill="none" stroke="url(#gold)" stroke-width="12"/>
 </svg>

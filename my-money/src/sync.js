@@ -194,7 +194,7 @@ if (/access_token=|error_description=/.test(location.hash)) finishEmailLink(); e
 
 /* ---------- login first: the app is your account ---------- */
 function vGate() {
-  return `<section class="hero gate"><p class="eyebrow">My Money</p><p class="hero-num">Money left until payday</p>
+  return `<section class="hero gate"><div class="gate-brand">${MARK}<span class="wm">Cash<i>Out</i></span></div><p class="hero-num">Know what you can spend before payday.</p>
     <p class="hero-sub">Bills, cards, savings goals and where it's all headed. Sign in and it follows you to any device.</p></section>` + accountCard();
 }
 /* ---------- Admin (only for the app's creator; the server checks) ---------- */
@@ -212,7 +212,7 @@ function vAdmin() {
   let h = `<section class="hero"><p class="eyebrow">Sign-ups</p><p class="hero-num">${L.length}</p>
     <div class="trio"><span><small>Want updates</small><b>${want.length}</b></span><span><small>Confirmed</small><b>${L.filter(u => u.confirmed).length}</b></span><span><small>Synced data</small><b>${L.filter(u => u.has_data).length}</b></span></div></section>`;
   h += card('Send an update', `<p class="hint">Goes to the ${want.length} confirmed ${want.length === 1 ? 'person' : 'people'} who said yes to updates. They're in BCC, so nobody sees anyone else's email.</p>
-    <div class="fields"><label class="field"><span>Subject</span><input id="adSubject" type="text" value="${esc(ADMIN.subject)}" placeholder="What's new in My Money"></label>
+    <div class="fields"><label class="field"><span>Subject</span><input id="adSubject" type="text" value="${esc(ADMIN.subject)}" placeholder="What's new in CashOut"></label>
     <label class="field"><span>Message</span><textarea id="adBody" rows="7" placeholder="Hi! Here's what's new…">${esc(ADMIN.body)}</textarea></label></div>
     <div class="btns"><button class="btn-gold" data-act="adminMail" ${want.length ? '' : 'disabled'}>Open in my email app</button><button class="btn" data-act="adminCopy" ${want.length ? '' : 'disabled'}>Copy their emails</button></div>
     <p class="hint">Opens your email app with the subject, message and everyone in BCC. Read it over, then hit send there.</p>`);

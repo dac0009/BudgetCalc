@@ -1,83 +1,111 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="midnight">
+<html lang="en" data-theme="ledger" class="paper">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>My Money</title>
-<meta name="theme-color" content="#0B0E14">
+<title>CashOut</title>
+<meta name="theme-color" content="#EDE6D6">
+<link rel="preload" href="fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32"><link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="My Money"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<style>/* ===== My Money: clean system type, one column for the phone, six themes (Settings → Theme) ===== */
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CashOut"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>/* ===== CashOut: a paper ledger for your money. One column on the phone, two on a computer, six themes (Settings → Theme) ===== */
 :root{
-  --display:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter","Segoe UI Variable Display","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
-  --ui:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Segoe UI Variable Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
   --sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);
-  --r-l:20px;--r-m:14px;--r-s:10px;
-  --shadow:none;
 }
-/* Every theme sets the same variables. --gold is the accent (named for the original blue & gold). */
+/* ===== Themes. Each sets colors AND type. Ledger is the house style; the rest are alternates people can pick. =====
+   Every theme sets the same variables. --gold is the accent (an old name, kept so nothing else had to change). */
+@font-face{font-family:'Fraunces';src:url(fonts/fraunces.woff2) format('woff2');font-weight:400 800;font-display:swap}
+@font-face{font-family:'Fraunces';src:url(fonts/fraunces-italic.woff2) format('woff2');font-weight:400 800;font-style:italic;font-display:swap}
+@font-face{font-family:'Instrument Sans';src:url(fonts/instrument-sans.woff2) format('woff2');font-weight:400 700;font-display:swap}
+@font-face{font-family:'Plex Mono';src:url(fonts/plex-mono-500.woff2) format('woff2');font-weight:400 600;font-display:swap}
+@font-face{font-family:'DM Serif Display';src:url(fonts/dm-serif-display.woff2) format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'Work Sans';src:url(fonts/work-sans.woff2) format('woff2');font-weight:400 700;font-display:swap}
+@font-face{font-family:'Courier Prime';src:url(fonts/courier-prime.woff2) format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'Courier Prime';src:url(fonts/courier-prime-700.woff2) format('woff2');font-weight:700;font-display:swap}
+:root{
+  --sys:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --serif:'Fraunces',"Iowan Old Style","Palatino Linotype",Georgia,serif;
+  --mono:'Plex Mono',ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --display:var(--serif);--ui:'Instrument Sans',var(--sys);
+  --num-w:620;--h-case:uppercase;--h-font:var(--mono);--h-size:12px;--h-track:.14em;--h-weight:600;
+  --stamp:#A8361F;--grain:none;
+}
 
-/* shared chart colors: dark themes */
-:root,[data-theme="midnight"],[data-theme="graphite"],[data-theme="navy"]{
-  --c-groceries:#8BC59A;--c-eating:#F28B82;--c-transport:#7CC4E8;--c-shopping:#F2C46D;--c-fun:#B9A3F5;--c-health:#E8B4D6;--c-home:#6FA3F7;--c-other:#8A93A3;
-  --g-net:var(--gold);--g-tax:#7CC4E8;--g-retirement:#8BC59A;--g-other:#8A93A3;
-  --t-pay:var(--gold);--t-extra:#5EEAD4;--t-bill:#7CC4E8;--t-card:#F28B82;--t-debt:#F2C46D;--t-invest:#8BC59A;
-  --scrim:rgba(0,0,0,.6);color-scheme:dark;
-  --p1:#338ced;--p2:#e76624;--p3:#00a888;--p4:#d28e05;--p5:#e24d8b;--p6:#0aac23;--p7:#9887ef;--p8:#eb6263;
-}
-/* shared chart colors: light themes */
-[data-theme="porcelain"],[data-theme="sand"],[data-theme="mono"]{
-  --hero-bad:#FCA5A5;
-  --c-groceries:#2F855A;--c-eating:#D9534F;--c-transport:#2B6CB0;--c-shopping:#B7791F;--c-fun:#6B46C1;--c-health:#B83280;--c-home:#2C5282;--c-other:#718096;
-  --g-net:var(--gold);--g-tax:#2B6CB0;--g-retirement:#2F855A;--g-other:#718096;
-  --t-pay:var(--gold);--t-extra:#0D9488;--t-bill:#2B6CB0;--t-card:#D9534F;--t-debt:#B7791F;--t-invest:#2F855A;
-  --scrim:rgba(15,23,42,.35);color-scheme:light;
+/* chart colors: light themes */
+:root,[data-theme="ledger"],[data-theme="typewriter"],[data-theme="porcelain"]{
+  --c-groceries:#2F855A;--c-eating:#C0392B;--c-transport:#2B6CB0;--c-shopping:#B7791F;--c-fun:#6B46C1;--c-health:#B83280;--c-home:#2C5282;--c-other:#7A7468;
+  --g-net:var(--gold);--g-tax:#2B6CB0;--g-retirement:#2F855A;--g-other:#7A7468;
+  --t-pay:var(--gold);--t-extra:#0D9488;--t-bill:#2B6CB0;--t-card:#C0392B;--t-debt:#B7791F;--t-invest:#2F855A;
   --p1:#257de0;--p2:#f47230;--p3:#00b894;--p4:#f2a600;--p5:#ee7fac;--p6:#008a17;--p7:#6a4ce2;--p8:#ec4647;
-  --shadow:0 1px 2px rgba(15,23,42,.04),0 1px 3px rgba(15,23,42,.06);
+  --scrim:rgba(30,24,14,.4);color-scheme:light;
 }
-:root,[data-theme="midnight"]{
+/* chart colors: dark themes */
+[data-theme="nightledger"],[data-theme="greenback"],[data-theme="midnight"]{
+  --c-groceries:#8BC59A;--c-eating:#F28B82;--c-transport:#7CC4E8;--c-shopping:#F2C46D;--c-fun:#B9A3F5;--c-health:#E8B4D6;--c-home:#6FA3F7;--c-other:#9A9282;
+  --g-net:var(--gold);--g-tax:#7CC4E8;--g-retirement:#8BC59A;--g-other:#9A9282;
+  --t-pay:var(--gold);--t-extra:#5EEAD4;--t-bill:#7CC4E8;--t-card:#F28B82;--t-debt:#F2C46D;--t-invest:#8BC59A;
+  --p1:#338ced;--p2:#e76624;--p3:#00a888;--p4:#d28e05;--p5:#e24d8b;--p6:#0aac23;--p7:#9887ef;--p8:#eb6263;
+  --scrim:rgba(0,0,0,.6);color-scheme:dark;
+}
+
+/* Ledger: cream paper, black ink, bottle-green accent, red-pencil stamps */
+:root,[data-theme="ledger"]{
+  --bg:#EDE6D6;--card:#FBF8F0;--card2:#F3EDE0;--line:rgba(48,38,20,.11);--line2:rgba(48,38,20,.22);
+  --ink:#1D1A15;--ink2:#3B342A;--muted:#766C5C;--gold:#1F4D3A;--on-gold:#FBF8F0;
+  --good:#2E6B4A;--bad:#A8361F;--warn:#9A6200;--stamp:#A8361F;
+  --hero-bg:#FFFDF6;--hero-ink:#1D1A15;--hero-muted:#766C5C;--hero-num:#1D1A15;--hero-chip:rgba(48,38,20,.045);--hero-line:rgba(48,38,20,.2);--hero-bad:#A8361F;
+  --r-l:6px;--r-m:6px;--r-s:4px;--shadow:0 1px 0 rgba(48,38,20,.06),0 8px 24px -16px rgba(48,38,20,.35);
+  --grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .2 0 0 0 0 .15 0 0 0 0 .05 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+/* Night Ledger: the same book by lamplight */
+[data-theme="nightledger"]{
+  --bg:#13110D;--card:#1C1914;--card2:#25211A;--line:rgba(240,225,190,.09);--line2:rgba(240,225,190,.18);
+  --ink:#EFE7D6;--ink2:#D6CBB4;--muted:#9C907A;--gold:#D9A441;--on-gold:#1A1408;
+  --good:#86C49C;--bad:#E8806A;--warn:#E8B44E;--stamp:#E8806A;
+  --hero-bg:#221E17;--hero-ink:#EFE7D6;--hero-muted:#A99C84;--hero-num:#F6EFDF;--hero-chip:rgba(240,225,190,.05);--hero-line:rgba(240,225,190,.16);--hero-bad:#E8806A;
+  --r-l:6px;--r-m:6px;--r-s:4px;--shadow:none;
+  --grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .95 0 0 0 0 .8 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+/* Greenback: banknote green and gold, engraved serif */
+[data-theme="greenback"]{
+  --display:'DM Serif Display',Georgia,serif;--ui:'Work Sans',var(--sys);--num-w:400;
+  --bg:#0D2219;--card:#122D21;--card2:#18382A;--line:rgba(216,232,200,.1);--line2:rgba(216,232,200,.2);
+  --ink:#EEF0DE;--ink2:#D3DBC4;--muted:#9FB09A;--gold:#D8BE72;--on-gold:#10241A;
+  --good:#9AD6A6;--bad:#F08A75;--warn:#E8C25E;--stamp:#D8BE72;
+  --hero-bg:radial-gradient(120% 90% at 100% 0%,#1E4A35 0%,#122D21 60%);--hero-ink:#EEF0DE;--hero-muted:#AFC0A8;--hero-num:#F4EFD6;--hero-chip:rgba(216,232,200,.06);--hero-line:rgba(216,190,114,.35);--hero-bad:#F4A08C;
+  --r-l:10px;--r-m:8px;--r-s:6px;--shadow:none;
+}
+/* Typewriter: one monospace face, blue ink on white bond */
+[data-theme="typewriter"]{
+  --display:'Courier Prime',var(--mono);--ui:'Courier Prime',var(--mono);--h-font:'Courier Prime',var(--mono);--num-w:700;--h-track:.08em;--h-size:13px;--h-weight:700;
+  --bg:#F2EFE6;--card:#FFFEF9;--card2:#F6F3EA;--line:rgba(30,30,30,.12);--line2:rgba(30,30,30,.25);
+  --ink:#22201C;--ink2:#3A3731;--muted:#6E695F;--gold:#2343A0;--on-gold:#FFFFFF;
+  --good:#2F6B3F;--bad:#B3261E;--warn:#9A6200;--stamp:#B3261E;
+  --hero-bg:#FFFEF9;--hero-ink:#22201C;--hero-muted:#6E695F;--hero-num:#22201C;--hero-chip:rgba(30,30,30,.04);--hero-line:rgba(30,30,30,.22);--hero-bad:#B3261E;
+  --r-l:2px;--r-m:2px;--r-s:2px;--shadow:2px 2px 0 rgba(30,30,30,.12);
+}
+/* Midnight: the original modern dark look */
+[data-theme="midnight"]{
+  --display:var(--sys);--ui:var(--sys);--num-w:700;--h-case:none;--h-font:var(--sys);--h-size:18px;--h-track:-.01em;--h-weight:650;
   --bg:#0B0E14;--card:#141923;--card2:#1C2330;--line:rgba(148,163,184,.12);--line2:rgba(148,163,184,.22);
   --ink:#F1F4F9;--ink2:#C9D1DD;--muted:#8792A4;--gold:#7C8CFF;--on-gold:#0B0E14;
-  --good:#5EEAD4;--bad:#F87171;--warn:#FBBF24;
+  --good:#5EEAD4;--bad:#F87171;--warn:#FBBF24;--stamp:#7C8CFF;
   --hero-bg:linear-gradient(160deg,#1B2140 0%,#141923 70%);--hero-ink:#F1F4F9;--hero-muted:#A3ADC2;--hero-num:#FFFFFF;--hero-chip:rgba(255,255,255,.06);--hero-line:rgba(255,255,255,.1);
+  --r-l:20px;--r-m:14px;--r-s:10px;--shadow:none;
 }
-[data-theme="graphite"]{
-  --bg:#0A0A0B;--card:#151517;--card2:#1F1F23;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.16);
-  --ink:#FAFAFA;--ink2:#D4D4D8;--muted:#8E8E96;--gold:#34D399;--on-gold:#04261A;
-  --good:#34D399;--bad:#F87171;--warn:#FBBF24;
-  --hero-bg:linear-gradient(160deg,#10241C 0%,#151517 65%);--hero-ink:#FAFAFA;--hero-muted:#A1A1AA;--hero-num:#FFFFFF;--hero-chip:rgba(255,255,255,.05);--hero-line:rgba(255,255,255,.09);
-}
-[data-theme="navy"]{
-  --bg:#04172F;--card:#0B2546;--card2:#123158;--line:rgba(157,218,230,.14);--line2:rgba(157,218,230,.26);
-  --ink:#F5F7FA;--ink2:#E6DCC0;--muted:#9FB0C4;--gold:#EAAA00;--on-gold:#04172F;
-  --good:#9DDAE6;--bad:#F58672;--warn:#F7DD63;
-  --hero-bg:linear-gradient(160deg,#0E3263 0%,#0B2546 70%);--hero-ink:#F5F7FA;--hero-muted:#B4C3D6;--hero-num:#EAAA00;--hero-chip:rgba(4,23,47,.45);--hero-line:rgba(157,218,230,.18);
-}
+/* Porcelain: the original modern light look */
 [data-theme="porcelain"]{
-  --hero-bad:#FECACA;
+  --display:var(--sys);--ui:var(--sys);--num-w:700;--h-case:none;--h-font:var(--sys);--h-size:18px;--h-track:-.01em;--h-weight:650;
   --bg:#F5F6F8;--card:#FFFFFF;--card2:#F1F3F7;--line:rgba(15,23,42,.08);--line2:rgba(15,23,42,.16);
   --ink:#0F172A;--ink2:#334155;--muted:#64748B;--gold:#4F46E5;--on-gold:#FFFFFF;
-  --good:#0F766E;--bad:#DC2626;--warn:#B45309;
-  --hero-bg:linear-gradient(160deg,#4F46E5 0%,#3730A3 100%);--hero-ink:#FFFFFF;--hero-muted:#C7D2FE;--hero-num:#FFFFFF;--hero-chip:rgba(255,255,255,.12);--hero-line:rgba(255,255,255,.2);
-}
-[data-theme="sand"]{
-  --hero-bad:#FECDCA;
-  --bg:#F4F1EA;--card:#FFFFFF;--card2:#F1ECE2;--line:rgba(41,37,30,.09);--line2:rgba(41,37,30,.18);
-  --ink:#1F1D1A;--ink2:#3F3A33;--muted:#6F685D;--gold:#1F5C45;--on-gold:#FFFFFF;
-  --good:#1F5C45;--bad:#B42318;--warn:#9A6700;
-  --hero-bg:linear-gradient(160deg,#1F5C45 0%,#163F31 100%);--hero-ink:#FFFFFF;--hero-muted:#C9DCD2;--hero-num:#FFFFFF;--hero-chip:rgba(255,255,255,.1);--hero-line:rgba(255,255,255,.18);
-}
-[data-theme="mono"]{
-  --bg:#FFFFFF;--card:#FFFFFF;--card2:#F4F4F5;--line:rgba(9,9,11,.09);--line2:rgba(9,9,11,.2);
-  --ink:#09090B;--ink2:#27272A;--muted:#71717A;--gold:#09090B;--on-gold:#FFFFFF;
-  --good:#15803D;--bad:#DC2626;--warn:#A16207;
-  --hero-bg:#09090B;--hero-ink:#FAFAFA;--hero-muted:#A1A1AA;--hero-num:#FFFFFF;--hero-chip:rgba(255,255,255,.08);--hero-line:rgba(255,255,255,.14);
-  --t-pay:#09090B;--g-net:#09090B;
+  --good:#0F766E;--bad:#DC2626;--warn:#B45309;--stamp:#4F46E5;
+  --hero-bg:linear-gradient(160deg,#4F46E5 0%,#3730A3 100%);--hero-ink:#FFFFFF;--hero-muted:#C7D2FE;--hero-num:#FFFFFF;--hero-chip:rgba(255,255,255,.12);--hero-line:rgba(255,255,255,.2);--hero-bad:#FECACA;
+  --r-l:20px;--r-m:14px;--r-s:10px;--shadow:0 1px 2px rgba(15,23,42,.04),0 1px 3px rgba(15,23,42,.06);
 }
 /* inside the hero, the accent has to read on the hero background */
-.hero{--gold:var(--hero-accent,var(--hero-num));--t-pay:var(--hero-num)}
-[data-theme="midnight"] .hero,[data-theme="graphite"] .hero,[data-theme="navy"] .hero{--hero-accent:var(--accent-hero)}
-:root{--accent-hero:#7C8CFF}[data-theme="graphite"]{--accent-hero:#34D399}[data-theme="navy"]{--accent-hero:#EAAA00}
+.hero{--t-pay:var(--hero-num)}
+[data-theme="midnight"] .hero{--gold:#7C8CFF}
+[data-theme="porcelain"] .hero{--gold:#FFFFFF}
 
 /* ---------- base ---------- */
 *,*::before,*::after{box-sizing:border-box}
@@ -338,7 +366,7 @@ textarea{font-family:ui-monospace,Menlo,monospace;font-size:16px;margin-top:10px
 /* ---------- computer: sidebar, two columns, centered dialogs ---------- */
 @media (min-width:960px){
   .bnav{top:0;right:auto;width:232px;flex-direction:column;justify-content:flex-start;align-items:stretch;gap:2px;padding:28px 14px;border-top:0;border-right:1px solid var(--line);background:var(--card)}
-  .bnav::before{content:'My Money';font:700 19px/1 var(--display);letter-spacing:-.02em;color:var(--ink);padding:4px 12px 22px}
+  .bnav .side-brand{display:block;padding:2px 10px 24px}
   .bnav button{flex:none;flex-direction:row;gap:12px;padding:10px 12px;border-radius:10px;font-size:15px}
   .bnav button svg{width:20px;height:20px}
   .bnav button:hover{background:var(--card2)}
@@ -366,10 +394,6 @@ textarea{font-family:ui-monospace,Menlo,monospace;font-size:16px;margin-top:10px
 .big-line + .pay-row{border-top:0}
 
 /* ---------- Ally buckets: indented under their account ---------- */
-.buckets{margin:-4px 0 6px 14px;padding-left:12px;border-left:2px solid var(--line2)}
-.buckets .row.bucket{min-height:48px;padding:9px 0}
-.buckets .row.bucket:first-child{border-top:0}
-.buckets .btn-ghost{padding-left:0}
 
 /* ---------- growth charts (investments): recorded + dashed estimate ---------- */
 .chart .proj{fill:none;stroke:var(--gold);stroke-width:2;stroke-dasharray:5 5;opacity:.75}
@@ -488,6 +512,151 @@ body.gated .bnav,body.gated #fab{display:none}
 .pie-row em{font-style:normal;color:var(--muted);font-size:12px;text-align:right;font-variant-numeric:tabular-nums}
 .pie-row.on{background:var(--card2)}
 @media (min-width:960px){.pie-wrap{flex-direction:row;align-items:center;gap:24px}.chart.pie{width:200px;flex:none}}
+
+/* ===================== CashOut identity: type, paper, and the ledger pieces ===================== */
+html.paper body{background-image:var(--grain);background-size:160px 160px}
+.hero-num,.big-num,.big-line b,.trio b,.row-r b,.pie-v,.tape b,.jar b,#top h1,.ck-amt{font-family:var(--display);font-weight:var(--num-w);font-variant-numeric:lining-nums tabular-nums}
+#top h1{font-weight:var(--num-w);letter-spacing:-.02em}
+html.paper #top h1{font-size:34px;letter-spacing:-.025em}
+.card h2{font-family:var(--h-font);text-transform:var(--h-case);font-size:var(--h-size);letter-spacing:var(--h-track);font-weight:var(--h-weight);color:var(--ink2)}
+html.paper .card > .head{border-bottom:3px double var(--line2);padding-bottom:9px;margin:-2px 0 12px}
+html.paper .card{border-color:var(--line2)}
+html.paper .row{border-top-style:dashed}
+html.paper .eyebrow,html.paper .trio small,html.paper .chart-note,html.paper .day-head,html.paper .sub-head{font-family:var(--mono);text-transform:uppercase;letter-spacing:.1em;font-size:11px}
+html.paper .chart-note{text-transform:none;letter-spacing:0;font-size:12px}
+html.paper .btn,html.paper .btn-gold,html.paper .chip,html.paper .pill,html.paper .smart-row input{border-radius:var(--r-s)}
+html.paper .btn-gold{letter-spacing:.02em}
+html.paper .seg{border-radius:var(--r-s);padding:0;gap:0;background:none;border:0;border-bottom:1px solid var(--line2)}
+html.paper .seg button{border-radius:0;padding:8px 4px;font-family:var(--mono);font-size:12px;letter-spacing:.06em;text-transform:uppercase;font-weight:500}
+html.paper .seg button[aria-pressed="true"]{background:none;color:var(--ink);box-shadow:inset 0 -2.5px 0 var(--gold)}
+html.paper .tag{border-radius:2px;font-family:var(--mono);text-transform:uppercase;letter-spacing:.08em;font-size:10px;background:none;border:1px solid currentColor;color:var(--good)}
+html.paper .fab{border-radius:50%;box-shadow:0 0 0 4px var(--bg),0 0 0 5.5px var(--gold),0 10px 24px rgba(0,0,0,.25)}
+html.paper .bnav{background:color-mix(in srgb,var(--card) 92%,transparent);border-top:3px double var(--line2)}
+html.paper .bnav button span{font-family:var(--mono);font-size:10px;letter-spacing:.04em;text-transform:uppercase}
+html.paper .bnav button[aria-current="page"] span{box-shadow:inset 0 -2px 0 var(--gold)}
+html.paper .meter{border-radius:0;height:7px;background:repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px 8px)}
+html.paper .meter i{border-radius:0;background:repeating-linear-gradient(135deg,var(--c) 0 2px,color-mix(in srgb,var(--c) 35%,transparent) 2px 4.5px)}
+html.paper .share > *{border-radius:2px;background:repeating-linear-gradient(135deg,var(--c) 0 2.5px,color-mix(in srgb,var(--c) 55%,transparent) 2.5px 5px)}
+html.paper .hero{box-shadow:var(--shadow)}
+
+/* header: the mark, the wordmark, the date */
+#top{flex-direction:column;align-items:stretch;gap:6px}
+.top-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.top-row .date{margin:0}
+.brand{display:inline-flex;align-items:center;gap:7px;color:var(--gold)}
+.mark-svg{width:26px;height:26px;flex:none;color:var(--gold)}
+.wm{font-family:var(--serif);font-weight:700;font-size:19px;letter-spacing:-.02em;color:var(--ink);font-variation-settings:"opsz" 72}
+.wm i{font-style:italic;font-weight:600;color:var(--stamp);margin-left:1px}
+.bnav .side-brand{display:none}
+@media (min-width:960px){.top-row .brand{display:none}.bnav .side-brand{display:block}.bnav .side-brand .wm{font-size:24px}.bnav .side-brand .mark-svg{width:34px;height:34px}}
+html.paper .date{font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.1em}
+
+/* Today: the ticket */
+.ticket{padding:16px 18px 26px;-webkit-mask:linear-gradient(#000 0 0) top/100% calc(100% - 9px) no-repeat,radial-gradient(circle at 7px 9px,#000 6px,transparent 6.5px) bottom/14px 9px repeat-x;mask:linear-gradient(#000 0 0) top/100% calc(100% - 9px) no-repeat,radial-gradient(circle at 7px 9px,#000 6px,transparent 6.5px) bottom/14px 9px repeat-x}
+.tk-head{display:flex;justify-content:space-between;font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--hero-muted);border-bottom:1px dashed var(--hero-line);padding-bottom:8px;margin-bottom:12px}
+.ticket .eyebrow{max-width:58%}
+.ticket .hero-num{font-size:clamp(46px,14vw,62px);margin-top:4px}
+.stamp{position:absolute;right:16px;top:44px;transform:rotate(-7deg);border:2px solid var(--stamp);outline:1px solid var(--stamp);outline-offset:2px;border-radius:4px;padding:5px 10px 4px;text-align:center;color:var(--stamp);background:color-mix(in srgb,var(--stamp) 6%,transparent);mix-blend-mode:normal}
+.stamp small{display:block;font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;font-weight:600}
+.stamp b{display:block;font-family:var(--display);font-weight:var(--num-w);font-size:24px;line-height:1.05;font-variant-numeric:tabular-nums}
+html:not(.paper) .stamp{outline:0;border-radius:12px;transform:none;border-width:1px}
+.daybook{display:grid;grid-template-columns:repeat(var(--cols),1fr);gap:0;margin:16px 0 4px;border-top:1px solid var(--hero-line);border-left:1px solid var(--hero-line)}
+.db-c{position:relative;display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 0 7px;border-right:1px solid var(--hero-line);border-bottom:1px solid var(--hero-line);min-width:0}
+.db-w{font-family:var(--mono);font-size:9px;letter-spacing:.08em;color:var(--hero-muted);text-transform:uppercase}
+.db-d{font-family:var(--display);font-weight:var(--num-w);font-size:17px;line-height:1.15;color:var(--hero-ink)}
+.db-v{font-family:var(--mono);font-size:10.5px;color:var(--hero-ink);white-space:nowrap}
+.db-v.ok{color:var(--good);font-weight:700}
+.db-v.over{color:var(--hero-bad,var(--bad));text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:2px}
+.db-v.fut{color:var(--hero-muted);opacity:.55}
+.db-c.fut .db-d{color:var(--hero-muted);opacity:.6}
+.db-c.now .db-d::before{content:'';position:absolute;left:50%;top:15px;width:30px;height:26px;transform:translateX(-50%) rotate(-8deg);border:1.8px solid var(--stamp);border-radius:52% 48% 55% 45%/55% 50% 50% 45%}
+.db-c.past.over{background:repeating-linear-gradient(135deg,transparent 0 5px,color-mix(in srgb,var(--hero-bad,var(--bad)) 10%,transparent) 5px 7px)}
+.tape{margin-top:12px;font-family:var(--mono);font-size:13px}
+.ln{display:flex;align-items:baseline;gap:6px;padding:3px 0}
+.ln span{white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.ln i{flex:1;border-bottom:1.5px dotted var(--line2);transform:translateY(-4px);min-width:12px}
+.hero .ln i{border-color:var(--hero-line)}
+.ln b{font-size:16px;font-weight:var(--num-w)}
+.ln.total{border-top:1.5px solid currentColor;margin-top:4px;padding-top:7px}
+.ln.total b{font-size:20px}
+.ln .dot{width:8px;height:8px}
+.link.sm{font-size:12px;padding:0 2px;font-family:var(--ui)}
+html:not(.paper) .tape{font-family:var(--ui)}
+
+/* Income: the check */
+.paycheck{padding:16px 18px 14px;background-image:repeating-linear-gradient(115deg,transparent 0 9px,color-mix(in srgb,var(--gold) 5%,transparent) 9px 10px),repeating-linear-gradient(65deg,transparent 0 9px,color-mix(in srgb,var(--gold) 4%,transparent) 9px 10px),var(--hero-bg);border:1px solid var(--hero-line);outline:1px solid var(--hero-line);outline-offset:-6px}
+.ck-head{display:flex;justify-content:space-between;align-items:center;font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--hero-muted);margin-bottom:10px}
+.ck-bank{display:inline-flex;align-items:center;gap:6px;color:var(--hero-ink)}
+.ck-bank .mark-svg{width:20px;height:20px}
+.ck-pay{display:grid;grid-template-columns:auto 1fr auto;align-items:end;gap:10px;margin-top:8px}
+.ck-lbl{font-family:var(--mono);font-size:9px;line-height:1.2;letter-spacing:.08em;text-transform:uppercase;color:var(--hero-muted)}
+.ck-to{background:none;border:0;border-radius:0;text-align:left;font-family:var(--serif);font-style:italic;font-size:22px;border-bottom:1px solid var(--hero-ink);padding:0 4px 1px;color:var(--hero-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ck-amt{font-size:clamp(26px,8vw,34px);border:1.5px solid var(--hero-ink);padding:2px 10px;border-radius:3px;background:var(--hero-chip);color:var(--hero-num);line-height:1.15}
+.ck-words{display:flex;align-items:baseline;gap:8px;margin-top:12px;font-family:var(--serif);font-style:italic;font-size:14px;line-height:1.3;color:var(--hero-ink);border-bottom:1px solid var(--hero-line);padding-bottom:3px}
+.ck-words i{flex:1;border-bottom:1.5px solid var(--hero-line);transform:translateY(-5px)}
+.ck-words span{font-style:normal;font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--hero-muted)}
+.ck-foot{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-top:14px}
+.ck-memo{font-size:12px;color:var(--hero-ink);border-bottom:1px solid var(--hero-line);padding-bottom:2px;flex:1;min-width:0}
+.ck-memo small{font-family:var(--mono);font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--hero-muted);margin-right:8px}
+.ck-sig{font-family:var(--serif);font-style:italic;font-weight:600;font-size:22px;color:var(--gold);border-bottom:1px solid var(--hero-ink);padding:0 6px;transform:rotate(-3deg)}
+.ck-sig i{color:var(--stamp)}
+.micr{margin-top:12px;font-family:var(--mono);font-size:11.5px;letter-spacing:.08em;color:var(--hero-muted)}
+.split{display:flex;gap:2px;height:46px;margin:4px 0 12px}
+.split span{position:relative;display:flex;flex-direction:column;justify-content:flex-end;padding:4px 6px;min-width:34px;overflow:hidden;border-radius:var(--r-s);background:var(--c);color:#fff}
+html.paper .split span{background:repeating-linear-gradient(135deg,var(--c) 0 3px,color-mix(in srgb,var(--c) 72%,transparent) 3px 6px)}
+.split em{font-style:normal;font-family:var(--mono);font-size:9.5px;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.95}
+.split b{font-family:var(--display);font-weight:var(--num-w);font-size:16px;line-height:1}
+[data-theme="nightledger"] .split span,[data-theme="greenback"] .split span,[data-theme="midnight"] .split span{color:#14110c}
+.tape.in-card{margin-top:4px;font-size:14px}
+
+/* Paychecks: pins on ledger rules */
+.chart .rule{stroke:var(--line);stroke-width:1}
+.chart .stem{stroke:var(--ink2);stroke-width:1.5;opacity:.55}
+.chart .stem.latest{opacity:1;stroke:var(--ink);stroke-width:2}
+.chart .pin{fill:var(--card);stroke:var(--ink2);stroke-width:1.8}
+.chart .pin.under{fill:var(--card)}
+.chart .pin.latest{fill:var(--gold);stroke:var(--ink);stroke-width:1.5}
+.chart [data-i].on .pin{fill:var(--gold);stroke:var(--ink)}
+.chart [data-i].on .stem{opacity:1}
+.chart .pencil{fill:none;stroke:var(--stamp);stroke-width:1.6;stroke-linecap:round;opacity:.85}
+.chart .ref-lbl{fill:var(--stamp);font-weight:600}
+.chart .val{font-family:var(--display);font-size:13px}
+html.paper .chart .lbl{font-family:var(--mono);font-size:10px}
+
+/* Stash: jars */
+.buckets{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:8px;margin:6px 0 10px;padding:12px 10px 10px;border:1px dashed var(--line2);border-radius:var(--r-m);background:var(--card2)}
+.jar{display:flex;flex-direction:column;align-items:center;gap:1px;border:0;background:none;padding:4px 2px;text-align:center;color:var(--ink);border-radius:var(--r-s)}
+.jar:active{background:var(--line)}
+.jar-svg{width:58px;height:72px;margin-bottom:4px;overflow:visible}
+.jar-back{fill:var(--card)}.jar-glass{fill:none;stroke:var(--ink2);stroke-width:2}
+.jar-fill{fill:var(--good);opacity:.85}
+.jar-top{fill:none;stroke:var(--ink);stroke-width:1.2;opacity:.5}
+.jar-lid{fill:var(--gold);stroke:var(--ink2);stroke-width:1.5}
+.jar-lid.none{fill:none;stroke-dasharray:3 3}
+.jar-shine{stroke:#fff;stroke-width:3;stroke-linecap:round;opacity:.35}
+.jar-n{font-weight:600;font-size:14px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jar b{font-size:17px}
+.jar small{font-size:11px;color:var(--muted);font-family:var(--mono)}
+.jar.add{opacity:.65}.jar.add .jar-n{color:var(--gold)}
+
+/* Stash: the donut sits on paper */
+.pie .slice{stroke:var(--card);stroke-width:2}
+.pie-v{font-size:24px}
+html.paper .pie-t,html.paper .pie-s{font-family:var(--mono);letter-spacing:.08em;text-transform:uppercase;font-size:9.5px}
+
+/* theme picker: a sample of each face */
+.sw em{position:absolute;right:10px;bottom:6px;font-style:normal;font-size:19px;font-weight:700;letter-spacing:-.01em}
+
+/* sign-in screen */
+.gate-brand{display:flex;align-items:center;gap:10px;margin-bottom:16px}
+.gate-brand .mark-svg{width:44px;height:44px;color:var(--gold)}
+.gate-brand .wm{font-size:32px}
+.gate .hero-num{font-size:30px}
+.hero-num,.big-num,#top h1{font-variation-settings:"opsz" 144}
+/* paper themes: the same eight slots in printer's inks instead of screen brights */
+[data-theme="ledger"],[data-theme="typewriter"]{--p1:#2B62A0;--p2:#B5532F;--p3:#008F82;--p4:#C28F2C;--p5:#8A3F86;--p6:#5F7F3A;--p7:#5555B5;--p8:#A23A3A}
+[data-theme="nightledger"],[data-theme="greenback"]{--p1:#6E9BD1;--p2:#D9784F;--p3:#4DB3A6;--p4:#D9AE55;--p5:#B57AB0;--p6:#8FAF62;--p7:#8C8CD9;--p8:#D46A6A}
+.pie-row b{font-family:var(--display);font-weight:var(--num-w);font-size:17px}
 </style>
 </head>
 <body>
@@ -497,7 +666,7 @@ body.gated .bnav,body.gated #fab{display:none}
 <nav class="bnav" id="bnav" aria-label="Sections"></nav>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>
-const APP_VERSION = 'v31';
+const APP_VERSION = 'v32';
 /* ===== My Money engine: pure functions, no DOM. Dates are local 'YYYY-MM-DD' strings. ===== */
 const PAY_FREQ = {
   weekly:      { label: 'Weekly',                          perYear: 52 },
@@ -1549,9 +1718,9 @@ function render() {
   if (ALIAS[S.view]) S.view = ALIAS[S.view];
   if (!VIEWS[S.view]) S.view = 'today';
   const tab = k => `<button data-act="nav" data-v="${k}" ${S.view === k ? 'aria-current="page"' : ''}>${IC[k]}<span>${NAV[k]}</span></button>`;
-  $('#bnav').innerHTML = Object.keys(NAV).map(tab).join('');
+  $('#bnav').innerHTML = `<div class="side-brand">${WORDMARK}</div>` + Object.keys(NAV).map(tab).join('');
   $('#fab').innerHTML = S.view === 'settings' || S.view === 'admin' ? '' : `<button class="fab" data-act="add" aria-label="Add a purchase or income">${IC.plus}</button>`;
-  $('#top').innerHTML = `<div><p class="date">${fmt(T, { weekday: 'long', month: 'long', day: 'numeric' })}</p><h1>${S.view === 'ahead' ? 'Look ahead' : NAV[S.view]}</h1></div>`;
+  $('#top').innerHTML = `<div class="top-row">${WORDMARK}<p class="date">${fmt(T, { weekday: 'long', month: 'long', day: 'numeric' })}</p></div><h1>${S.view === 'ahead' ? 'Look ahead' : NAV[S.view]}</h1>`;
   AFTER = [];
   $('#view').innerHTML = VIEWS[S.view]();
   if (WIDE.matches) columns($('#view'));
@@ -1573,6 +1742,21 @@ const row = (attrs, left, sub, right, rsub = '', lead = '') => `<button class="r
 const dot = c => `<i class="dot" style="--c:var(--c-${c})"></i>`;
 const nm = (c, n) => c.querySelector(`[name="${n}"]`);
 const opts = (o, cur) => Object.entries(o).map(([k, l]) => `<option value="${k}" ${String(cur) === k ? 'selected' : ''}>${esc(typeof l === 'object' ? l.label : l)}</option>`).join('');
+
+/* ---------- the CashOut mark and wordmark ---------- */
+const MARK = `<svg class="mark-svg" viewBox="0 0 64 64" aria-hidden="true"><circle cx="31" cy="33" r="25" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="31" cy="33" r="20.5" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray=".5 3.2" stroke-linecap="round"/><text x="29.5" y="45.5" text-anchor="middle" font-family="Fraunces,Georgia,serif" font-weight="800" font-size="35" fill="currentColor">C</text><path d="M37 29 L52 14 M42.5 13.5 H52.5 V23.5" fill="none" stroke="var(--card)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M37 29 L52 14 M42.5 13.5 H52.5 V23.5" fill="none" stroke="var(--stamp)" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const WORDMARK = `<span class="brand">${MARK}<span class="wm">Cash<i>Out</i></span></span>`;
+/** $1,700.42 → "One thousand seven hundred and 42/100", the way a check spells it. */
+function checkWords(n) {
+  const ones = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+  const tens = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+  const under1k = x => [x >= 100 ? ones[Math.floor(x / 100)] + ' hundred' : '', x % 100 < 20 ? ones[x % 100] : tens[Math.floor(x % 100 / 10)] + (x % 10 ? '-' + ones[x % 10] : '')].filter(Boolean).join(' ');
+  const d = Math.floor(Math.abs(n)), c = Math.round((Math.abs(n) - d) * 100);
+  const w = [d >= 1e6 ? under1k(Math.floor(d / 1e6)) + ' million' : '', d % 1e6 >= 1000 ? under1k(Math.floor(d % 1e6 / 1000)) + ' thousand' : '', under1k(d % 1000)].filter(Boolean).join(' ') || 'zero';
+  return w[0].toUpperCase() + w.slice(1) + ` and ${String(c).padStart(2, '0')}/100`;
+}
+/** A receipt line: label, dotted leader, amount. */
+const tapeLine = (l, v, cls = '') => `<div class="ln ${cls}"><span>${l}</span><i></i><b>${v}</b></div>`;
 
 /* ---------- charts: plain SVG sized to the screen, tap or drag for exact numbers ---------- */
 const svgEl = (w, h, inner) => `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true">${inner}</svg>`;
@@ -1651,6 +1835,36 @@ function drawBars(box, bars, ref, refLabel) {
     + (ref ? `<line x1="0" x2="${W}" y1="${y(ref)}" y2="${y(ref)}" class="refline"/><text x="${W}" y="${y(ref) - 5}" text-anchor="end" class="lbl ref-lbl"><tspan class="halo">${refLabel}</tspan></text>` : ''));
   scrub(box, bars.map((_, i) => cx(i)), i => ({ html: bars[i].tip }), W);
 }
+/** Paychecks as pins on a ledger: a stem up from $0 for each, the newest inked in, the average drawn in red pencil. */
+function drawStems(box, bars, ref, refLabel) {
+  if (!box) return;
+  const W = widthOf(box), H = 150, B = 22, Tp = 18, n = Math.max(1, bars.length), pad = 14;
+  const vals = bars.map(b => b.value), max = Math.max(ref ? ref * 1.18 : 0, ...vals, 1);
+  const lo = Math.max(0, Math.floor(Math.min(...vals, ref || Infinity) * .7 / 100) * 100);   // start below the lowest so the differences read; the axis says where
+  const y = v => Tp + (H - Tp - B) * (1 - (v - lo) / (max - lo || 1)), cx = i => pad + (W - pad * 2) * (n === 1 ? .5 : i / (n - 1));
+  const every = Math.max(1, Math.ceil(40 / ((W - pad * 2) / Math.max(1, n - 1))));
+  const show = i => (n - 1 - i) % every === 0;
+  const rules = [0, 1, 2, 3].map(k => Tp + (H - Tp - B) * k / 3).map(yy => `<line x1="0" x2="${W}" y1="${yy}" y2="${yy}" class="rule"/>`).join('');
+  box.innerHTML = svgEl(W, H, rules + bars.map((b, i) => {
+    const last = i === n - 1, x = cx(i);
+    return `<g data-i="${i}"><rect x="${x - 14}" y="${Tp}" width="28" height="${H - Tp - B}" class="hit"/>
+      <line x1="${x}" x2="${x}" y1="${y(lo)}" y2="${y(b.value)}" class="stem${last ? ' latest' : ''}"/>
+      <circle cx="${x}" cy="${y(b.value)}" r="${last ? 6.5 : 5}" class="pin${last ? ' latest' : ''}${ref && b.value < ref ? ' under' : ''}"/>
+      ${show(i) ? `<text x="${x}" y="${H - 5}" text-anchor="${last && x > W - 24 ? 'end' : i === 0 && x < 24 ? 'start' : 'middle'}" class="lbl${last ? ' strong' : ''}">${b.label}</text>` : ''}</g>`;
+  }).join('') + `<line x1="0" x2="${W}" y1="${y(lo)}" y2="${y(lo)}" class="axis"/><text x="0" y="${y(lo) - 4}" class="lbl gl">${Mk(lo)}</text>`
+    + (ref ? `<path d="M0,${y(ref).toFixed(1)} ${Array.from({ length: 12 }, (_, k) => `L${(W * (k + 1) / 12).toFixed(1)},${(y(ref) + (k % 2 ? -.8 : .8)).toFixed(1)}`).join(' ')}" class="pencil"/>` : ''));
+  scrub(box, bars.map((_, i) => cx(i)), i => ({ html: bars[i].tip }), W);
+}
+/** A savings jar, filled to `f` (0–1) with a wavy top; null means no goal, drawn as an outline with a dashed lid. */
+function jarSvg(f) {
+  const top = 22, bot = 92, lv = f === null ? null : bot - (bot - top) * Math.max(0, Math.min(1, f));
+  const body = 'M18,18 C18,12 22,10 26,10 H54 C58,10 62,12 62,18 V20 C68,24 70,30 70,38 V84 C70,92 64,96 56,96 H24 C16,96 10,92 10,84 V38 C10,30 12,24 18,20Z';
+  return `<svg class="jar-svg" viewBox="0 0 80 100" aria-hidden="true"><defs><clipPath id="jc${++jarSvg.n}"><path d="${body}"/></clipPath></defs><path d="${body}" class="jar-back"/>
+    ${lv !== null && f > 0 ? `<g clip-path="url(#jc${jarSvg.n})"><path d="M0,${lv} q10,-4 20,0 t20,0 t20,0 t20,0 V100 H0Z" class="jar-fill"/><path d="M0,${lv} q10,-4 20,0 t20,0 t20,0 t20,0" class="jar-top"/></g>` : ''}
+    <path d="${body}" class="jar-glass"/><rect x="20" y="3" width="40" height="9" rx="2.5" class="jar-lid${f === null ? ' none' : ''}"/>
+    <path d="M18,36 V78" class="jar-shine"/></svg>`;
+}
+jarSvg.n = 0;
 /** A value over time (net worth, pension). `step` draws it as a staircase: it only changes on paydays. */
 function drawArea(box, pts, { step = false, cls = '', label, dateLbl = shortDate } = {}) {
   if (!box) return;
@@ -1767,15 +1981,25 @@ function vToday() {
   if (isSetUp(S)) {
     const b = budget(S, T), bd = burnDown(S, T), p = b.period, avail = Math.max(0, b.available);
     const used = avail ? Math.min(1, Math.max(0, b.spent) / avail) : 1, perDay = b.left / Math.max(1, p.daysLeft);
-    h += `<section class="hero">
-      <div class="hero-top"><p class="eyebrow">Left this pay period</p><span class="pill-date">Payday ${shortDate(p.next)}</span></div>
+    const even = bd.total / Math.max(1, bd.n), byDay = {};
+    for (const x of S.spends) if (x.date >= bd.start && x.date <= bd.end) byDay[x.date] = (byDay[x.date] || 0) + yourShare(x);
+    const cells = Array.from({ length: bd.n }, (_, i) => {
+      const d = addDays(bd.start, i), v = byDay[d] || 0, past = d < T, now = d === T, over = v > even + 0.005;
+      const mark = past || now ? (v ? `<span class="db-v${over ? ' over' : ''}">${M0(v)}</span>` : `<span class="db-v ok">${past ? '✓' : '·'}</span>`) : `<span class="db-v fut">${M0(even)}</span>`;
+      return `<div class="db-c${past ? ' past' : ''}${now ? ' now' : ''}${!past && !now ? ' fut' : ''}${over && (past || now) ? ' over' : ''}" title="${dayName(d)}${past || now ? ` · spent ${M(v)}` : ` · about ${M0(even)} a day`}"><span class="db-w">${fmt(d, { weekday: 'narrow' })}</span><span class="db-d">${+d.slice(8)}</span>${mark}</div>`;
+    }).join('');
+    h += `<section class="hero ticket">
+      <div class="tk-head"><span>Pay period</span><span>${shortDate(bd.start)} – ${shortDate(bd.end)}</span></div>
+      <div class="stamp${b.safeToday < 0 ? ' bad' : ''}"><small>Safe today</small><b>${M0(b.safeToday)}</b></div>
+      <p class="eyebrow">Left to spend this pay period</p>
       <button class="hero-num${b.left < -0.005 ? ' neg' : ''}" data-act="explain" aria-label="How this is worked out">${M(b.left)}</button>
-      <p class="hero-sub">${b.left >= 0 ? `of <b>${M0(avail)}</b> · ${plural(p.daysLeft, 'day')} to go` : `<b class="neg">over by ${M0(-b.left)}</b> · ${plural(p.daysLeft, 'day')} to go`}${b.extra ? ` · incl. <b>${M0(b.extra)}</b> extra income` : ''}</p>
-      <div class="progress" role="img" aria-label="${Math.round(used * 100)}% spent"><i class="${b.left < 0 ? 'over' : ''}" style="width:${used * 100}%"></i></div>
-      <div class="trio"><span><small>Spent</small><b>${M0(b.spent)}</b></span><span><small>Per day left</small><b class="${perDay < 0 ? 'neg' : ''}">${M0(perDay)}</b></span><span><small>Safe today</small><b class="${b.safeToday < 0 ? 'neg' : ''}">${M0(b.safeToday)}</b></span></div>
-      <div class="chart trail" id="trail" role="img" aria-label="${M0(Math.max(0, b.left))} left of ${M0(avail)} this pay period"></div>
-      <p class="pace ${bd.ahead < 0 ? 'bad' : 'good'}">${M0(Math.abs(bd.ahead))} ${bd.ahead < 0 ? 'over' : 'under'} an even pace</p></section>`;
-    AFTER.push(() => drawTrail($('#trail'), bd));
+      <p class="hero-sub">${b.left >= 0 ? `of <b>${M0(avail)}</b>` : `<b class="neg">over by ${M0(-b.left)}</b>`} · payday <b>${dayName(p.next)}</b>${b.extra ? ` · incl. <b>${M0(b.extra)}</b> extra` : ''}</p>
+      <div class="daybook" style="--cols:${Math.min(7, bd.n)}" role="img" aria-label="Each day this pay period and what you spent">${cells}</div>
+      <div class="tape">
+        ${tapeLine('Spent so far', M(b.spent))}
+        ${tapeLine(`Left per day · ${plural(p.daysLeft, 'day')}`, `<span class="${perDay < 0 ? 'neg' : ''}">${M0(perDay)}</span>`)}
+        ${tapeLine(bd.ahead < 0 ? 'Behind an even pace' : 'Ahead of an even pace', `<span class="${bd.ahead < 0 ? 'neg' : 'good'}">${M0(Math.abs(bd.ahead))}</span>`, 'total')}
+      </div></section>`;
   } else {
     h += `<section class="hero"><p class="eyebrow">Left this pay period</p><p class="hero-sub">Add your last couple of paychecks to start.</p>
       <div class="btns"><button class="btn-gold" data-act="pastePay">Paste pay history</button><button class="btn" data-act="addPay">Add a paycheck</button></div></section>`;
@@ -1863,20 +2087,29 @@ function vPay() {
   const info = payInfo(S), ok = isSetUp(S);
   const next = ok ? paydays(info, addDays(T, 1), addDays(T, 40)).find(d => !info.last || d > info.last) : null;
   const perYear = PAY_FREQ[info.freq]?.perYear || 0;
-  let h = `<section class="hero"><p class="eyebrow">Average paycheck</p><p class="hero-num">${info.amount ? M(info.amount) : '—'}</p>
-    <p class="hero-sub">${info.freq ? freqWord(info.freq) : 'Add 2 paychecks'}${next ? ` · next <b>${dayName(next)}</b>` : ''}</p>
-    <div class="trio"><span><small>Low</small><b>${info.used ? M0(info.min) : '—'}</b></span><span><small>High</small><b>${info.used ? M0(info.max) : '—'}</b></span><span><small>Per month</small><b>${perYear ? M0(info.amount * perYear / 12) : '—'}</b></span></div></section>`;
+  const who = String(S.name || '').trim() || 'You';
+  let h = `<section class="hero paycheck">
+    <div class="ck-head"><span class="ck-bank">${MARK}<span>CashOut Payroll</span></span><span class="ck-no">No. ${String(info.list.length).padStart(4, '0')}</span></div>
+    <p class="eyebrow">Your average paycheck</p>
+    <div class="ck-pay"><span class="ck-lbl">Pay to the<br>order of</span><button class="ck-to" data-act="setName" title="Change the name on your checks">${esc(who)}</button><span class="ck-amt">${info.amount ? M(info.amount) : '—'}</span></div>
+    <p class="ck-words">${info.amount ? checkWords(info.amount) : 'Add two paychecks'}<i></i><span>Dollars</span></p>
+    <div class="ck-foot"><span class="ck-memo"><small>Memo</small>${info.freq ? freqWord(info.freq) : 'pay schedule unknown'}${next ? ` · next ${dayName(next)}` : ''}</span><span class="ck-sig">Cash<i>Out</i></span></div>
+    <p class="micr">⑆ LOW ${info.used ? M0(info.min) : '—'} ⑆ HIGH ${info.used ? M0(info.max) : '—'} ⑈ ${perYear ? M0(info.amount * perYear / 12) : '—'} A MONTH</p></section>`;
   h += vExtra();
   const recent = info.list.slice(-12);
-  h += card('Paychecks', `<div class="chart" id="payChart"></div><p class="chart-note">Last ${plural(recent.length, 'paycheck')} · the line is your average · tap a bar for details</p>`);
-  AFTER.push(() => drawBars($('#payChart'), recent.map(p => ({ value: +p.amount, label: fmt(p.date, { month: 'numeric', day: 'numeric' }), cls: 'pay',
+  h += card('Paychecks', `<div class="chart" id="payChart"></div><p class="chart-note">Last ${plural(recent.length, 'paycheck')}, each a stub on the line. The red pencil line is your average, ${M0(info.amount)}. Tap one for details.</p>`);
+  AFTER.push(() => drawStems($('#payChart'), recent.map(p => ({ value: +p.amount, label: fmt(p.date, { month: 'numeric', day: 'numeric' }), cls: 'pay',
     tip: `<b>${M(+p.amount)}</b> ${dayName(p.date)}${+p.gross ? `<br><span class="muted">Gross ${M(+p.gross)}${p.hours ? ` · ${p.hours} h` : ''}</span>` : ''}` })), info.amount, `avg ${M0(info.amount)}`));
   const tc = typicalCheck(info), G = { tax: 'Taxes', retirement: 'Pension', net: 'Take-home' };
   const parts = [['net', tc.net], ['tax', Object.entries(tc.groups).filter(([g]) => g !== 'retirement').reduce((t, [, v]) => t + v, 0)], ['retirement', tc.groups.retirement || 0]].filter(([, v]) => v > 0.5);
-  h += card('Where a check goes', `<p class="big-line"><b>${M0(tc.gross)}</b> <span class="muted">gross · ${tc.n ? `avg of ${plural(tc.n, 'check')}` : 'usual amounts'}</span></p>
-    <div class="share">${parts.map(([k, v]) => `<span style="flex-grow:${v};--c:var(--g-${k})" title="${G[k]} ${M0(v)}"></span>`).join('')}</div>
-    <div class="rows">${parts.map(([k, v]) => k === 'retirement' ? row('data-act="nav" data-v="stash"', 'Pension', 'counts as investing · see Stash', M(v), `${Math.round(v / tc.gross * 100)}%`, `<i class="dot" style="--c:var(--g-${k})"></i>`)
-      : `<div class="row static"><i class="dot" style="--c:var(--g-${k})"></i><span class="row-main"><span class="row-t">${G[k]}</span></span><span class="row-r"><b>${M(v)}</b><small>${Math.round(v / tc.gross * 100)}%</small></span></div>`).join('')}</div>`);
+  const pct = v => tc.gross ? Math.round(v / tc.gross * 100) + '%' : '';
+  h += card('Where a check goes', `<p class="big-line"><b>${M0(tc.gross)}</b> <span class="muted">gross · ${tc.n ? `average of ${plural(tc.n, 'check')}` : 'usual amounts'}</span></p>
+    <div class="split">${parts.map(([k, v]) => `<span style="flex-grow:${v};--c:var(--g-${k})" title="${G[k]} ${M0(v)}"><em>${G[k]}</em><b>${pct(v)}</b></span>`).join('')}</div>
+    <div class="tape in-card">
+      ${tapeLine('Gross pay', M(tc.gross))}
+      ${parts.filter(([k]) => k !== 'net').map(([k, v]) => tapeLine(`<i class="dot" style="--c:var(--g-${k})"></i>${G[k]}${k === 'retirement' ? ' <button class="link sm" data-act="nav" data-v="stash">see Stash</button>' : ''}`, '−' + M(v))).join('')}
+      ${tapeLine(`<i class="dot" style="--c:var(--g-net)"></i>Take-home`, M(tc.net), 'total')}
+    </div>`);
   h += card('All paychecks', info.list.slice().reverse().map(p => { const dv = info.amount ? +p.amount - info.amount : 0;
     return row(`data-edit="pc" data-id="${p.id}"`, dayName(p.date), [+p.gross ? `Gross ${M(+p.gross)}` : '', pensionOf(S, p) ? `pension ${M0(pensionOf(S, p))}` : '', dedSum(p.deds) ? 'itemized' : '', esc(p.note)].filter(Boolean).join(' · '), M(+p.amount),
       Math.abs(dv) >= 1 ? `<span class="vs ${dv > 0 ? 'up' : 'down'}">${dv > 0 ? '▲' : '▼'} ${M0(Math.abs(dv))} vs avg</span>` : 'average'); }).join('') || '<p class="hint">No paychecks yet.</p>',
@@ -1983,8 +2216,8 @@ function vStash() {
     const sub = Array.isArray(a.buckets) ? (a.buckets.length ? `${plural(a.buckets.length, 'bucket')}` : 'Add buckets to split it up') : a.updatedAt ? 'Updated ' + shortDate(iso(new Date(a.updatedAt))) : 'Tap to set the balance';
     return row(`data-edit="acct" data-id="${a.id}"`, esc(a.name), sub, M(+a.balance || 0), CASH_KINDS[a.kind] || '') + (Array.isArray(a.buckets) ? `<div class="buckets">${a.buckets.map(b => {
       const pct = +b.target > 0 ? Math.min(100, (+b.balance || 0) / +b.target * 100) : 0;
-      return `<button class="row bucket" data-act="bucket" data-id="${a.id}" data-b="${b.id}"><span class="row-main"><span class="row-t">${esc(b.name)}</span>${+b.target > 0 ? `<span class="meter"><i style="width:${pct}%;--c:var(--gold)"></i></span>` : ''}</span><span class="row-r"><b>${M(+b.balance || 0)}</b>${+b.target > 0 ? `<small>of ${M0(+b.target)}</small>` : ''}</span></button>`;
-    }).join('')}<button class="btn-ghost" data-act="addBucket" data-id="${a.id}">+ Bucket</button></div>` : '');
+      return `<button class="jar" data-act="bucket" data-id="${a.id}" data-b="${b.id}" aria-label="${esc(b.name)} ${M0(+b.balance || 0)}${+b.target > 0 ? ' of ' + M0(+b.target) : ''}">${jarSvg(+b.target > 0 ? pct / 100 : null)}<span class="jar-n">${esc(b.name)}</span><b>${M0(+b.balance || 0)}</b><small>${+b.target > 0 ? `of ${M0(+b.target)} · ${Math.round(pct)}%` : 'no goal set'}</small></button>`;
+    }).join('')}<button class="jar add" data-act="addBucket" data-id="${a.id}">${jarSvg(0)}<span class="jar-n">+ Bucket</span><small>a new jar</small></button></div>` : '');
   }).join('') || '<p class="hint">No accounts.</p>', addBtn('addAcct'));
   h += investCards();
   return h;
@@ -2163,31 +2396,35 @@ function vOverview() {
 }
 
 /* ---------- Settings ---------- */
-/** Themes: each is a full palette in style.css under [data-theme="…"]. sw = background, card, accent for the preview. */
+/** Themes: each is a full palette AND typeface in style.css under [data-theme="…"].
+ *  sw = background, card, accent for the preview; font = the face its numbers are set in; paper = drawn like a ledger. */
 const THEMES = {
-  midnight:  { label: 'Midnight',     note: 'Deep ink, indigo accent',   sw: ['#0B0E14', '#161B26', '#7C8CFF'] },
-  graphite:  { label: 'Graphite',     note: 'Neutral dark, emerald',     sw: ['#0A0A0B', '#18181B', '#34D399'] },
-  navy:      { label: 'Navy & Gold',  note: 'Classic blue and gold',     sw: ['#04172F', '#0B2546', '#EAAA00'] },
-  porcelain: { label: 'Porcelain',    note: 'Bright white, indigo',      sw: ['#F5F6F8', '#FFFFFF', '#4F46E5'] },
-  sand:      { label: 'Sand',         note: 'Warm paper, forest green',  sw: ['#F4F1EA', '#FFFFFF', '#1F5C45'] },
-  mono:      { label: 'Mono',         note: 'Black and white',           sw: ['#FFFFFF', '#FFFFFF', '#09090B'] },
+  ledger:      { label: 'Ledger',       note: 'Cream paper, ink, bottle green', sw: ['#EDE6D6', '#FBF8F0', '#1F4D3A'], font: "'Fraunces',Georgia,serif", paper: true },
+  nightledger: { label: 'Night Ledger', note: 'The ledger by lamplight',        sw: ['#13110D', '#1C1914', '#D9A441'], font: "'Fraunces',Georgia,serif", paper: true },
+  greenback:   { label: 'Greenback',    note: 'Banknote green and gold',        sw: ['#0D2219', '#122D21', '#D8BE72'], font: "'DM Serif Display',Georgia,serif", paper: true },
+  typewriter:  { label: 'Typewriter',   note: 'Blue ink on white bond',         sw: ['#F2EFE6', '#FFFEF9', '#2343A0'], font: "'Courier Prime',monospace", paper: true },
+  midnight:    { label: 'Midnight',     note: 'Modern dark, indigo',            sw: ['#0B0E14', '#161B26', '#7C8CFF'], font: 'system-ui,sans-serif' },
+  porcelain:   { label: 'Porcelain',    note: 'Modern bright white',            sw: ['#F5F6F8', '#FFFFFF', '#4F46E5'], font: 'system-ui,sans-serif' },
 };
-const OLD_THEMES = { dark: 'midnight', light: 'porcelain' };
-let theme = ls.get(THEME_KEY) || ls.get('daybook-theme') || 'midnight';
+// CashOut starts everyone on Ledger once; after that, whatever they pick sticks. Retired themes map to their closest.
+const OLD_THEMES = { dark: 'nightledger', light: 'ledger', graphite: 'nightledger', navy: 'greenback', sand: 'ledger', mono: 'typewriter' };
+const LOOK_KEY = 'cashout-theme';
+let theme = ls.get(LOOK_KEY) || 'ledger';
 theme = OLD_THEMES[theme] || theme;
-if (theme !== 'auto' && !THEMES[theme]) theme = 'midnight';
+if (theme !== 'auto' && !THEMES[theme]) theme = 'ledger';
 const darkPref = matchMedia('(prefers-color-scheme: dark)');
 function applyLook() {
-  const r = document.documentElement, name = theme === 'auto' ? (darkPref.matches ? 'midnight' : 'porcelain') : theme;
+  const r = document.documentElement, name = theme === 'auto' ? (darkPref.matches ? 'nightledger' : 'ledger') : theme;
   r.setAttribute('data-theme', name);
+  r.classList.toggle('paper', !!THEMES[name].paper);
   $('meta[name=theme-color]').setAttribute('content', getComputedStyle(r).getPropertyValue('--bg').trim() || THEMES[name].sw[0]);
 }
 darkPref.addEventListener?.('change', () => theme === 'auto' && applyLook());
-const swatch = ([bg, cd, ac]) => `<span class="sw" style="--sw-bg:${bg};--sw-card:${cd};--sw-ac:${ac}"><i></i><i></i><i></i></span>`;
+const swatch = ([bg, cd, ac], font) => `<span class="sw" style="--sw-bg:${bg};--sw-card:${cd};--sw-ac:${ac}"><i></i><i></i><i></i><em style="font-family:${font};color:${ac}">$1,284</em></span>`;
 function vSettings() {
   const adminRow = typeof Sync !== 'undefined' && Sync.admin ? card('', row('data-act="nav" data-v="admin"', 'Admin', 'Sign-ups and update emails', '›', '', `<span class="row-ic">${IC.admin}</span>`), '', 'admin-link') : '';
-  return accountCard() + adminRow + card('Theme', `<div class="themes">${Object.entries(THEMES).map(([k, t]) => `<button class="theme-opt" data-act="theme" data-v="${k}" aria-pressed="${theme === k}">${swatch(t.sw)}<span class="theme-t">${t.label}</span><span class="theme-s">${t.note}</span></button>`).join('')}</div>
-    <button class="row" data-act="theme" data-v="auto" aria-pressed="${theme === 'auto'}"><span class="row-main"><span class="row-t">Match my device</span><span class="row-s">Porcelain by day, Midnight at night</span></span><span class="row-r"><b class="check-mark">${theme === 'auto' ? '✓' : ''}</b></span></button>`)
+  return accountCard() + adminRow + card('Theme', `<div class="themes">${Object.entries(THEMES).map(([k, t]) => `<button class="theme-opt" data-act="theme" data-v="${k}" aria-pressed="${theme === k}">${swatch(t.sw, t.font)}<span class="theme-t">${t.label}</span><span class="theme-s">${t.note}</span></button>`).join('')}</div>
+    <button class="row" data-act="theme" data-v="auto" aria-pressed="${theme === 'auto'}"><span class="row-main"><span class="row-t">Match my device</span><span class="row-s">Ledger by day, Night Ledger at night</span></span><span class="row-r"><b class="check-mark">${theme === 'auto' ? '✓' : ''}</b></span></button>`)
     + card('Preferences', `    <label class="row select-row"><span class="row-main"><span class="row-t">Keep in checking</span><span class="row-s">Calendar warns below</span></span><span class="money"><span>$</span><input type="number" inputmode="decimal" step="1" data-bind="buffer" data-num value="${+S.buffer || 0}" aria-label="Minimum in checking"></span></label>
 `)
     + card('Backup', `<p class="hint">${signedIn() ? 'Your account keeps a copy too. A download is still a good extra backup.' : 'Everything lives only on this device. Download a copy now and then.'}</p>
@@ -2198,7 +2435,7 @@ function vSettings() {
       <textarea id="impText" placeholder="…or paste backup text here" rows="3"></textarea>
       <div class="btns"><button class="btn" data-act="importText">Restore pasted backup</button></div>`)
     + card('', `<div class="btns"><button class="btn danger" data-act="reset">${signedIn() ? 'Sign out and erase this device' : 'Erase everything on this device'}</button></div>${signedIn() ? '<p class="hint">Your account’s copy stays. Sign in again to bring it back.</p>' : ''}`)
-    + `<p class="foot">My Money ${esc(APP_VERSION)} · saved on this device${saveOk ? '' : ' (blocked)'}${signedIn() ? ' and in your account' : ''}</p>`;
+    + `<p class="foot">CashOut ${esc(APP_VERSION)} · saved on this device${saveOk ? '' : ' (blocked)'}${signedIn() ? ' and in your account' : ''}</p>`;
 }
 function download(name, text, type) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name;
@@ -2532,6 +2769,8 @@ document.addEventListener('click', async ev => {
     case 'add': addSheet(); return;
     case 'addPay': addSheet('paid'); return;
     case 'explain': explainSheet(); return;
+    case 'setName': sheet({ title: 'Name on your checks', body: `<div class="fields">${textField('name', 'Your name', S.name || '', 'First name or nickname')}</div>`, onOpen: f => focusIn(f, 'input'),
+      onSave: f => { S.name = f.name.value.trim().slice(0, 40); persist(); render(); } }); return;
     case 'range': S.range = v; persist(false); render(); return;
     case 'cat': catSheet(v); return;
     case 'again': {
@@ -2563,7 +2802,7 @@ document.addEventListener('click', async ev => {
     case 'calMove': S.calMonth = monthStart(S.calMonth, +v); persist(false); render(); return;
     case 'calToday': S.calMonth = monthStart(T); S.calDay = T; persist(false); render(); return;
     case 'calPick': S.calDay = v; if (v.slice(0, 7) !== S.calMonth.slice(0, 7)) S.calMonth = monthStart(v); persist(false); render(); return;
-    case 'theme': theme = v; ls.set(THEME_KEY, theme); applyLook(); render(); return;
+    case 'theme': theme = v; ls.set(LOOK_KEY, theme); applyLook(); render(); return;
     case 'exportJson': download(`my-money-backup-${T}.json`, JSON.stringify(S, null, 2), 'application/json'); S.lastBackup = T; persist(false); render(); return;
     case 'exportCsv': download(`my-money-purchases-${T}.csv`, csv([['Date', 'Category', 'What', 'Amount'], ...S.spends.slice().sort((a, b) => a.date < b.date ? -1 : 1).map(s => [s.date, SPEND_CATS[s.cat] || 'Other', s.note || '', s.amount])]), 'text/csv'); return;
     case 'copyJson': try { await navigator.clipboard.writeText(JSON.stringify(S)); toast('Backup copied'); } catch (e) { const t = $('#impText'); t.value = JSON.stringify(S); t.select(); toast('Copy the selected text'); } return;
@@ -2781,7 +3020,7 @@ if (/access_token=|error_description=/.test(location.hash)) finishEmailLink(); e
 
 /* ---------- login first: the app is your account ---------- */
 function vGate() {
-  return `<section class="hero gate"><p class="eyebrow">My Money</p><p class="hero-num">Money left until payday</p>
+  return `<section class="hero gate"><div class="gate-brand">${MARK}<span class="wm">Cash<i>Out</i></span></div><p class="hero-num">Know what you can spend before payday.</p>
     <p class="hero-sub">Bills, cards, savings goals and where it's all headed. Sign in and it follows you to any device.</p></section>` + accountCard();
 }
 /* ---------- Admin (only for the app's creator; the server checks) ---------- */
@@ -2799,7 +3038,7 @@ function vAdmin() {
   let h = `<section class="hero"><p class="eyebrow">Sign-ups</p><p class="hero-num">${L.length}</p>
     <div class="trio"><span><small>Want updates</small><b>${want.length}</b></span><span><small>Confirmed</small><b>${L.filter(u => u.confirmed).length}</b></span><span><small>Synced data</small><b>${L.filter(u => u.has_data).length}</b></span></div></section>`;
   h += card('Send an update', `<p class="hint">Goes to the ${want.length} confirmed ${want.length === 1 ? 'person' : 'people'} who said yes to updates. They're in BCC, so nobody sees anyone else's email.</p>
-    <div class="fields"><label class="field"><span>Subject</span><input id="adSubject" type="text" value="${esc(ADMIN.subject)}" placeholder="What's new in My Money"></label>
+    <div class="fields"><label class="field"><span>Subject</span><input id="adSubject" type="text" value="${esc(ADMIN.subject)}" placeholder="What's new in CashOut"></label>
     <label class="field"><span>Message</span><textarea id="adBody" rows="7" placeholder="Hi! Here's what's new…">${esc(ADMIN.body)}</textarea></label></div>
     <div class="btns"><button class="btn-gold" data-act="adminMail" ${want.length ? '' : 'disabled'}>Open in my email app</button><button class="btn" data-act="adminCopy" ${want.length ? '' : 'disabled'}>Copy their emails</button></div>
     <p class="hint">Opens your email app with the subject, message and everyone in BCC. Read it over, then hit send there.</p>`);
