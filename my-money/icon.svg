@@ -19,7 +19,7 @@
     <!-- the seal -->
     <circle cx="256" cy="262" r="170" fill="#F4EEDF" stroke="#1F4D3A" stroke-width="10"/>
     <circle cx="256" cy="262" r="146" fill="none" stroke="#1F4D3A" stroke-width="3" stroke-dasharray="2 10" stroke-linecap="round"/>
-    <text x="242" y="350" text-anchor="middle" font-family="Fraunces, Georgia, serif" font-weight="800" font-size="250" fill="#1F4D3A">C</text>
+    <text x="242" y="350" text-anchor="middle" font-family="Instrument Serif, Georgia, serif" font-weight="400" font-size="300" fill="#1F4D3A">C</text>
     <!-- the arrow, out of the C and through the seal -->
     <g stroke="#F4EEDF" stroke-width="44" stroke-linecap="round" stroke-linejoin="round" fill="none">
       <path d="M300 228 L412 116"/><path d="M342 112 H416 V186"/>

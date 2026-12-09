@@ -606,7 +606,7 @@ function recommendations(st, today, { savePerMonth, raise = 3 } = {}) {
   // pace this pay period
   if (isSetUp(st) && b.period.daysLeft > 0) {
     const bd = burnDown(st, today);
-    if (bd.ahead < -5) out.push({ tone: 'warn', title: `${money(-bd.ahead, 0)} over an even pace`, text: `Keep it to ${money(Math.max(0, b.left) / Math.max(1, b.period.daysLeft), 0)} a day until payday on ${mdy(b.period.next)} to finish the pay period even.` });
+    if (bd.ahead < -5) out.push({ tone: 'warn', title: `Spending is running ${money(-bd.ahead, 0)} high this pay period`, text: `Keep it to ${money(Math.max(0, b.left) / Math.max(1, b.period.daysLeft), 0)} a day until payday on ${mdy(b.period.next)} to finish the pay period even.` });
     else if (bd.ahead > 25) out.push({ tone: 'good', title: `${money(bd.ahead, 0)} under pace this pay period`, text: 'If it holds through payday, that extra can go straight to a bucket.' });
   }
   // emergency cushion
@@ -992,9 +992,12 @@ function alertsNow(st, today) {
   if (a.pace && isSetUp(st)) {
     const b = budget(st, today);
     if (b.left < -0.5) out.push({ key: `pace:period:${b.period.start}`, kind: 'pace', title: `You're ${money(-b.left, 0)} over this pay period`, body: 'Anything more comes out of next paycheck.' });
-    else if (b.safeToday < -0.5) out.push({ key: `pace:day:${today}`, kind: 'pace', title: `${money(-b.safeToday, 0)} over today's safe amount`, body: `You still have ${money(b.left, 0)} for the rest of the pay period.` });
+    const m0 = today.slice(0, 8) + '01', mEnd = iso(new Date(+today.slice(0, 4), +today.slice(5, 7), 1));
+    const mSpent = (st.spends || []).filter(x => x.date >= m0 && x.date < mEnd).reduce((t, x) => t + Math.max(0, num(x.amount) - num(x.back)), 0);
+    const mTotal = b.spendable * b.checks / 12 + extraBetween(st, m0, mEnd).reduce((t, i) => t + num(i.amount), 0);
+    if (mSpent - mTotal > 0.5) out.push({ key: `pace:month:${m0}`, kind: 'pace', title: `You're ${money(mSpent - mTotal, 0)} over this month`, body: `${money(mSpent, 0)} spent of ${money(mTotal, 0)}.` });
   }
-  if (a.goals) for (const bk of allBuckets(st)) if (num(bk.target) > 0 && num(bk.balance) >= num(bk.target)) out.push({ key: `goal:${bk.acctId}:${bk.id}`, kind: 'goal', title: `Your ${bk.name} jar is full`, body: `${money(num(bk.balance), 0)} saved in ${bk.acct}.` });
+  if (a.goals) for (const bk of allBuckets(st)) if (num(bk.target) > 0 && num(bk.balance) >= num(bk.target)) out.push({ key: `goal:${bk.acctId}:${bk.id}`, kind: 'goal', title: `Your ${bk.name} bucket hit its goal`, body: `${money(num(bk.balance), 0)} saved in ${bk.acct}.` });
   return out;
 }
 
