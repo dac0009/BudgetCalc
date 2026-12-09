@@ -34,10 +34,20 @@ create or replace function public.cashout_secret(secret_name text) returns text
   $$ select decrypted_secret from vault.decrypted_secrets where name = secret_name and name like 'cashout\_%' $$;
 revoke all on function public.cashout_secret(text) from public, anon, authenticated;
 grant execute on function public.cashout_secret(text) to service_role;
--- Created once, by hand, with generated values (never committed):
---   select vault.create_secret('<public key>', 'cashout_vapid_public');
---   select vault.create_secret('<private key>', 'cashout_vapid_private');
---   select vault.create_secret('<random>', 'cashout_cron');
+-- The push keys are made by the function on first use and stored here; nobody else can call this.
+create or replace function public.cashout_set_keys(pub text, priv text) returns void
+  language plpgsql security definer set search_path = '' as $$
+begin
+  if not exists (select 1 from vault.secrets where name = 'cashout_vapid_public') then
+    perform vault.create_secret(pub, 'cashout_vapid_public');
+    perform vault.create_secret(priv, 'cashout_vapid_private');
+  end if;
+end $$;
+revoke all on function public.cashout_set_keys(text, text) from public, anon, authenticated;
+grant execute on function public.cashout_set_keys(text, text) to service_role;
+-- The cron secret is random, made inside the database.
+select vault.create_secret(encode(extensions.gen_random_bytes(24), 'hex'), 'cashout_cron')
+  where not exists (select 1 from vault.secrets where name = 'cashout_cron');
 
 -- Every hour at :05, run the alerts function. It only sends 8 AM to 9 PM in each device's time zone.
 create extension if not exists pg_cron;

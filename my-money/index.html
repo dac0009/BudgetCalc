@@ -3135,8 +3135,8 @@ function newPasswordSheet() {
 }
 
 /* ---------- notifications: alerts that reach you when CashOut is closed ---------- */
-// The public half of the server's push key. The private half lives only on the server.
-const PUSH_KEY = 'BGAZppnDGZPq3s_2YrbALfMiOMX-w7zRZSmi9bFHHM6bnn_tjnP8F779NbvTqYlngjeQT3q8myL_eFNbPBtuZ0U';
+// The server's public push key is fetched when you turn notifications on. The private half never leaves the server.
+const pushKey = async () => (await supa('/functions/v1/cashout-alerts')).publicKey;
 const PUSH_ON = 'cashout-push';
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isiOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -3153,7 +3153,7 @@ async function pushOn() {
   try {
     if (await Notification.requestPermission() !== 'granted') { render(); return toast('Notifications weren’t allowed'); }
     const reg = await navigator.serviceWorker.ready;
-    const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(PUSH_KEY) });
+    const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(await pushKey()) });
     const j = sub.toJSON();
     await supa('/rest/v1/cashout_push?on_conflict=endpoint', { method: 'POST', auth: await accessToken(), headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
       body: { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/New_York', device: navigator.userAgent.slice(0, 120) } });

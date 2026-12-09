@@ -6,22 +6,32 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { load, alertsNow } from './engine.js';
 
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
-// Keys live in the database's Vault; only the server role can read them.
-const secret = async (name: string) => { const { data, error } = await db.rpc('cashout_secret', { secret_name: name }); if (error) throw error; return data as string; };
-let ready: Promise<string> | null = null;
+// Keys live in the database's Vault; only the server role can read them. The push keys are made here on first use,
+// so the private one never leaves the server.
+const secret = async (name: string) => { const { data, error } = await db.rpc('cashout_secret', { secret_name: name }); if (error) throw error; return data as string | null; };
+let ready: Promise<{ pub: string; cron: string | null }> | null = null;
 const setup = () => ready ??= (async () => {
-  webpush.setVapidDetails('mailto:alerts@cashout.app', await secret('cashout_vapid_public'), await secret('cashout_vapid_private'));
-  return await secret('cashout_cron');
+  let pub = await secret('cashout_vapid_public'), priv = await secret('cashout_vapid_private');
+  if (!pub || !priv) {
+    const k = webpush.generateVAPIDKeys();
+    const { error } = await db.rpc('cashout_set_keys', { pub: k.publicKey, priv: k.privateKey });
+    if (error) throw error;
+    pub = await secret('cashout_vapid_public'); priv = await secret('cashout_vapid_private');   // whoever stored first wins
+  }
+  webpush.setVapidDetails('mailto:alerts@cashout.app', pub!, priv!);
+  return { pub: pub!, cron: await secret('cashout_cron') };
 })();
-
+const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'apikey, content-type, authorization' };
 const localNow = (tz: string) => {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map(x => [x.type, x.value]));
   return { date: `${p.year}-${p.month}-${p.day}`, hour: +p.hour };
 };
 
 Deno.serve(async req => {
-  const cron = await setup();
-  if (!cron || req.headers.get('x-cron-secret') !== cron) return new Response('no', { status: 401 });
+  if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
+  const keys = await setup();
+  if (req.method === 'GET') return Response.json({ publicKey: keys.pub }, { headers: cors });   // the app asks for this to subscribe
+  if (!keys.cron || req.headers.get('x-cron-secret') !== keys.cron) return new Response('no', { status: 401 });
   const { data: subs, error } = await db.from('cashout_push').select('id,user_id,endpoint,p256dh,auth,tz');
   if (error) return new Response(error.message, { status: 500 });
   const byUser = new Map<string, any[]>();
