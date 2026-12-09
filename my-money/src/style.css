@@ -22,7 +22,7 @@
 }
 
 /* chart colors: light themes */
-:root,[data-theme="ledger"],[data-theme="typewriter"],[data-theme="porcelain"]{
+:root,[data-theme="ledger"],[data-theme="typewriter"],[data-theme="porcelain"],[data-theme="oldgold"],[data-theme="starcity"]{
   --c-groceries:#2F855A;--c-eating:#C0392B;--c-transport:#2B6CB0;--c-shopping:#B7791F;--c-fun:#6B46C1;--c-health:#B83280;--c-home:#2C5282;--c-other:#7A7468;
   --g-net:var(--gold);--g-tax:#2B6CB0;--g-retirement:#2F855A;--g-other:#7A7468;
   --t-pay:var(--gold);--t-extra:#0D9488;--t-bill:#2B6CB0;--t-card:#C0392B;--t-debt:#B7791F;--t-invest:#2F855A;
@@ -30,7 +30,7 @@
   --scrim:rgba(30,24,14,.4);color-scheme:light;
 }
 /* chart colors: dark themes */
-[data-theme="nightledger"],[data-theme="greenback"],[data-theme="midnight"]{
+[data-theme="nightledger"],[data-theme="greenback"],[data-theme="midnight"],[data-theme="goldblue"]{
   --c-groceries:#8BC59A;--c-eating:#F28B82;--c-transport:#7CC4E8;--c-shopping:#F2C46D;--c-fun:#B9A3F5;--c-health:#E8B4D6;--c-home:#6FA3F7;--c-other:#9A9282;
   --g-net:var(--gold);--g-tax:#7CC4E8;--g-retirement:#8BC59A;--g-other:#9A9282;
   --t-pay:var(--gold);--t-extra:#5EEAD4;--t-bill:#7CC4E8;--t-card:#F28B82;--t-debt:#F2C46D;--t-invest:#8BC59A;
@@ -92,6 +92,34 @@
   --hero-bg:linear-gradient(160deg,#4F46E5 0%,#3730A3 100%);--hero-ink:#FFFFFF;--hero-muted:#C7D2FE;--hero-num:#FFFFFF;--hero-chip:rgba(255,255,255,.12);--hero-line:rgba(255,255,255,.2);--hero-bad:#FECACA;
   --r-l:20px;--r-m:14px;--r-s:10px;--shadow:0 1px 2px rgba(15,23,42,.04),0 1px 3px rgba(15,23,42,.06);
 }
+/* WVU colors (brand.wvu.edu web values): Blue #002855, Gold #EAAA00, Star City, Safety Blue, Wild Flour, Old Gold, Sunset, Coal */
+/* Gold & Blue: WVU blue paper, gold numbers */
+[data-theme="goldblue"]{
+  --bg:#001A38;--card:#002855;--card2:#06336A;--line:rgba(157,218,230,.13);--line2:rgba(157,218,230,.26);
+  --ink:#F7F7F7;--ink2:#F2E6C2;--muted:#A6B6C8;--gold:#EAAA00;--on-gold:#002855;
+  --good:#9DDAE6;--bad:#F58672;--warn:#F7DD63;--stamp:#EAAA00;
+  --hero-bg:linear-gradient(160deg,#003570 0%,#002855 70%);--hero-ink:#F7F7F7;--hero-muted:#B4C3D6;--hero-num:#EAAA00;--hero-chip:rgba(0,16,40,.35);--hero-line:rgba(234,170,0,.3);--hero-bad:#F58672;
+  --r-l:6px;--r-m:6px;--r-s:4px;--shadow:none;--grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .6 0 0 0 0 .8 0 0 0 0 1 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+/* Old Gold: Wild Flour paper, WVU blue ink, old-gold rules */
+[data-theme="oldgold"]{
+  --bg:#EFE5CB;--card:#FBF6E8;--card2:#F2E6C2;--line:rgba(0,40,85,.11);--line2:rgba(0,40,85,.24);
+  --ink:#002855;--ink2:#1C2B39;--muted:#5E6B7A;--gold:#002855;--on-gold:#EAAA00;
+  --good:#2E6B4A;--bad:#B5432F;--warn:#7F6310;--stamp:#B5432F;
+  --hero-bg:#FFFCF2;--hero-ink:#002855;--hero-muted:#5E6B7A;--hero-num:#002855;--hero-chip:rgba(0,40,85,.045);--hero-line:rgba(127,99,16,.35);--hero-bad:#B5432F;
+  --r-l:6px;--r-m:6px;--r-s:4px;--shadow:0 1px 0 rgba(0,40,85,.06),0 8px 24px -16px rgba(0,40,85,.35);--grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .1 0 0 0 0 .2 0 0 0 .08 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+/* Star City: bright white, safety blue, a blue-and-gold front page */
+[data-theme="starcity"]{
+  --bg:#F3F5F8;--card:#FFFFFF;--card2:#EAF4F7;--line:rgba(28,43,57,.1);--line2:rgba(28,43,57,.2);
+  --ink:#1C2B39;--ink2:#2E3E4E;--muted:#5E6B7A;--gold:#0062A3;--on-gold:#FFFFFF;
+  --good:#1F7A55;--bad:#C2412D;--warn:#7F6310;--stamp:#C2412D;
+  --hero-bg:linear-gradient(160deg,#002855 0%,#0062A3 100%);--hero-ink:#FFFFFF;--hero-muted:#BFD9EE;--hero-num:#EAAA00;--hero-chip:rgba(255,255,255,.08);--hero-line:rgba(157,218,230,.3);--hero-bad:#FFB4A6;
+  --r-l:8px;--r-m:6px;--r-s:4px;--shadow:0 1px 2px rgba(28,43,57,.05),0 6px 20px -14px rgba(0,40,85,.35);
+}
+[data-theme="goldblue"] .hero{--gold:#EAAA00}
+[data-theme="starcity"] .hero{--gold:#EAAA00;--good:#9DDAE6}
+[data-theme="goldblue"],[data-theme="oldgold"],[data-theme="starcity"]{--t-pay:#C48F00}
 /* inside the hero, the accent has to read on the hero background */
 .hero{--t-pay:var(--hero-num)}
 [data-theme="midnight"] .hero{--gold:#7C8CFF}
@@ -637,8 +665,8 @@ html.paper .row-r b,html.paper .pie-row b{font-size:20px}
 html.paper .big-line b{font-size:30px}
 html.paper .ln b{font-size:19px}html.paper .ln.total b{font-size:24px}
 /* paper themes: the same eight slots in printer's inks instead of screen brights */
-[data-theme="ledger"],[data-theme="typewriter"]{--p1:#2B62A0;--p2:#B5532F;--p3:#008F82;--p4:#C28F2C;--p5:#8A3F86;--p6:#5F7F3A;--p7:#5555B5;--p8:#A23A3A}
-[data-theme="nightledger"],[data-theme="greenback"]{--p1:#6E9BD1;--p2:#D9784F;--p3:#4DB3A6;--p4:#D9AE55;--p5:#B57AB0;--p6:#8FAF62;--p7:#8C8CD9;--p8:#D46A6A}
+[data-theme="ledger"],[data-theme="typewriter"],[data-theme="oldgold"],[data-theme="starcity"]{--p1:#2B62A0;--p2:#B5532F;--p3:#008F82;--p4:#C28F2C;--p5:#8A3F86;--p6:#5F7F3A;--p7:#5555B5;--p8:#A23A3A}
+[data-theme="nightledger"],[data-theme="greenback"],[data-theme="goldblue"]{--p1:#6E9BD1;--p2:#D9784F;--p3:#4DB3A6;--p4:#D9AE55;--p5:#B57AB0;--p6:#8FAF62;--p7:#8C8CD9;--p8:#D46A6A}
 .pie-row b{font-family:var(--display);font-weight:var(--num-w);font-size:17px}
 
 /* ledger lines: label, dotted leader, amount */
@@ -714,3 +742,4 @@ html:not(.paper) .tk-seg{background:var(--hero-chip);border:1px solid var(--hero
 .bond.add{border-style:dashed;box-shadow:none;background:none;opacity:.8}
 .bond-plus{flex:none;width:62px;height:62px;display:grid;place-items:center;border:1px dashed var(--line2);border-radius:50%;font-family:var(--display);font-size:30px;color:var(--gold)}
 .bond.add .bond-n{color:var(--gold)}
+html.paper .tk-seg button[aria-pressed="true"]{color:var(--hero-ink)}
