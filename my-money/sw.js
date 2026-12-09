@@ -1,5 +1,5 @@
 // Offline cache for the app shell. Bump VERSION when you deploy changes.
-const VERSION = 'mymoney-v32';
+const VERSION = 'mymoney-v33';
 const ASSETS = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'favicon-32.png', 'fonts/instrument-serif.woff2', 'fonts/instrument-sans.woff2', 'fonts/plex-mono-500.woff2'];
 const OURS = k => k.startsWith('mymoney-') || k.startsWith('daybook-');
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())));

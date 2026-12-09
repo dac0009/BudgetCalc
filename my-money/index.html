@@ -32,7 +32,7 @@
 }
 
 /* chart colors: light themes */
-:root,[data-theme="ledger"],[data-theme="typewriter"],[data-theme="porcelain"]{
+:root,[data-theme="ledger"],[data-theme="typewriter"],[data-theme="porcelain"],[data-theme="oldgold"],[data-theme="starcity"]{
   --c-groceries:#2F855A;--c-eating:#C0392B;--c-transport:#2B6CB0;--c-shopping:#B7791F;--c-fun:#6B46C1;--c-health:#B83280;--c-home:#2C5282;--c-other:#7A7468;
   --g-net:var(--gold);--g-tax:#2B6CB0;--g-retirement:#2F855A;--g-other:#7A7468;
   --t-pay:var(--gold);--t-extra:#0D9488;--t-bill:#2B6CB0;--t-card:#C0392B;--t-debt:#B7791F;--t-invest:#2F855A;
@@ -40,7 +40,7 @@
   --scrim:rgba(30,24,14,.4);color-scheme:light;
 }
 /* chart colors: dark themes */
-[data-theme="nightledger"],[data-theme="greenback"],[data-theme="midnight"]{
+[data-theme="nightledger"],[data-theme="greenback"],[data-theme="midnight"],[data-theme="goldblue"]{
   --c-groceries:#8BC59A;--c-eating:#F28B82;--c-transport:#7CC4E8;--c-shopping:#F2C46D;--c-fun:#B9A3F5;--c-health:#E8B4D6;--c-home:#6FA3F7;--c-other:#9A9282;
   --g-net:var(--gold);--g-tax:#7CC4E8;--g-retirement:#8BC59A;--g-other:#9A9282;
   --t-pay:var(--gold);--t-extra:#5EEAD4;--t-bill:#7CC4E8;--t-card:#F28B82;--t-debt:#F2C46D;--t-invest:#8BC59A;
@@ -102,6 +102,34 @@
   --hero-bg:linear-gradient(160deg,#4F46E5 0%,#3730A3 100%);--hero-ink:#FFFFFF;--hero-muted:#C7D2FE;--hero-num:#FFFFFF;--hero-chip:rgba(255,255,255,.12);--hero-line:rgba(255,255,255,.2);--hero-bad:#FECACA;
   --r-l:20px;--r-m:14px;--r-s:10px;--shadow:0 1px 2px rgba(15,23,42,.04),0 1px 3px rgba(15,23,42,.06);
 }
+/* WVU colors (brand.wvu.edu web values): Blue #002855, Gold #EAAA00, Star City, Safety Blue, Wild Flour, Old Gold, Sunset, Coal */
+/* Gold & Blue: WVU blue paper, gold numbers */
+[data-theme="goldblue"]{
+  --bg:#001A38;--card:#002855;--card2:#06336A;--line:rgba(157,218,230,.13);--line2:rgba(157,218,230,.26);
+  --ink:#F7F7F7;--ink2:#F2E6C2;--muted:#A6B6C8;--gold:#EAAA00;--on-gold:#002855;
+  --good:#9DDAE6;--bad:#F58672;--warn:#F7DD63;--stamp:#EAAA00;
+  --hero-bg:linear-gradient(160deg,#003570 0%,#002855 70%);--hero-ink:#F7F7F7;--hero-muted:#B4C3D6;--hero-num:#EAAA00;--hero-chip:rgba(0,16,40,.35);--hero-line:rgba(234,170,0,.3);--hero-bad:#F58672;
+  --r-l:6px;--r-m:6px;--r-s:4px;--shadow:none;--grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .6 0 0 0 0 .8 0 0 0 0 1 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+/* Old Gold: Wild Flour paper, WVU blue ink, old-gold rules */
+[data-theme="oldgold"]{
+  --bg:#EFE5CB;--card:#FBF6E8;--card2:#F2E6C2;--line:rgba(0,40,85,.11);--line2:rgba(0,40,85,.24);
+  --ink:#002855;--ink2:#1C2B39;--muted:#5E6B7A;--gold:#002855;--on-gold:#EAAA00;
+  --good:#2E6B4A;--bad:#B5432F;--warn:#7F6310;--stamp:#B5432F;
+  --hero-bg:#FFFCF2;--hero-ink:#002855;--hero-muted:#5E6B7A;--hero-num:#002855;--hero-chip:rgba(0,40,85,.045);--hero-line:rgba(127,99,16,.35);--hero-bad:#B5432F;
+  --r-l:6px;--r-m:6px;--r-s:4px;--shadow:0 1px 0 rgba(0,40,85,.06),0 8px 24px -16px rgba(0,40,85,.35);--grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .1 0 0 0 0 .2 0 0 0 .08 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+/* Star City: bright white, safety blue, a blue-and-gold front page */
+[data-theme="starcity"]{
+  --bg:#F3F5F8;--card:#FFFFFF;--card2:#EAF4F7;--line:rgba(28,43,57,.1);--line2:rgba(28,43,57,.2);
+  --ink:#1C2B39;--ink2:#2E3E4E;--muted:#5E6B7A;--gold:#0062A3;--on-gold:#FFFFFF;
+  --good:#1F7A55;--bad:#C2412D;--warn:#7F6310;--stamp:#C2412D;
+  --hero-bg:linear-gradient(160deg,#002855 0%,#0062A3 100%);--hero-ink:#FFFFFF;--hero-muted:#BFD9EE;--hero-num:#EAAA00;--hero-chip:rgba(255,255,255,.08);--hero-line:rgba(157,218,230,.3);--hero-bad:#FFB4A6;
+  --r-l:8px;--r-m:6px;--r-s:4px;--shadow:0 1px 2px rgba(28,43,57,.05),0 6px 20px -14px rgba(0,40,85,.35);
+}
+[data-theme="goldblue"] .hero{--gold:#EAAA00}
+[data-theme="starcity"] .hero{--gold:#EAAA00;--good:#9DDAE6}
+[data-theme="goldblue"],[data-theme="oldgold"],[data-theme="starcity"]{--t-pay:#C48F00}
 /* inside the hero, the accent has to read on the hero background */
 .hero{--t-pay:var(--hero-num)}
 [data-theme="midnight"] .hero{--gold:#7C8CFF}
@@ -647,8 +675,8 @@ html.paper .row-r b,html.paper .pie-row b{font-size:20px}
 html.paper .big-line b{font-size:30px}
 html.paper .ln b{font-size:19px}html.paper .ln.total b{font-size:24px}
 /* paper themes: the same eight slots in printer's inks instead of screen brights */
-[data-theme="ledger"],[data-theme="typewriter"]{--p1:#2B62A0;--p2:#B5532F;--p3:#008F82;--p4:#C28F2C;--p5:#8A3F86;--p6:#5F7F3A;--p7:#5555B5;--p8:#A23A3A}
-[data-theme="nightledger"],[data-theme="greenback"]{--p1:#6E9BD1;--p2:#D9784F;--p3:#4DB3A6;--p4:#D9AE55;--p5:#B57AB0;--p6:#8FAF62;--p7:#8C8CD9;--p8:#D46A6A}
+[data-theme="ledger"],[data-theme="typewriter"],[data-theme="oldgold"],[data-theme="starcity"]{--p1:#2B62A0;--p2:#B5532F;--p3:#008F82;--p4:#C28F2C;--p5:#8A3F86;--p6:#5F7F3A;--p7:#5555B5;--p8:#A23A3A}
+[data-theme="nightledger"],[data-theme="greenback"],[data-theme="goldblue"]{--p1:#6E9BD1;--p2:#D9784F;--p3:#4DB3A6;--p4:#D9AE55;--p5:#B57AB0;--p6:#8FAF62;--p7:#8C8CD9;--p8:#D46A6A}
 .pie-row b{font-family:var(--display);font-weight:var(--num-w);font-size:17px}
 
 /* ledger lines: label, dotted leader, amount */
@@ -724,6 +752,7 @@ html:not(.paper) .tk-seg{background:var(--hero-chip);border:1px solid var(--hero
 .bond.add{border-style:dashed;box-shadow:none;background:none;opacity:.8}
 .bond-plus{flex:none;width:62px;height:62px;display:grid;place-items:center;border:1px dashed var(--line2);border-radius:50%;font-family:var(--display);font-size:30px;color:var(--gold)}
 .bond.add .bond-n{color:var(--gold)}
+html.paper .tk-seg button[aria-pressed="true"]{color:var(--hero-ink)}
 </style>
 </head>
 <body>
@@ -733,7 +762,7 @@ html:not(.paper) .tk-seg{background:var(--hero-chip);border:1px solid var(--hero
 <nav class="bnav" id="bnav" aria-label="Sections"></nav>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>
-const APP_VERSION = 'v32';
+const APP_VERSION = 'v33';
 /* ===== My Money engine: pure functions, no DOM. Dates are local 'YYYY-MM-DD' strings. ===== */
 const PAY_FREQ = {
   weekly:      { label: 'Weekly',                          perYear: 52 },
@@ -975,6 +1004,7 @@ function load(raw) {
   if (!raw.noBack) { foldPaidBack(st); st.noBack = true; }
   if (!raw.acctV2) { upgradeAccounts(st); st.acctV2 = true; }
   if (!raw.invV3) { ensureInvestments(st); st.invV3 = true; }
+  if (!raw.billV2) { for (const b of st.bills) if (b.varies === undefined) b.varies = b.cat === 'utilities' || VARIES_RE.test(String(b.name)); st.billV2 = true; }
   syncBuckets(st);
   if (!st.avgOver || +st.avgOver === 6) st.avgOver = 'all';   // every paycheck is the default (6 was the old one)
   if (!st.limits || typeof st.limits !== 'object') st.limits = {};
@@ -1054,7 +1084,7 @@ function deductionSummary(st) {
 /** Bills, debt payments and investment contributions (not ones taken from your paycheck before payday). */
 function scheduled(st) {
   return [
-    ...st.bills.map(b => ({ id: b.id, type: 'bill', name: b.name, amount: yourShare(b), freq: b.freq, due: b.due })),
+    ...st.bills.map(b => ({ id: b.id, type: 'bill', name: b.name, amount: billEstimate(b), freq: b.freq, due: b.due, varies: !!b.varies, src: b })),
     ...loans(st).map(d => ({ id: d.id, type: 'debt', name: d.name, amount: num(d.payment), freq: d.freq || 'monthly', due: d.due })),
     ...st.investments.filter(i => !i.payroll && num(i.contrib) > 0).map(i => ({ id: i.id, type: 'invest', name: i.name, amount: num(i.contrib), freq: i.freq || 'monthly', due: i.due })),
   ];
@@ -1068,6 +1098,34 @@ const loans = st => st.debts.filter(d => !isCard(d));
 const cards = st => st.debts.filter(isCard);
 /** What a purchase or bill really costs you: the amount minus what someone paid you back. */
 const yourShare = x => Math.max(0, num(x.amount) - num(x.back));
+/**
+ * Bills like water or electric change every time. Each time one comes in you enter what it actually was
+ * (saved against that due date); until then it's budgeted at the average of the last three (or your guess).
+ * Rent, insurance and subscriptions stay fixed. Loans live in debts and are always fixed.
+ */
+const VARIES_RE = /water|sewer|pseg|electric|power|energy|gas\b|utilit|heat|trash|internet|phone|cell/i;
+const billPaid = b => (Array.isArray(b.paid) ? b.paid : []).filter(p => validDate(p.for) && num(p.amount) >= 0).sort((a, c) => a.for < c.for ? -1 : a.for > c.for ? 1 : 0);
+function billEstimate(b) {
+  if (!b.varies) return yourShare(b);
+  const last = billPaid(b).slice(-3);
+  return last.length ? r2(sum(last, p => num(p.amount)) / last.length) : yourShare(b);
+}
+const billActual = (b, due) => b && b.varies ? billPaid(b).find(p => p.for === due) || null : null;
+/** Save what a changing bill actually was for one due date (replaces an earlier entry for the same date). */
+function setBillActual(b, due, amount, today) {
+  b.paid = billPaid(b).filter(p => p.for !== due).concat({ for: due, amount: r2(Math.max(0, num(amount))), at: today });
+  b.paid.sort((a, c) => a.for < c.for ? -1 : 1);
+  if (b.paid.length > 24) b.paid = b.paid.slice(-24);
+  return b;
+}
+/** The due date a changing bill is waiting on: the most recent one (up to 10 days back) that has no amount yet, else the next. */
+function billNeeds(b, today) {
+  if (!b.varies) return null;
+  const recent = repeats(b.freq, b.due, addDays(today, -10), addDays(today, 1)).filter(d => !billActual(b, d));
+  if (recent.length) return recent[recent.length - 1];
+  const next = repeats(b.freq, b.due, addDays(today, 1), addDays(today, 400))[0];
+  return next && !billActual(b, next) ? next : null;
+}
 const goalDone = g => num(g.target) > 0 && num(g.saved) >= num(g.target);
 
 /* ---------- the day-to-day number ---------- */
@@ -1160,7 +1218,10 @@ function events(st, from, to, b = null, today = from) {
   for (const p of info.list) if (p.date >= from && p.date < to) payday(p.date, { type: 'pay', name: p.note ? `Paycheck · ${p.note}` : 'Paycheck', amount: num(p.amount), actual: true });
   if (isSetUp(st)) for (const d of paydays(info, from, to)) if (!info.last || d > info.last) payday(d, { type: 'pay', name: 'Expected paycheck', amount: info.amount, expected: true });
   for (const i of extraBetween(st, from, to)) add(i.date, { type: 'extra', name: [i.from, i.name].filter(Boolean).join(' · ') || 'Extra income', amount: num(i.amount), id: i.id });
-  for (const item of scheduled(st)) for (const d of repeats(item.freq, item.due, from, to)) add(d, { type: item.type, name: item.name, amount: -item.amount, id: item.id });
+  for (const item of scheduled(st)) for (const d of repeats(item.freq, item.due, from, to)) {
+    const act = item.varies ? billActual(item.src, d) : null;
+    add(d, { type: item.type, name: item.name, amount: -(act ? num(act.amount) : item.amount), id: item.id, est: !!item.varies && !act });
+  }
   for (const c of cards(st)) {
     const due = num(c.owed) > 0 && repeats('monthly', c.due, today, addDays(today, 40))[0];
     if (due && due >= from && due < to) add(due, { type: 'card', name: `${c.name} due`, amount: -num(c.owed), id: c.id, info: true });
@@ -1718,7 +1779,7 @@ function alertsNow(st, today) {
     for (const [d, list] of Object.entries(ev)) for (const e of list) {
       if (!['bill', 'card', 'debt', 'invest'].includes(e.type) || !a[e.type]) continue;
       const n = daysBetween(today, d), when = n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`;
-      out.push({ key: `due:${e.type}:${e.id}:${d}`, kind: e.type, date: d, title: `${String(e.name).replace(/ due$/, '')} is due ${when}`, body: `${money(Math.abs(e.amount))}${e.type === 'card' ? ' on the card' : ''}` });
+      out.push({ key: `due:${e.type}:${e.id}:${d}`, kind: e.type, date: d, title: `${String(e.name).replace(/ due$/, '')} is due ${when}`, body: `${e.est ? 'About ' : ''}${money(Math.abs(e.amount))}${e.type === 'card' ? ' on the card' : ''}${e.est ? '. Enter the real amount when the bill comes.' : ''}` });
     }
   }
   if (a.payday && isSetUp(st)) {
@@ -1752,7 +1813,7 @@ function mergeStates(base, loc, rem, localWins) {
 
 function money(n, dp) { const neg = n < 0; const v = Math.abs(n); const s = v.toLocaleString('en-US', { minimumFractionDigits: dp ?? (v % 1 && v < 10000 ? 2 : 0), maximumFractionDigits: dp ?? (v < 10000 ? 2 : 0) }); return (neg ? '−$' : '$') + s; }
 
-if (typeof module !== 'undefined') module.exports = { ALERT_DEFAULTS, ALERT_DUE, alertPrefs, alertsNow, starterAccounts, monthPicture, yearAhead, allBuckets, bucketPlan, growthPath, recommendations, CHECKING_ID, OTHER_VIA, spendPlaces, defaultVia, applySpend, updateSpend, cardPurchases, INVESTMENTS, defaultInvestments, ensureInvestments, setBalance, GOAL_CATS, spendingPace, goalMoney, goalSaved, emergencyTarget, planGoals, applyContributions, growthOf, projectInvestments, invSeries, ACCOUNTS, defaultAccounts, upgradeAccounts, hasBuckets, syncBuckets, payPlaces, defaultPayFrom, addToBalance, payCard, recordBalance, investHistory, foldPaidBack, extraBetween, collapseDeductions, TAX_ID, PEN_ID, LEGACY_DEDUCTIONS, parseQuick, guessCat, regulars, burnDown, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
+if (typeof module !== 'undefined') module.exports = { billEstimate, billActual, billPaid, setBillActual, billNeeds, ALERT_DEFAULTS, ALERT_DUE, alertPrefs, alertsNow, starterAccounts, monthPicture, yearAhead, allBuckets, bucketPlan, growthPath, recommendations, CHECKING_ID, OTHER_VIA, spendPlaces, defaultVia, applySpend, updateSpend, cardPurchases, INVESTMENTS, defaultInvestments, ensureInvestments, setBalance, GOAL_CATS, spendingPace, goalMoney, goalSaved, emergencyTarget, planGoals, applyContributions, growthOf, projectInvestments, invSeries, ACCOUNTS, defaultAccounts, upgradeAccounts, hasBuckets, syncBuckets, payPlaces, defaultPayFrom, addToBalance, payCard, recordBalance, investHistory, foldPaidBack, extraBetween, collapseDeductions, TAX_ID, PEN_ID, LEGACY_DEDUCTIONS, parseQuick, guessCat, regulars, burnDown, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
 
 </script>
 <script>
@@ -2288,8 +2349,8 @@ function vBills() {
   for (const x of S.bills) byCat[x.cat] = (byCat[x.cat] || 0) + monthlyOf({ amount: yourShare(x), freq: x.freq });
   const byNext = list => list.slice().sort((a, c) => (nextDate(a, T) || '9') < (nextDate(c, T) || '9') ? -1 : 1);
   h += card('Bills', `${S.bills.length ? `<p class="big-line"><b>${M0(b ? b.monthly.bills : Object.values(byCat).reduce((a, c) => a + c, 0))}</b> <span class="muted">a month${b ? ` · ${M0(b.perCheck.bills)} per paycheck` : ''}</span></p>` : ''}
-    ${byNext(S.bills).map(x => { const n = nextDate(x, T); const soon = n ? daysBetween(T, n) : 99;
-      return row(`data-edit="bill" data-id="${x.id}"`, esc(x.name), `${n ? `${soon === 0 ? 'Due today' : soon === 1 ? 'Due tomorrow' : soon <= 7 ? `Due in ${soon} days` : fmt(n, { weekday: 'short' })} · ` : ''}${FREQ[x.freq]?.label || ''}`, M(yourShare(x)), '', calPage(n, soon <= 3)); }).join('') || '<p class="hint">No bills yet.</p>'}`, addBtn('addBill'));
+    ${byNext(S.bills).map(billRow).join('') || '<p class="hint">No bills yet.</p>'}
+    ${S.bills.some(x => x.varies) ? '<p class="hint">Bills marked “changes” are budgeted at the average of the last three amounts you entered. Tap <b>Enter</b> when one comes in.</p>' : ''}`, addBtn('addBill'));
   const s = debtSummary(S, T);
   const cardRows = cards(S).map(c => {
     const owed = +c.owed || 0, d = owed > 0 && validDate(c.due) ? nextDate({ freq: 'monthly', due: c.due }, T) : null;
@@ -2302,6 +2363,25 @@ function vBills() {
   const loanRows = loans(S).map(d => row(`data-edit="debt" data-id="${d.id}"`, esc(d.name), payoffText(d), M(+d.owed || 0), `${M0(+d.payment || 0)}/${(FREQ[d.freq || 'monthly']?.label || 'mo').toLowerCase().replace('every 2 weeks', '2 wk')}`)).join('');
   h += card('Loans', `${loans(S).length ? `<p class="big-line"><b>${M0(s.owed)}</b> <span class="muted">owed</span></p>` : ''}${loanRows || '<p class="hint">Student, car or personal loans: balance, payment and rate.</p>'}`, addBtn('addLoan', 'Loan'));
   return h;
+}
+function billRow(x) {
+  const n = nextDate(x, T), soon = n ? daysBetween(T, n) : 99, when = n ? `${soon === 0 ? 'Due today' : soon === 1 ? 'Due tomorrow' : soon <= 7 ? `Due in ${soon} days` : fmt(n, { weekday: 'short' })} · ` : '';
+  if (!x.varies) return row(`data-edit="bill" data-id="${x.id}"`, esc(x.name), `${when}${FREQ[x.freq]?.label || ''}`, M(yourShare(x)), 'fixed', calPage(n, soon <= 3));
+  const need = billNeeds(x, T), act = n ? billActual(x, n) : null, last = billPaid(x).slice(-1)[0];
+  const value = act ? M(+act.amount) : `≈ ${M0(billEstimate(x))}`, note = act ? 'entered' : last ? `last ${M0(+last.amount)}` : 'changes';
+  return `<div class="pay-row">${row(`data-edit="bill" data-id="${x.id}"`, esc(x.name), `${when}${FREQ[x.freq]?.label || ''}`, value, note, calPage(n, soon <= 3))}${need ? `<button class="btn-gold sm" data-act="billAmount" data-id="${x.id}" data-v="${need}">Enter</button>` : ''}</div>`;
+}
+/** Enter what a changing bill actually came to for one due date. */
+function billAmountSheet(id, due) {
+  const b = S.bills.find(x => x.id === id); if (!b) return;
+  const d = validDate(due) ? due : billNeeds(b, T) || nextDate(b, T), had = billActual(b, d), hist = billPaid(b).slice(-3).reverse();
+  sheet({ title: `${esc(b.name)} bill`, action: 'Save', body: `<p class="sheet-msg">What did the ${esc(b.name)} bill due <b>${dayName(d)}</b> come to?${hist.length ? ` Last ${hist.length === 1 ? 'one' : hist.length}: ${hist.map(p => M0(+p.amount)).join(' · ')}.` : ''}</p>
+    <div class="fields">${moneyField('amount', 'Amount', had ? had.amount : '', true)}</div>`,
+    onOpen: f => focusIn(f, '[name=amount]'),
+    onSave: f => {
+      const v = parseFloat(f.elements.amount.value); if (!(v >= 0)) { toast('Enter the amount'); return false; }
+      setBillActual(b, d, v, T); persist(); render(); toast(`${b.name}: ${M(v)} saved · now budgeting about ${M0(billEstimate(b))}`);
+    } });
 }
 function payoffText(d) {
   if (!(+d.owed > 0)) return '<span class="good">Paid off</span>';
@@ -2324,7 +2404,7 @@ function vCalendar() {
     `<div class="cal">${grid}</div>
     <p class="hint">${!fc ? 'Add paychecks to see paydays.' : !fc.updated ? 'Set your checking balance on Stash to see where it’s headed.' : `Lowest checking (90 days): <b class="${fc.low.bal < buf ? 'neg' : ''}">${M0(fc.low.bal)}</b> on ${shortDate(fc.low.date)}${fc.low.bal < buf ? ` · under your ${M0(buf)} minimum` : ''}`}</p>
     <div class="day-head"><span>${S.calDay === T ? 'Today' : fmt(S.calDay, { weekday: 'long', month: 'short', day: 'numeric' })}</span><span>${bal !== undefined ? `checking ${S.calDay > T ? '≈' : ''}${M0(bal)}` : ''}</span></div>
-    ${evs.map(e => `<div class="row static"><i class="dot" style="--c:var(--t-${e.type})"></i><span class="row-main"><span class="row-t">${esc(e.name)}</span><span class="row-s">${TYPE_LABEL[e.type]}${e.info ? ' · already counted as spending' : ''}</span></span><span class="row-r"><b class="${e.amount > 0 ? 'good' : ''}">${e.amount > 0 ? '+' : '−'}${M(Math.abs(e.amount))}</b></span></div>`).join('')}
+    ${evs.map(e => `<div class="row static"><i class="dot" style="--c:var(--t-${e.type})"></i><span class="row-main"><span class="row-t">${esc(e.name)}</span><span class="row-s">${TYPE_LABEL[e.type]}${e.info ? ' · already counted as spending' : ''}</span></span><span class="row-r"><b class="${e.amount > 0 ? 'good' : ''}">${e.amount > 0 ? '+' : e.est ? '≈ −' : '−'}${M(Math.abs(e.amount))}</b></span></div>`).join('')}
     ${purchases.map(spendRow).join('')}${!evs.length && !purchases.length ? '<p class="hint">Nothing this day.</p>' : ''}`,
     `<button class="btn-ghost" data-act="calToday">Today</button>`, 'cal-card');
 }
@@ -2541,11 +2621,14 @@ const THEMES = {
   nightledger: { label: 'Night Ledger', note: 'The ledger by lamplight',        sw: ['#13110D', '#1C1914', '#D9A441'], font: "'Instrument Serif',Georgia,serif", paper: true },
   greenback:   { label: 'Greenback',    note: 'Banknote green and gold',        sw: ['#0D2219', '#122D21', '#D8BE72'], font: "'DM Serif Display',Georgia,serif", paper: true },
   typewriter:  { label: 'Typewriter',   note: 'Blue ink on white bond',         sw: ['#F2EFE6', '#FFFEF9', '#2343A0'], font: "'Courier Prime',monospace", paper: true },
+  goldblue:    { label: 'Gold & Blue',  note: 'WVU blue with gold numbers',     sw: ['#001A38', '#002855', '#EAAA00'], font: "'Instrument Serif',Georgia,serif", paper: true },
+  oldgold:     { label: 'Old Gold',     note: 'Wild Flour paper, WVU blue ink', sw: ['#EFE5CB', '#FBF6E8', '#002855'], font: "'Instrument Serif',Georgia,serif", paper: true },
+  starcity:    { label: 'Star City',    note: 'White, Safety Blue and gold',    sw: ['#F3F5F8', '#002855', '#EAAA00'], font: "'Instrument Serif',Georgia,serif", paper: true },
   midnight:    { label: 'Midnight',     note: 'Modern dark, indigo',            sw: ['#0B0E14', '#161B26', '#7C8CFF'], font: 'system-ui,sans-serif' },
   porcelain:   { label: 'Porcelain',    note: 'Modern bright white',            sw: ['#F5F6F8', '#FFFFFF', '#4F46E5'], font: 'system-ui,sans-serif' },
 };
 // CashOut starts everyone on Ledger once; after that, whatever they pick sticks. Retired themes map to their closest.
-const OLD_THEMES = { dark: 'nightledger', light: 'ledger', graphite: 'nightledger', navy: 'greenback', sand: 'ledger', mono: 'typewriter' };
+const OLD_THEMES = { dark: 'nightledger', light: 'ledger', graphite: 'nightledger', navy: 'goldblue', sand: 'ledger', mono: 'typewriter' };
 const LOOK_KEY = 'cashout-theme';
 let theme = ls.get(LOOK_KEY) || 'ledger';
 theme = OLD_THEMES[theme] || theme;
@@ -2665,7 +2748,8 @@ const isRecurring = i => i.recurring !== undefined ? !!i.recurring : +i.contrib 
 const LOAN_KINDS = Object.fromEntries(Object.entries(DEBT_KINDS).filter(([k]) => k !== 'card'));
 const INV_KINDS = Object.fromEntries(Object.entries(INVEST_KINDS).filter(([k]) => k !== 'pension'));
 const SCHEMA = {
-  bill: { list: () => S.bills, title: 'Bill', fields: () => [['amount', 'money', 'Amount'], ['name', 'text', 'Name'], ['due', 'date', 'Next due'], ['freq', 'select', 'How often', FREQ], ['cat', 'select', 'Category', BILL_CATS]] },
+  bill: { list: () => S.bills, title: 'Bill', rerender: 'varies',
+    fields: b => [['varies', 'check', 'The amount changes each time (water, electric, gas)'], ['amount', 'money', b.varies ? (billPaid(b).length ? 'Your guess (used until you enter real amounts)' : 'About how much') : 'Amount'], ['name', 'text', 'Name'], ['due', 'date', 'Next due'], ['freq', 'select', 'How often', FREQ], ['cat', 'select', 'Category', BILL_CATS]] },
   debt: { list: () => S.debts, title: d => isCard(d) ? 'Credit card' : 'Loan', rerender: 'kind',
     fields: d => isCard(d) ? [['owed', 'money', 'Owed now'], ['due', 'date', 'Next due date'], ['name', 'text', 'Name'], ['kind', 'select', 'Kind', DEBT_KINDS]]
       : [['owed', 'money', 'Still owe'], ['payment', 'money', 'Payment'], ['name', 'text', 'Name'], ['due', 'date', 'Next due'], ['freq', 'select', 'How often', FREQ], ['apr', 'pct', 'Interest rate %'], ['kind', 'select', 'Kind', DEBT_KINDS]] },
@@ -2732,7 +2816,7 @@ function editItem(kind, id, fresh) {
   });
 }
 const NEW = {
-  addBill: () => ['bill', { id: uid(), name: '', amount: 0, freq: 'monthly', due: addDays(T, 7), cat: 'other' }],
+  addBill: () => ['bill', { id: uid(), name: '', amount: 0, freq: 'monthly', due: addDays(T, 7), cat: 'utilities', varies: true }],
   addCard: () => ['debt', { id: uid(), name: '', kind: 'card', owed: 0, due: addDays(T, 20) }],
   addLoan: () => ['debt', { id: uid(), name: '', kind: 'student', owed: 0, apr: 0, payment: 0, freq: 'monthly', due: addDays(T, 20) }],
   addInv: () => ['inv', { id: uid(), name: '', kind: 'brokerage', balance: 0, recurring: false, contrib: 0, freq: 'monthly', due: addDays(T, 14), payroll: false, updatedAt: 0, growth: 6, contribThrough: T }],
@@ -2966,6 +3050,7 @@ document.addEventListener('click', async ev => {
       return;
     }
     case 'payCard': payCardSheet(id); return;
+    case 'billAmount': billAmountSheet(id, v); return;
     case 'aheadYears': S.aheadYears = +v; persist(false); render(); return;
     case 'addBucketAhead': { const a = S.accounts.find(x => x.id === 'acct-ally') || S.accounts.find(x => Array.isArray(x.buckets)); if (a) editBucket(a.id, null); return; }
     case 'addBucket': editBucket(id, null); return;

@@ -239,6 +239,7 @@ function load(raw) {
   if (!raw.noBack) { foldPaidBack(st); st.noBack = true; }
   if (!raw.acctV2) { upgradeAccounts(st); st.acctV2 = true; }
   if (!raw.invV3) { ensureInvestments(st); st.invV3 = true; }
+  if (!raw.billV2) { for (const b of st.bills) if (b.varies === undefined) b.varies = b.cat === 'utilities' || VARIES_RE.test(String(b.name)); st.billV2 = true; }
   syncBuckets(st);
   if (!st.avgOver || +st.avgOver === 6) st.avgOver = 'all';   // every paycheck is the default (6 was the old one)
   if (!st.limits || typeof st.limits !== 'object') st.limits = {};
@@ -318,7 +319,7 @@ function deductionSummary(st) {
 /** Bills, debt payments and investment contributions (not ones taken from your paycheck before payday). */
 function scheduled(st) {
   return [
-    ...st.bills.map(b => ({ id: b.id, type: 'bill', name: b.name, amount: yourShare(b), freq: b.freq, due: b.due })),
+    ...st.bills.map(b => ({ id: b.id, type: 'bill', name: b.name, amount: billEstimate(b), freq: b.freq, due: b.due, varies: !!b.varies, src: b })),
     ...loans(st).map(d => ({ id: d.id, type: 'debt', name: d.name, amount: num(d.payment), freq: d.freq || 'monthly', due: d.due })),
     ...st.investments.filter(i => !i.payroll && num(i.contrib) > 0).map(i => ({ id: i.id, type: 'invest', name: i.name, amount: num(i.contrib), freq: i.freq || 'monthly', due: i.due })),
   ];
@@ -332,6 +333,34 @@ const loans = st => st.debts.filter(d => !isCard(d));
 const cards = st => st.debts.filter(isCard);
 /** What a purchase or bill really costs you: the amount minus what someone paid you back. */
 const yourShare = x => Math.max(0, num(x.amount) - num(x.back));
+/**
+ * Bills like water or electric change every time. Each time one comes in you enter what it actually was
+ * (saved against that due date); until then it's budgeted at the average of the last three (or your guess).
+ * Rent, insurance and subscriptions stay fixed. Loans live in debts and are always fixed.
+ */
+const VARIES_RE = /water|sewer|pseg|electric|power|energy|gas\b|utilit|heat|trash|internet|phone|cell/i;
+const billPaid = b => (Array.isArray(b.paid) ? b.paid : []).filter(p => validDate(p.for) && num(p.amount) >= 0).sort((a, c) => a.for < c.for ? -1 : a.for > c.for ? 1 : 0);
+function billEstimate(b) {
+  if (!b.varies) return yourShare(b);
+  const last = billPaid(b).slice(-3);
+  return last.length ? r2(sum(last, p => num(p.amount)) / last.length) : yourShare(b);
+}
+const billActual = (b, due) => b && b.varies ? billPaid(b).find(p => p.for === due) || null : null;
+/** Save what a changing bill actually was for one due date (replaces an earlier entry for the same date). */
+function setBillActual(b, due, amount, today) {
+  b.paid = billPaid(b).filter(p => p.for !== due).concat({ for: due, amount: r2(Math.max(0, num(amount))), at: today });
+  b.paid.sort((a, c) => a.for < c.for ? -1 : 1);
+  if (b.paid.length > 24) b.paid = b.paid.slice(-24);
+  return b;
+}
+/** The due date a changing bill is waiting on: the most recent one (up to 10 days back) that has no amount yet, else the next. */
+function billNeeds(b, today) {
+  if (!b.varies) return null;
+  const recent = repeats(b.freq, b.due, addDays(today, -10), addDays(today, 1)).filter(d => !billActual(b, d));
+  if (recent.length) return recent[recent.length - 1];
+  const next = repeats(b.freq, b.due, addDays(today, 1), addDays(today, 400))[0];
+  return next && !billActual(b, next) ? next : null;
+}
 const goalDone = g => num(g.target) > 0 && num(g.saved) >= num(g.target);
 
 /* ---------- the day-to-day number ---------- */
@@ -424,7 +453,10 @@ function events(st, from, to, b = null, today = from) {
   for (const p of info.list) if (p.date >= from && p.date < to) payday(p.date, { type: 'pay', name: p.note ? `Paycheck · ${p.note}` : 'Paycheck', amount: num(p.amount), actual: true });
   if (isSetUp(st)) for (const d of paydays(info, from, to)) if (!info.last || d > info.last) payday(d, { type: 'pay', name: 'Expected paycheck', amount: info.amount, expected: true });
   for (const i of extraBetween(st, from, to)) add(i.date, { type: 'extra', name: [i.from, i.name].filter(Boolean).join(' · ') || 'Extra income', amount: num(i.amount), id: i.id });
-  for (const item of scheduled(st)) for (const d of repeats(item.freq, item.due, from, to)) add(d, { type: item.type, name: item.name, amount: -item.amount, id: item.id });
+  for (const item of scheduled(st)) for (const d of repeats(item.freq, item.due, from, to)) {
+    const act = item.varies ? billActual(item.src, d) : null;
+    add(d, { type: item.type, name: item.name, amount: -(act ? num(act.amount) : item.amount), id: item.id, est: !!item.varies && !act });
+  }
   for (const c of cards(st)) {
     const due = num(c.owed) > 0 && repeats('monthly', c.due, today, addDays(today, 40))[0];
     if (due && due >= from && due < to) add(due, { type: 'card', name: `${c.name} due`, amount: -num(c.owed), id: c.id, info: true });
@@ -982,7 +1014,7 @@ function alertsNow(st, today) {
     for (const [d, list] of Object.entries(ev)) for (const e of list) {
       if (!['bill', 'card', 'debt', 'invest'].includes(e.type) || !a[e.type]) continue;
       const n = daysBetween(today, d), when = n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`;
-      out.push({ key: `due:${e.type}:${e.id}:${d}`, kind: e.type, date: d, title: `${String(e.name).replace(/ due$/, '')} is due ${when}`, body: `${money(Math.abs(e.amount))}${e.type === 'card' ? ' on the card' : ''}` });
+      out.push({ key: `due:${e.type}:${e.id}:${d}`, kind: e.type, date: d, title: `${String(e.name).replace(/ due$/, '')} is due ${when}`, body: `${e.est ? 'About ' : ''}${money(Math.abs(e.amount))}${e.type === 'card' ? ' on the card' : ''}${e.est ? '. Enter the real amount when the bill comes.' : ''}` });
     }
   }
   if (a.payday && isSetUp(st)) {
@@ -1016,4 +1048,4 @@ function mergeStates(base, loc, rem, localWins) {
 
 function money(n, dp) { const neg = n < 0; const v = Math.abs(n); const s = v.toLocaleString('en-US', { minimumFractionDigits: dp ?? (v % 1 && v < 10000 ? 2 : 0), maximumFractionDigits: dp ?? (v < 10000 ? 2 : 0) }); return (neg ? '−$' : '$') + s; }
 
-if (typeof module !== 'undefined') module.exports = { ALERT_DEFAULTS, ALERT_DUE, alertPrefs, alertsNow, starterAccounts, monthPicture, yearAhead, allBuckets, bucketPlan, growthPath, recommendations, CHECKING_ID, OTHER_VIA, spendPlaces, defaultVia, applySpend, updateSpend, cardPurchases, INVESTMENTS, defaultInvestments, ensureInvestments, setBalance, GOAL_CATS, spendingPace, goalMoney, goalSaved, emergencyTarget, planGoals, applyContributions, growthOf, projectInvestments, invSeries, ACCOUNTS, defaultAccounts, upgradeAccounts, hasBuckets, syncBuckets, payPlaces, defaultPayFrom, addToBalance, payCard, recordBalance, investHistory, foldPaidBack, extraBetween, collapseDeductions, TAX_ID, PEN_ID, LEGACY_DEDUCTIONS, parseQuick, guessCat, regulars, burnDown, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
+if (typeof module !== 'undefined') module.exports = { billEstimate, billActual, billPaid, setBillActual, billNeeds, ALERT_DEFAULTS, ALERT_DUE, alertPrefs, alertsNow, starterAccounts, monthPicture, yearAhead, allBuckets, bucketPlan, growthPath, recommendations, CHECKING_ID, OTHER_VIA, spendPlaces, defaultVia, applySpend, updateSpend, cardPurchases, INVESTMENTS, defaultInvestments, ensureInvestments, setBalance, GOAL_CATS, spendingPace, goalMoney, goalSaved, emergencyTarget, planGoals, applyContributions, growthOf, projectInvestments, invSeries, ACCOUNTS, defaultAccounts, upgradeAccounts, hasBuckets, syncBuckets, payPlaces, defaultPayFrom, addToBalance, payCard, recordBalance, investHistory, foldPaidBack, extraBetween, collapseDeductions, TAX_ID, PEN_ID, LEGACY_DEDUCTIONS, parseQuick, guessCat, regulars, burnDown, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };

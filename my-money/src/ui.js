@@ -530,8 +530,8 @@ function vBills() {
   for (const x of S.bills) byCat[x.cat] = (byCat[x.cat] || 0) + monthlyOf({ amount: yourShare(x), freq: x.freq });
   const byNext = list => list.slice().sort((a, c) => (nextDate(a, T) || '9') < (nextDate(c, T) || '9') ? -1 : 1);
   h += card('Bills', `${S.bills.length ? `<p class="big-line"><b>${M0(b ? b.monthly.bills : Object.values(byCat).reduce((a, c) => a + c, 0))}</b> <span class="muted">a month${b ? ` · ${M0(b.perCheck.bills)} per paycheck` : ''}</span></p>` : ''}
-    ${byNext(S.bills).map(x => { const n = nextDate(x, T); const soon = n ? daysBetween(T, n) : 99;
-      return row(`data-edit="bill" data-id="${x.id}"`, esc(x.name), `${n ? `${soon === 0 ? 'Due today' : soon === 1 ? 'Due tomorrow' : soon <= 7 ? `Due in ${soon} days` : fmt(n, { weekday: 'short' })} · ` : ''}${FREQ[x.freq]?.label || ''}`, M(yourShare(x)), '', calPage(n, soon <= 3)); }).join('') || '<p class="hint">No bills yet.</p>'}`, addBtn('addBill'));
+    ${byNext(S.bills).map(billRow).join('') || '<p class="hint">No bills yet.</p>'}
+    ${S.bills.some(x => x.varies) ? '<p class="hint">Bills marked “changes” are budgeted at the average of the last three amounts you entered. Tap <b>Enter</b> when one comes in.</p>' : ''}`, addBtn('addBill'));
   const s = debtSummary(S, T);
   const cardRows = cards(S).map(c => {
     const owed = +c.owed || 0, d = owed > 0 && validDate(c.due) ? nextDate({ freq: 'monthly', due: c.due }, T) : null;
@@ -544,6 +544,25 @@ function vBills() {
   const loanRows = loans(S).map(d => row(`data-edit="debt" data-id="${d.id}"`, esc(d.name), payoffText(d), M(+d.owed || 0), `${M0(+d.payment || 0)}/${(FREQ[d.freq || 'monthly']?.label || 'mo').toLowerCase().replace('every 2 weeks', '2 wk')}`)).join('');
   h += card('Loans', `${loans(S).length ? `<p class="big-line"><b>${M0(s.owed)}</b> <span class="muted">owed</span></p>` : ''}${loanRows || '<p class="hint">Student, car or personal loans: balance, payment and rate.</p>'}`, addBtn('addLoan', 'Loan'));
   return h;
+}
+function billRow(x) {
+  const n = nextDate(x, T), soon = n ? daysBetween(T, n) : 99, when = n ? `${soon === 0 ? 'Due today' : soon === 1 ? 'Due tomorrow' : soon <= 7 ? `Due in ${soon} days` : fmt(n, { weekday: 'short' })} · ` : '';
+  if (!x.varies) return row(`data-edit="bill" data-id="${x.id}"`, esc(x.name), `${when}${FREQ[x.freq]?.label || ''}`, M(yourShare(x)), 'fixed', calPage(n, soon <= 3));
+  const need = billNeeds(x, T), act = n ? billActual(x, n) : null, last = billPaid(x).slice(-1)[0];
+  const value = act ? M(+act.amount) : `≈ ${M0(billEstimate(x))}`, note = act ? 'entered' : last ? `last ${M0(+last.amount)}` : 'changes';
+  return `<div class="pay-row">${row(`data-edit="bill" data-id="${x.id}"`, esc(x.name), `${when}${FREQ[x.freq]?.label || ''}`, value, note, calPage(n, soon <= 3))}${need ? `<button class="btn-gold sm" data-act="billAmount" data-id="${x.id}" data-v="${need}">Enter</button>` : ''}</div>`;
+}
+/** Enter what a changing bill actually came to for one due date. */
+function billAmountSheet(id, due) {
+  const b = S.bills.find(x => x.id === id); if (!b) return;
+  const d = validDate(due) ? due : billNeeds(b, T) || nextDate(b, T), had = billActual(b, d), hist = billPaid(b).slice(-3).reverse();
+  sheet({ title: `${esc(b.name)} bill`, action: 'Save', body: `<p class="sheet-msg">What did the ${esc(b.name)} bill due <b>${dayName(d)}</b> come to?${hist.length ? ` Last ${hist.length === 1 ? 'one' : hist.length}: ${hist.map(p => M0(+p.amount)).join(' · ')}.` : ''}</p>
+    <div class="fields">${moneyField('amount', 'Amount', had ? had.amount : '', true)}</div>`,
+    onOpen: f => focusIn(f, '[name=amount]'),
+    onSave: f => {
+      const v = parseFloat(f.elements.amount.value); if (!(v >= 0)) { toast('Enter the amount'); return false; }
+      setBillActual(b, d, v, T); persist(); render(); toast(`${b.name}: ${M(v)} saved · now budgeting about ${M0(billEstimate(b))}`);
+    } });
 }
 function payoffText(d) {
   if (!(+d.owed > 0)) return '<span class="good">Paid off</span>';
@@ -566,7 +585,7 @@ function vCalendar() {
     `<div class="cal">${grid}</div>
     <p class="hint">${!fc ? 'Add paychecks to see paydays.' : !fc.updated ? 'Set your checking balance on Stash to see where it’s headed.' : `Lowest checking (90 days): <b class="${fc.low.bal < buf ? 'neg' : ''}">${M0(fc.low.bal)}</b> on ${shortDate(fc.low.date)}${fc.low.bal < buf ? ` · under your ${M0(buf)} minimum` : ''}`}</p>
     <div class="day-head"><span>${S.calDay === T ? 'Today' : fmt(S.calDay, { weekday: 'long', month: 'short', day: 'numeric' })}</span><span>${bal !== undefined ? `checking ${S.calDay > T ? '≈' : ''}${M0(bal)}` : ''}</span></div>
-    ${evs.map(e => `<div class="row static"><i class="dot" style="--c:var(--t-${e.type})"></i><span class="row-main"><span class="row-t">${esc(e.name)}</span><span class="row-s">${TYPE_LABEL[e.type]}${e.info ? ' · already counted as spending' : ''}</span></span><span class="row-r"><b class="${e.amount > 0 ? 'good' : ''}">${e.amount > 0 ? '+' : '−'}${M(Math.abs(e.amount))}</b></span></div>`).join('')}
+    ${evs.map(e => `<div class="row static"><i class="dot" style="--c:var(--t-${e.type})"></i><span class="row-main"><span class="row-t">${esc(e.name)}</span><span class="row-s">${TYPE_LABEL[e.type]}${e.info ? ' · already counted as spending' : ''}</span></span><span class="row-r"><b class="${e.amount > 0 ? 'good' : ''}">${e.amount > 0 ? '+' : e.est ? '≈ −' : '−'}${M(Math.abs(e.amount))}</b></span></div>`).join('')}
     ${purchases.map(spendRow).join('')}${!evs.length && !purchases.length ? '<p class="hint">Nothing this day.</p>' : ''}`,
     `<button class="btn-ghost" data-act="calToday">Today</button>`, 'cal-card');
 }
@@ -783,11 +802,14 @@ const THEMES = {
   nightledger: { label: 'Night Ledger', note: 'The ledger by lamplight',        sw: ['#13110D', '#1C1914', '#D9A441'], font: "'Instrument Serif',Georgia,serif", paper: true },
   greenback:   { label: 'Greenback',    note: 'Banknote green and gold',        sw: ['#0D2219', '#122D21', '#D8BE72'], font: "'DM Serif Display',Georgia,serif", paper: true },
   typewriter:  { label: 'Typewriter',   note: 'Blue ink on white bond',         sw: ['#F2EFE6', '#FFFEF9', '#2343A0'], font: "'Courier Prime',monospace", paper: true },
+  goldblue:    { label: 'Gold & Blue',  note: 'WVU blue with gold numbers',     sw: ['#001A38', '#002855', '#EAAA00'], font: "'Instrument Serif',Georgia,serif", paper: true },
+  oldgold:     { label: 'Old Gold',     note: 'Wild Flour paper, WVU blue ink', sw: ['#EFE5CB', '#FBF6E8', '#002855'], font: "'Instrument Serif',Georgia,serif", paper: true },
+  starcity:    { label: 'Star City',    note: 'White, Safety Blue and gold',    sw: ['#F3F5F8', '#002855', '#EAAA00'], font: "'Instrument Serif',Georgia,serif", paper: true },
   midnight:    { label: 'Midnight',     note: 'Modern dark, indigo',            sw: ['#0B0E14', '#161B26', '#7C8CFF'], font: 'system-ui,sans-serif' },
   porcelain:   { label: 'Porcelain',    note: 'Modern bright white',            sw: ['#F5F6F8', '#FFFFFF', '#4F46E5'], font: 'system-ui,sans-serif' },
 };
 // CashOut starts everyone on Ledger once; after that, whatever they pick sticks. Retired themes map to their closest.
-const OLD_THEMES = { dark: 'nightledger', light: 'ledger', graphite: 'nightledger', navy: 'greenback', sand: 'ledger', mono: 'typewriter' };
+const OLD_THEMES = { dark: 'nightledger', light: 'ledger', graphite: 'nightledger', navy: 'goldblue', sand: 'ledger', mono: 'typewriter' };
 const LOOK_KEY = 'cashout-theme';
 let theme = ls.get(LOOK_KEY) || 'ledger';
 theme = OLD_THEMES[theme] || theme;
@@ -907,7 +929,8 @@ const isRecurring = i => i.recurring !== undefined ? !!i.recurring : +i.contrib 
 const LOAN_KINDS = Object.fromEntries(Object.entries(DEBT_KINDS).filter(([k]) => k !== 'card'));
 const INV_KINDS = Object.fromEntries(Object.entries(INVEST_KINDS).filter(([k]) => k !== 'pension'));
 const SCHEMA = {
-  bill: { list: () => S.bills, title: 'Bill', fields: () => [['amount', 'money', 'Amount'], ['name', 'text', 'Name'], ['due', 'date', 'Next due'], ['freq', 'select', 'How often', FREQ], ['cat', 'select', 'Category', BILL_CATS]] },
+  bill: { list: () => S.bills, title: 'Bill', rerender: 'varies',
+    fields: b => [['varies', 'check', 'The amount changes each time (water, electric, gas)'], ['amount', 'money', b.varies ? (billPaid(b).length ? 'Your guess (used until you enter real amounts)' : 'About how much') : 'Amount'], ['name', 'text', 'Name'], ['due', 'date', 'Next due'], ['freq', 'select', 'How often', FREQ], ['cat', 'select', 'Category', BILL_CATS]] },
   debt: { list: () => S.debts, title: d => isCard(d) ? 'Credit card' : 'Loan', rerender: 'kind',
     fields: d => isCard(d) ? [['owed', 'money', 'Owed now'], ['due', 'date', 'Next due date'], ['name', 'text', 'Name'], ['kind', 'select', 'Kind', DEBT_KINDS]]
       : [['owed', 'money', 'Still owe'], ['payment', 'money', 'Payment'], ['name', 'text', 'Name'], ['due', 'date', 'Next due'], ['freq', 'select', 'How often', FREQ], ['apr', 'pct', 'Interest rate %'], ['kind', 'select', 'Kind', DEBT_KINDS]] },
@@ -974,7 +997,7 @@ function editItem(kind, id, fresh) {
   });
 }
 const NEW = {
-  addBill: () => ['bill', { id: uid(), name: '', amount: 0, freq: 'monthly', due: addDays(T, 7), cat: 'other' }],
+  addBill: () => ['bill', { id: uid(), name: '', amount: 0, freq: 'monthly', due: addDays(T, 7), cat: 'utilities', varies: true }],
   addCard: () => ['debt', { id: uid(), name: '', kind: 'card', owed: 0, due: addDays(T, 20) }],
   addLoan: () => ['debt', { id: uid(), name: '', kind: 'student', owed: 0, apr: 0, payment: 0, freq: 'monthly', due: addDays(T, 20) }],
   addInv: () => ['inv', { id: uid(), name: '', kind: 'brokerage', balance: 0, recurring: false, contrib: 0, freq: 'monthly', due: addDays(T, 14), payroll: false, updatedAt: 0, growth: 6, contribThrough: T }],
@@ -1208,6 +1231,7 @@ document.addEventListener('click', async ev => {
       return;
     }
     case 'payCard': payCardSheet(id); return;
+    case 'billAmount': billAmountSheet(id, v); return;
     case 'aheadYears': S.aheadYears = +v; persist(false); render(); return;
     case 'addBucketAhead': { const a = S.accounts.find(x => x.id === 'acct-ally') || S.accounts.find(x => Array.isArray(x.buckets)); if (a) editBucket(a.id, null); return; }
     case 'addBucket': editBucket(id, null); return;

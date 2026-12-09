@@ -383,6 +383,23 @@ test('over-budget alerts: the pay period and the month, nothing about daily pace
   const p = E.alertsNow(st, '2026-12-07').filter(a => a.kind === 'pace');
   assert.equal(p.length, 1); assert.match(p[0].title, /over this pay period/);
 });
+test('bills that change: budget on the last three real amounts, use the real one for its due date', () => {
+  const st = E.load({ ...fresh(), billV2: undefined, bills: [{ id: 'w', name: 'PSEG', amount: 90, freq: 'monthly', due: '2026-12-15', cat: 'other' }, { id: 'r', name: 'Rent', amount: 1100, freq: 'monthly', due: '2027-01-01', cat: 'housing' }] });
+  const pseg = st.bills.find(b => b.id === 'w'), rent = st.bills.find(b => b.id === 'r');
+  assert.equal(pseg.varies, true); assert.equal(rent.varies, false);          // named like a utility: changes; rent stays fixed
+  assert.equal(E.billEstimate(pseg), 90);                                     // the guess until real amounts come in
+  E.setBillActual(pseg, '2026-09-15', 70, '2026-09-10'); E.setBillActual(pseg, '2026-10-15', 100, '2026-10-10'); E.setBillActual(pseg, '2026-11-15', 130, '2026-11-10');
+  E.setBillActual(pseg, '2026-08-15', 999, '2026-08-10');                     // older than the last three: ignored
+  assert.equal(E.billEstimate(pseg), 100);
+  assert.equal(E.billNeeds(pseg, '2026-12-09'), '2026-12-15');
+  let ev = E.events(st, '2026-12-01', '2027-01-01');
+  assert.equal(ev['2026-12-15'][0].amount, -100); assert.equal(ev['2026-12-15'][0].est, true);
+  E.setBillActual(pseg, '2026-12-15', 142.5, '2026-12-09');
+  ev = E.events(st, '2026-12-01', '2027-01-01');
+  assert.equal(ev['2026-12-15'][0].amount, -142.5); assert.equal(ev['2026-12-15'][0].est, false);
+  assert.equal(E.billNeeds(pseg, '2026-12-09'), null);
+  assert.equal(E.billEstimate(rent), 1100);
+});
 test('burn-down: spending vs an even pace through payday', () => {
   const st = fresh(); st.avgOver = 'all';
   st.paychecks = [{ id: 'a', date: '2026-11-20', amount: 1400 }, { id: 'b', date: '2026-12-04', amount: 1400 }];
