@@ -606,7 +606,7 @@ function recommendations(st, today, { savePerMonth, raise = 3 } = {}) {
   // pace this pay period
   if (isSetUp(st) && b.period.daysLeft > 0) {
     const bd = burnDown(st, today);
-    if (bd.ahead < -5) out.push({ tone: 'warn', title: `${money(-bd.ahead, 0)} over an even pace`, text: `Keep it to ${money(Math.max(0, b.left) / Math.max(1, b.period.daysLeft), 0)} a day until payday on ${mdy(b.period.next)} to finish the pay period even.` });
+    if (bd.ahead < -5) out.push({ tone: 'warn', title: `Spending is running ${money(-bd.ahead, 0)} high this pay period`, text: `Keep it to ${money(Math.max(0, b.left) / Math.max(1, b.period.daysLeft), 0)} a day until payday on ${mdy(b.period.next)} to finish the pay period even.` });
     else if (bd.ahead > 25) out.push({ tone: 'good', title: `${money(bd.ahead, 0)} under pace this pay period`, text: 'If it holds through payday, that extra can go straight to a bucket.' });
   }
   // emergency cushion
@@ -961,6 +961,46 @@ function mergeList(base, loc, rem, key, localWins) {
  * Three-way merge: `base` is the copy both devices last agreed on. Each item (purchase, paycheck, bill…)
  * takes whichever side changed it; if both changed the same item, the newer side wins.
  */
+/* ---------- alerts: what you asked to hear about, worked out from your data ---------- */
+const ALERT_DEFAULTS = { due: 2, bill: true, card: true, debt: true, invest: false, payday: true, pace: true, goals: true };
+const ALERT_DUE = { 0: 'Off', 1: 'The day before', 2: '2 days before', 3: '3 days before', 7: 'A week before' };
+/** Your alert choices with defaults filled in. Low balance starts with checking at your "keep in checking" amount. */
+function alertPrefs(st) {
+  const a = { ...ALERT_DEFAULTS, ...(st.alerts || {}) };
+  a.low = { ...((st.alerts && st.alerts.low) || (num(st.buffer) > 0 ? { [CHECKING_ID]: num(st.buffer) } : {})) };
+  return a;
+}
+/** Everything that should be flagged today. Each has a stable key, so a notification is only ever sent once for it. */
+function alertsNow(st, today) {
+  const a = alertPrefs(st), out = [];
+  for (const acct of st.accounts || []) {
+    const min = num(a.low[acct.id]);
+    if (min > 0 && num(acct.balance) < min) out.push({ key: `low:${acct.id}:${today}`, kind: 'low', title: `${acct.name} is under ${money(min, 0)}`, body: `It has ${money(num(acct.balance))}. Move some money in or slow down.` });
+  }
+  if (num(a.due) > 0) {
+    const ev = events(st, today, addDays(today, num(a.due) + 1), null, today);
+    for (const [d, list] of Object.entries(ev)) for (const e of list) {
+      if (!['bill', 'card', 'debt', 'invest'].includes(e.type) || !a[e.type]) continue;
+      const n = daysBetween(today, d), when = n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`;
+      out.push({ key: `due:${e.type}:${e.id}:${d}`, kind: e.type, date: d, title: `${String(e.name).replace(/ due$/, '')} is due ${when}`, body: `${money(Math.abs(e.amount))}${e.type === 'card' ? ' on the card' : ''}` });
+    }
+  }
+  if (a.payday && isSetUp(st)) {
+    const info = payInfo(st), next = paydays(info, today, addDays(today, 2)).find(d => !info.last || d > info.last);
+    if (next) out.push({ key: `pay:${next}`, kind: 'pay', date: next, title: `Payday ${next === today ? 'today' : 'tomorrow'}`, body: `About ${money(info.amount, 0)} is coming in.` });
+  }
+  if (a.pace && isSetUp(st)) {
+    const b = budget(st, today);
+    if (b.left < -0.5) out.push({ key: `pace:period:${b.period.start}`, kind: 'pace', title: `You're ${money(-b.left, 0)} over this pay period`, body: 'Anything more comes out of next paycheck.' });
+    const m0 = today.slice(0, 8) + '01', mEnd = iso(new Date(+today.slice(0, 4), +today.slice(5, 7), 1));
+    const mSpent = (st.spends || []).filter(x => x.date >= m0 && x.date < mEnd).reduce((t, x) => t + Math.max(0, num(x.amount) - num(x.back)), 0);
+    const mTotal = b.spendable * b.checks / 12 + extraBetween(st, m0, mEnd).reduce((t, i) => t + num(i.amount), 0);
+    if (mSpent - mTotal > 0.5) out.push({ key: `pace:month:${m0}`, kind: 'pace', title: `You're ${money(mSpent - mTotal, 0)} over this month`, body: `${money(mSpent, 0)} spent of ${money(mTotal, 0)}.` });
+  }
+  if (a.goals) for (const bk of allBuckets(st)) if (num(bk.target) > 0 && num(bk.balance) >= num(bk.target)) out.push({ key: `goal:${bk.acctId}:${bk.id}`, kind: 'goal', title: `Your ${bk.name} bucket hit its goal`, body: `${money(num(bk.balance), 0)} saved in ${bk.acct}.` });
+  return out;
+}
+
 function mergeStates(base, loc, rem, localWins) {
   base = base || {};
   const out = {};
@@ -976,4 +1016,4 @@ function mergeStates(base, loc, rem, localWins) {
 
 function money(n, dp) { const neg = n < 0; const v = Math.abs(n); const s = v.toLocaleString('en-US', { minimumFractionDigits: dp ?? (v % 1 && v < 10000 ? 2 : 0), maximumFractionDigits: dp ?? (v < 10000 ? 2 : 0) }); return (neg ? '−$' : '$') + s; }
 
-if (typeof module !== 'undefined') module.exports = { starterAccounts, monthPicture, yearAhead, allBuckets, bucketPlan, growthPath, recommendations, CHECKING_ID, OTHER_VIA, spendPlaces, defaultVia, applySpend, updateSpend, cardPurchases, INVESTMENTS, defaultInvestments, ensureInvestments, setBalance, GOAL_CATS, spendingPace, goalMoney, goalSaved, emergencyTarget, planGoals, applyContributions, growthOf, projectInvestments, invSeries, ACCOUNTS, defaultAccounts, upgradeAccounts, hasBuckets, syncBuckets, payPlaces, defaultPayFrom, addToBalance, payCard, recordBalance, investHistory, foldPaidBack, extraBetween, collapseDeductions, TAX_ID, PEN_ID, LEGACY_DEDUCTIONS, parseQuick, guessCat, regulars, burnDown, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
+if (typeof module !== 'undefined') module.exports = { ALERT_DEFAULTS, ALERT_DUE, alertPrefs, alertsNow, starterAccounts, monthPicture, yearAhead, allBuckets, bucketPlan, growthPath, recommendations, CHECKING_ID, OTHER_VIA, spendPlaces, defaultVia, applySpend, updateSpend, cardPurchases, INVESTMENTS, defaultInvestments, ensureInvestments, setBalance, GOAL_CATS, spendingPace, goalMoney, goalSaved, emergencyTarget, planGoals, applyContributions, growthOf, projectInvestments, invSeries, ACCOUNTS, defaultAccounts, upgradeAccounts, hasBuckets, syncBuckets, payPlaces, defaultPayFrom, addToBalance, payCard, recordBalance, investHistory, foldPaidBack, extraBetween, collapseDeductions, TAX_ID, PEN_ID, LEGACY_DEDUCTIONS, parseQuick, guessCat, regulars, burnDown, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };

@@ -373,6 +373,16 @@ test('typed purchases: amount, place, category, Sidney\'s part', () => {
   const sp = [{ note: 'Wawa', amount: 30, cat: 'transport', date: '2026-12-01', at: 1 }, { note: 'wawa', amount: 35, cat: 'transport', date: '2026-12-05', at: 2 }, { note: 'Kroger', amount: 80, cat: 'groceries', date: '2026-12-03', at: 3 }];
   assert.deepEqual(E.regulars(sp, '2026-12-07').map(r => r.note + r.amount), ['wawa35', 'Kroger80']);
 });
+test('over-budget alerts: the pay period and the month, nothing about daily pace', () => {
+  const st = fresh(); st.avgOver = 'all';
+  st.paychecks = [{ id: 'a', date: '2026-11-20', amount: 1400 }, { id: 'b', date: '2026-12-04', amount: 1400 }];
+  st.spends = [{ id: 's', date: '2026-12-05', amount: 600, cat: 'other' }];
+  st.alerts = { due: 0, low: {}, payday: false, pace: true, goals: false };
+  assert.equal(E.alertsNow(st, '2026-12-07').filter(a => a.kind === 'pace').length, 0);
+  st.spends.push({ id: 't', date: '2026-12-06', amount: 1000, cat: 'other' });
+  const p = E.alertsNow(st, '2026-12-07').filter(a => a.kind === 'pace');
+  assert.equal(p.length, 1); assert.match(p[0].title, /over this pay period/);
+});
 test('burn-down: spending vs an even pace through payday', () => {
   const st = fresh(); st.avgOver = 'all';
   st.paychecks = [{ id: 'a', date: '2026-11-20', amount: 1400 }, { id: 'b', date: '2026-12-04', amount: 1400 }];
@@ -572,6 +582,24 @@ test('someone new starts blank: no built-in pay, deductions, accounts or investm
   assert.equal(E.seedPaychecks(st), true); assert.deepEqual(st.paychecks, []);
   const again = E.load(JSON.parse(JSON.stringify(st)));                   // and loading it doesn't add anyone's accounts or investments
   assert.deepEqual([again.accounts.length, again.investments.length], [2, 0]);
+});
+
+test('alerts: low balance, bills coming due, payday, over budget, full buckets, each only what you picked', () => {
+  const st = fresh(), T = '2026-12-08';
+  E.seedPaychecks(st, CHECKS);
+  st.accounts[0].balance = 150;                                             // checking, under the default $200 keep-in-checking
+  st.bills = [{ id: 'ph', name: 'Phone', amount: 65, freq: 'monthly', due: '2026-12-10', cat: 'utilities' }, { id: 'rent', name: 'Rent', amount: 1100, freq: 'monthly', due: '2027-01-01', cat: 'housing' }];
+  let keys = E.alertsNow(st, T).map(a => a.key);
+  assert.ok(keys.includes('low:' + E.CHECKING_ID + ':' + T));
+  assert.ok(keys.includes('due:bill:ph:2026-12-10'));                      // 2 days out, inside the default 2-day reminder
+  assert.ok(!keys.some(k => k.startsWith('due:bill:rent')));               // weeks away
+  st.alerts = { due: 0, low: {}, payday: false, pace: false, goals: false };
+  assert.deepEqual(E.alertsNow(st, T), []);                                 // everything off means nothing
+  st.alerts = { low: { [E.CHECKING_ID]: 100 } };
+  assert.ok(!E.alertsNow(st, T).some(a => a.kind === 'low'));               // $150 isn't under $100
+  st.accounts[1].buckets = [{ id: 'b1', name: 'Trip', balance: 500, target: 500 }];
+  assert.ok(E.alertsNow(st, T).some(a => a.key === 'goal:' + st.accounts[1].id + ':b1'));
+  assert.equal(E.alertsNow(st, '2026-12-17').filter(a => a.kind === 'pay').length, 1);   // the day before a payday
 });
 
 console.log(`\n${n} tests passed`);
