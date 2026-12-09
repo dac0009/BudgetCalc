@@ -657,6 +657,18 @@ html.paper .pie-t,html.paper .pie-s{font-family:var(--mono);letter-spacing:.08em
 [data-theme="ledger"],[data-theme="typewriter"]{--p1:#2B62A0;--p2:#B5532F;--p3:#008F82;--p4:#C28F2C;--p5:#8A3F86;--p6:#5F7F3A;--p7:#5555B5;--p8:#A23A3A}
 [data-theme="nightledger"],[data-theme="greenback"]{--p1:#6E9BD1;--p2:#D9784F;--p3:#4DB3A6;--p4:#D9AE55;--p5:#B57AB0;--p6:#8FAF62;--p7:#8C8CD9;--p8:#D46A6A}
 .pie-row b{font-family:var(--display);font-weight:var(--num-w);font-size:17px}
+
+/* ledger lines: label, dotted leader, amount */
+.row.led{align-items:flex-start}
+.row.led .row-main{flex:0 1 auto}
+.row.led .lead{flex:1;min-width:16px;border-bottom:1.5px dotted var(--line2);align-self:flex-start;margin-top:17px}
+html:not(.paper) .row.led .lead{border:0}
+.row.led.total-row{border-top:1.5px solid var(--ink)!important}
+/* bills: tear-off calendar pages */
+.calpage{display:flex;flex-direction:column;align-items:center;width:42px;flex:none;border:1px solid var(--line2);border-radius:var(--r-s);overflow:hidden;background:var(--card);box-shadow:0 1px 0 var(--line2)}
+.calpage small{display:block;width:100%;text-align:center;background:var(--gold);color:var(--on-gold);font-family:var(--mono);font-size:9px;letter-spacing:.1em;text-transform:uppercase;padding:1px 0}
+.calpage b{font-family:var(--display);font-weight:var(--num-w);font-size:19px;line-height:1.35}
+.calpage.hot small{background:var(--stamp)}
 </style>
 </head>
 <body>
@@ -1855,6 +1867,8 @@ function drawStems(box, bars, ref, refLabel) {
     + (ref ? `<path d="M0,${y(ref).toFixed(1)} ${Array.from({ length: 12 }, (_, k) => `L${(W * (k + 1) / 12).toFixed(1)},${(y(ref) + (k % 2 ? -.8 : .8)).toFixed(1)}`).join(' ')}" class="pencil"/>` : ''));
   scrub(box, bars.map((_, i) => cx(i)), i => ({ html: bars[i].tip }), W);
 }
+/** A tiny tear-off calendar page for a date: month on top, the day big. `hot` tints it red-pencil for due soon. */
+const calPage = (d, hot) => d ? `<span class="calpage${hot ? ' hot' : ''}" aria-hidden="true"><small>${fmt(d, { month: 'short' })}</small><b>${+d.slice(8)}</b></span>` : '';
 /** A savings jar, filled to `f` (0–1) with a wavy top; null means no goal, drawn as an outline with a dashed lid. */
 function jarSvg(f) {
   const top = 22, bot = 92, lv = f === null ? null : bot - (bot - top) * Math.max(0, Math.min(1, f));
@@ -2152,7 +2166,8 @@ function vBills() {
   for (const x of S.bills) byCat[x.cat] = (byCat[x.cat] || 0) + monthlyOf({ amount: yourShare(x), freq: x.freq });
   const byNext = list => list.slice().sort((a, c) => (nextDate(a, T) || '9') < (nextDate(c, T) || '9') ? -1 : 1);
   h += card('Bills', `${S.bills.length ? `<p class="big-line"><b>${M0(b ? b.monthly.bills : Object.values(byCat).reduce((a, c) => a + c, 0))}</b> <span class="muted">a month${b ? ` · ${M0(b.perCheck.bills)} per paycheck` : ''}</span></p>` : ''}
-    ${byNext(S.bills).map(x => { const n = nextDate(x, T); return row(`data-edit="bill" data-id="${x.id}"`, esc(x.name), `${n ? `${dayName(n)} · ` : ''}${FREQ[x.freq]?.label || ''}`, M(yourShare(x))); }).join('') || '<p class="hint">No bills yet.</p>'}`, addBtn('addBill'));
+    ${byNext(S.bills).map(x => { const n = nextDate(x, T); const soon = n ? daysBetween(T, n) : 99;
+      return row(`data-edit="bill" data-id="${x.id}"`, esc(x.name), `${n ? `${soon === 0 ? 'Due today' : soon === 1 ? 'Due tomorrow' : soon <= 7 ? `Due in ${soon} days` : fmt(n, { weekday: 'short' })} · ` : ''}${FREQ[x.freq]?.label || ''}`, M(yourShare(x)), '', calPage(n, soon <= 3)); }).join('') || '<p class="hint">No bills yet.</p>'}`, addBtn('addBill'));
   const s = debtSummary(S, T);
   const cardRows = cards(S).map(c => {
     const owed = +c.owed || 0, d = owed > 0 && validDate(c.due) ? nextDate({ freq: 'monthly', due: c.due }, T) : null;
@@ -2308,7 +2323,7 @@ function aheadGoals(mp, save) {
 }
 function aheadYear() {
   const y = yearAhead(S, T), out = [{ l: 'Taxes', v: y.taxes, c: 'var(--c-other)' }, { l: 'Pension & investing', v: y.pension + y.invest, c: 'var(--t-invest)' }, { l: 'Bills', v: y.bills, c: 'var(--t-bill)' }, { l: 'Loans', v: y.debt, c: 'var(--t-debt)' }, { l: 'Spending', v: y.spending, c: 'var(--c-fun)' }, { l: 'Left to save', v: Math.max(0, y.save), c: 'var(--good)' }];
-  const line = (l, v, sub = '', cls = '') => `<div class="row static ${cls}"><span class="row-main"><span class="row-t">${l}</span>${sub ? `<span class="row-s">${sub}</span>` : ''}</span><span class="row-r"><b>${v}</b></span></div>`;
+  const line = (l, v, sub = '', cls = '') => `<div class="row static led ${cls}"><span class="row-main"><span class="row-t">${l}</span>${sub ? `<span class="row-s">${sub}</span>` : ''}</span><i class="lead"></i><span class="row-r"><b>${v}</b></span></div>`;
   return card('Your next 12 months', `<p class="big-line"><b>${M0(y.gross)}</b> <span class="muted">earned before taxes · ${Math.round(y.checks)} paychecks</span></p>
     ${share(out)}<div class="ah-legend in-card">${out.filter(x => x.v > 0).map(x => `<span><i class="dot" style="--c:${x.c}"></i>${x.l}</span>`).join('')}</div>
     ${line('Earned', M0(y.gross))}${line('Taxes', '−' + M0(y.taxes))}${line('Pension', '−' + M0(y.pension), 'yours, it builds on Stash')}
@@ -2385,7 +2400,7 @@ function vOverview() {
   if (isSetUp(S)) {
     const gm = goalMoney(S, T), b = gm.budget, m = b.monthly, k = b.checks / 12, spendM = gm.pace.perDay * 30.44, extraM = gm.extraPerCheck * k;
     const left = m.income + extraM - m.bills - m.debt - m.invest - m.goals - spendM;
-    const line = (l, v, sub = '', cls = '') => `<div class="row static ${cls}"><span class="row-main"><span class="row-t">${l}</span>${sub ? `<span class="row-s">${sub}</span>` : ''}</span><span class="row-r"><b>${v}</b></span></div>`;
+    const line = (l, v, sub = '', cls = '') => `<div class="row static led ${cls}"><span class="row-main"><span class="row-t">${l}</span>${sub ? `<span class="row-s">${sub}</span>` : ''}</span><i class="lead"></i><span class="row-r"><b>${v}</b></span></div>`;
     h += card('An average month', `${line('Take-home pay', M0(m.income), `${M0(b.pay)} × ${Math.round(b.checks)} paychecks a year`)}${extraM > 0.5 ? line('Extra income', '+' + M0(extraM), 'average of the last 90 days') : ''}
       ${line('Bills', '−' + M0(m.bills))}${line('Loan payments', '−' + M0(m.debt))}${m.invest > 0.5 ? line('Investing from checking', '−' + M0(m.invest)) : ''}${m.goals > 0.5 ? line('Set aside for goals', '−' + M0(m.goals)) : ''}
       ${line('Spending', '−' + M0(spendM), gm.pace.logged ? `your real average over ${gm.pace.days} days` : 'log purchases to see this')}
@@ -2769,6 +2784,7 @@ document.addEventListener('click', async ev => {
     case 'add': addSheet(); return;
     case 'addPay': addSheet('paid'); return;
     case 'explain': explainSheet(); return;
+    case 'newPassword': newPasswordSheet(); return;
     case 'setName': sheet({ title: 'Name on your checks', body: `<div class="fields">${textField('name', 'Your name', S.name || '', 'First name or nickname')}</div>`, onOpen: f => focusIn(f, 'input'),
       onSave: f => { S.name = f.name.value.trim().slice(0, 40); persist(); render(); } }); return;
     case 'range': S.range = v; persist(false); render(); return;
@@ -2984,7 +3000,7 @@ function accountCard() {
     <p class="hint">Sign in with the same email on your phone and computer and they share everything. Changes save here first, so it works offline too.</p>
     ${readJSON(BEFORE_KEY) ? `<p class="hint">This device kept a copy of what it had before you signed in (${new Date(readJSON(BEFORE_KEY).at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}). <button class="link" data-act="restoreBefore">Add it back</button></p>` : ''}
     <label class="check"><input type="checkbox" data-act="updatesToggle" ${Sync.session.user.updates ? 'checked' : ''}>Email me now and then about new features</label>
-    <div class="btns"><button class="btn-gold" data-act="syncNow">Sync now</button><button class="btn" data-act="signOut">Sign out</button></div>
+    <div class="btns"><button class="btn-gold" data-act="syncNow">Sync now</button><button class="btn" data-act="newPassword">Set a new password</button><button class="btn" data-act="signOut">Sign out</button></div>
     <p class="hint">Signing out clears this device. Everything stays in your account.</p>`);
   return card('Sign in', `<p class="hint">Your money, on every device. Sign in and it's all there, on your phone or any computer.</p>
     <form id="signInForm" class="fields" autocomplete="on" novalidate>
@@ -3009,8 +3025,25 @@ document.addEventListener('submit', async ev => {
     if (mode === 'link') { await emailLink(email, updates); err.hidden = false; err.classList.remove('neg'); err.textContent = `Check ${email} for a sign-in link. Open it on this device.`; $$('button', f).forEach(b => { b.disabled = false; }); return; }
     await signIn(email, password, create, updates); render(); toast(create ? 'Account made and synced' : 'Signed in and synced');
   }
-  catch (e) { err.hidden = false; err.textContent = e.message; $$('button', f).forEach(b => { b.disabled = false; }); }
+  catch (e) {
+    err.hidden = false; $$('button', f).forEach(b => { b.disabled = false; });
+    err.textContent = /invalid login/i.test(e.message) ? 'That email and password don’t match. Forgot it? Tap “Email me a sign-in link”, then set a new password in Settings.' : e.message;
+  }
 });
+/** Signed in (by password or email link): pick a new password for next time. */
+function newPasswordSheet() {
+  sheet({ title: 'Set a new password', body: `<div class="fields"><label class="field"><span>New password</span><input name="pw" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters"></label>
+    <label class="field"><span>Type it again</span><input name="pw2" type="password" autocomplete="new-password" minlength="8"></label></div>`,
+    onOpen: f => focusIn(f, 'input'),
+    onSave: f => {
+      const pw = f.pw.value;
+      if (pw.length < 8) { toast('Use at least 8 characters.'); return false; }
+      if (pw !== f.pw2.value) { toast('Those two don’t match.'); return false; }
+      accessToken().then(auth => supa('/auth/v1/user', { method: 'PUT', auth, body: { password: pw } }))
+        .then(() => toast('New password saved. Use it on your other devices.'))
+        .catch(e => toast('Couldn’t change it: ' + (/same|different/i.test(e.message) ? 'pick one you haven’t used.' : e.message)));
+    } });
+}
 
 /* ---------- start ---------- */
 applyLook();

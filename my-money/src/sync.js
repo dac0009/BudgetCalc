@@ -158,7 +158,7 @@ function accountCard() {
     <p class="hint">Sign in with the same email on your phone and computer and they share everything. Changes save here first, so it works offline too.</p>
     ${readJSON(BEFORE_KEY) ? `<p class="hint">This device kept a copy of what it had before you signed in (${new Date(readJSON(BEFORE_KEY).at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}). <button class="link" data-act="restoreBefore">Add it back</button></p>` : ''}
     <label class="check"><input type="checkbox" data-act="updatesToggle" ${Sync.session.user.updates ? 'checked' : ''}>Email me now and then about new features</label>
-    <div class="btns"><button class="btn-gold" data-act="syncNow">Sync now</button><button class="btn" data-act="signOut">Sign out</button></div>
+    <div class="btns"><button class="btn-gold" data-act="syncNow">Sync now</button><button class="btn" data-act="newPassword">Set a new password</button><button class="btn" data-act="signOut">Sign out</button></div>
     <p class="hint">Signing out clears this device. Everything stays in your account.</p>`);
   return card('Sign in', `<p class="hint">Your money, on every device. Sign in and it's all there, on your phone or any computer.</p>
     <form id="signInForm" class="fields" autocomplete="on" novalidate>
@@ -183,8 +183,25 @@ document.addEventListener('submit', async ev => {
     if (mode === 'link') { await emailLink(email, updates); err.hidden = false; err.classList.remove('neg'); err.textContent = `Check ${email} for a sign-in link. Open it on this device.`; $$('button', f).forEach(b => { b.disabled = false; }); return; }
     await signIn(email, password, create, updates); render(); toast(create ? 'Account made and synced' : 'Signed in and synced');
   }
-  catch (e) { err.hidden = false; err.textContent = e.message; $$('button', f).forEach(b => { b.disabled = false; }); }
+  catch (e) {
+    err.hidden = false; $$('button', f).forEach(b => { b.disabled = false; });
+    err.textContent = /invalid login/i.test(e.message) ? 'That email and password don’t match. Forgot it? Tap “Email me a sign-in link”, then set a new password in Settings.' : e.message;
+  }
 });
+/** Signed in (by password or email link): pick a new password for next time. */
+function newPasswordSheet() {
+  sheet({ title: 'Set a new password', body: `<div class="fields"><label class="field"><span>New password</span><input name="pw" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters"></label>
+    <label class="field"><span>Type it again</span><input name="pw2" type="password" autocomplete="new-password" minlength="8"></label></div>`,
+    onOpen: f => focusIn(f, 'input'),
+    onSave: f => {
+      const pw = f.pw.value;
+      if (pw.length < 8) { toast('Use at least 8 characters.'); return false; }
+      if (pw !== f.pw2.value) { toast('Those two don’t match.'); return false; }
+      accessToken().then(auth => supa('/auth/v1/user', { method: 'PUT', auth, body: { password: pw } }))
+        .then(() => toast('New password saved. Use it on your other devices.'))
+        .catch(e => toast('Couldn’t change it: ' + (/same|different/i.test(e.message) ? 'pick one you haven’t used.' : e.message)));
+    } });
+}
 
 /* ---------- start ---------- */
 applyLook();

@@ -204,6 +204,8 @@ function drawStems(box, bars, ref, refLabel) {
     + (ref ? `<path d="M0,${y(ref).toFixed(1)} ${Array.from({ length: 12 }, (_, k) => `L${(W * (k + 1) / 12).toFixed(1)},${(y(ref) + (k % 2 ? -.8 : .8)).toFixed(1)}`).join(' ')}" class="pencil"/>` : ''));
   scrub(box, bars.map((_, i) => cx(i)), i => ({ html: bars[i].tip }), W);
 }
+/** A tiny tear-off calendar page for a date: month on top, the day big. `hot` tints it red-pencil for due soon. */
+const calPage = (d, hot) => d ? `<span class="calpage${hot ? ' hot' : ''}" aria-hidden="true"><small>${fmt(d, { month: 'short' })}</small><b>${+d.slice(8)}</b></span>` : '';
 /** A savings jar, filled to `f` (0–1) with a wavy top; null means no goal, drawn as an outline with a dashed lid. */
 function jarSvg(f) {
   const top = 22, bot = 92, lv = f === null ? null : bot - (bot - top) * Math.max(0, Math.min(1, f));
@@ -501,7 +503,8 @@ function vBills() {
   for (const x of S.bills) byCat[x.cat] = (byCat[x.cat] || 0) + monthlyOf({ amount: yourShare(x), freq: x.freq });
   const byNext = list => list.slice().sort((a, c) => (nextDate(a, T) || '9') < (nextDate(c, T) || '9') ? -1 : 1);
   h += card('Bills', `${S.bills.length ? `<p class="big-line"><b>${M0(b ? b.monthly.bills : Object.values(byCat).reduce((a, c) => a + c, 0))}</b> <span class="muted">a month${b ? ` · ${M0(b.perCheck.bills)} per paycheck` : ''}</span></p>` : ''}
-    ${byNext(S.bills).map(x => { const n = nextDate(x, T); return row(`data-edit="bill" data-id="${x.id}"`, esc(x.name), `${n ? `${dayName(n)} · ` : ''}${FREQ[x.freq]?.label || ''}`, M(yourShare(x))); }).join('') || '<p class="hint">No bills yet.</p>'}`, addBtn('addBill'));
+    ${byNext(S.bills).map(x => { const n = nextDate(x, T); const soon = n ? daysBetween(T, n) : 99;
+      return row(`data-edit="bill" data-id="${x.id}"`, esc(x.name), `${n ? `${soon === 0 ? 'Due today' : soon === 1 ? 'Due tomorrow' : soon <= 7 ? `Due in ${soon} days` : fmt(n, { weekday: 'short' })} · ` : ''}${FREQ[x.freq]?.label || ''}`, M(yourShare(x)), '', calPage(n, soon <= 3)); }).join('') || '<p class="hint">No bills yet.</p>'}`, addBtn('addBill'));
   const s = debtSummary(S, T);
   const cardRows = cards(S).map(c => {
     const owed = +c.owed || 0, d = owed > 0 && validDate(c.due) ? nextDate({ freq: 'monthly', due: c.due }, T) : null;
@@ -657,7 +660,7 @@ function aheadGoals(mp, save) {
 }
 function aheadYear() {
   const y = yearAhead(S, T), out = [{ l: 'Taxes', v: y.taxes, c: 'var(--c-other)' }, { l: 'Pension & investing', v: y.pension + y.invest, c: 'var(--t-invest)' }, { l: 'Bills', v: y.bills, c: 'var(--t-bill)' }, { l: 'Loans', v: y.debt, c: 'var(--t-debt)' }, { l: 'Spending', v: y.spending, c: 'var(--c-fun)' }, { l: 'Left to save', v: Math.max(0, y.save), c: 'var(--good)' }];
-  const line = (l, v, sub = '', cls = '') => `<div class="row static ${cls}"><span class="row-main"><span class="row-t">${l}</span>${sub ? `<span class="row-s">${sub}</span>` : ''}</span><span class="row-r"><b>${v}</b></span></div>`;
+  const line = (l, v, sub = '', cls = '') => `<div class="row static led ${cls}"><span class="row-main"><span class="row-t">${l}</span>${sub ? `<span class="row-s">${sub}</span>` : ''}</span><i class="lead"></i><span class="row-r"><b>${v}</b></span></div>`;
   return card('Your next 12 months', `<p class="big-line"><b>${M0(y.gross)}</b> <span class="muted">earned before taxes · ${Math.round(y.checks)} paychecks</span></p>
     ${share(out)}<div class="ah-legend in-card">${out.filter(x => x.v > 0).map(x => `<span><i class="dot" style="--c:${x.c}"></i>${x.l}</span>`).join('')}</div>
     ${line('Earned', M0(y.gross))}${line('Taxes', '−' + M0(y.taxes))}${line('Pension', '−' + M0(y.pension), 'yours, it builds on Stash')}
@@ -734,7 +737,7 @@ function vOverview() {
   if (isSetUp(S)) {
     const gm = goalMoney(S, T), b = gm.budget, m = b.monthly, k = b.checks / 12, spendM = gm.pace.perDay * 30.44, extraM = gm.extraPerCheck * k;
     const left = m.income + extraM - m.bills - m.debt - m.invest - m.goals - spendM;
-    const line = (l, v, sub = '', cls = '') => `<div class="row static ${cls}"><span class="row-main"><span class="row-t">${l}</span>${sub ? `<span class="row-s">${sub}</span>` : ''}</span><span class="row-r"><b>${v}</b></span></div>`;
+    const line = (l, v, sub = '', cls = '') => `<div class="row static led ${cls}"><span class="row-main"><span class="row-t">${l}</span>${sub ? `<span class="row-s">${sub}</span>` : ''}</span><i class="lead"></i><span class="row-r"><b>${v}</b></span></div>`;
     h += card('An average month', `${line('Take-home pay', M0(m.income), `${M0(b.pay)} × ${Math.round(b.checks)} paychecks a year`)}${extraM > 0.5 ? line('Extra income', '+' + M0(extraM), 'average of the last 90 days') : ''}
       ${line('Bills', '−' + M0(m.bills))}${line('Loan payments', '−' + M0(m.debt))}${m.invest > 0.5 ? line('Investing from checking', '−' + M0(m.invest)) : ''}${m.goals > 0.5 ? line('Set aside for goals', '−' + M0(m.goals)) : ''}
       ${line('Spending', '−' + M0(spendM), gm.pace.logged ? `your real average over ${gm.pace.days} days` : 'log purchases to see this')}
@@ -1118,6 +1121,7 @@ document.addEventListener('click', async ev => {
     case 'add': addSheet(); return;
     case 'addPay': addSheet('paid'); return;
     case 'explain': explainSheet(); return;
+    case 'newPassword': newPasswordSheet(); return;
     case 'setName': sheet({ title: 'Name on your checks', body: `<div class="fields">${textField('name', 'Your name', S.name || '', 'First name or nickname')}</div>`, onOpen: f => focusIn(f, 'input'),
       onSave: f => { S.name = f.name.value.trim().slice(0, 40); persist(); render(); } }); return;
     case 'range': S.range = v; persist(false); render(); return;

@@ -647,3 +647,15 @@ html.paper .pie-t,html.paper .pie-s{font-family:var(--mono);letter-spacing:.08em
 [data-theme="ledger"],[data-theme="typewriter"]{--p1:#2B62A0;--p2:#B5532F;--p3:#008F82;--p4:#C28F2C;--p5:#8A3F86;--p6:#5F7F3A;--p7:#5555B5;--p8:#A23A3A}
 [data-theme="nightledger"],[data-theme="greenback"]{--p1:#6E9BD1;--p2:#D9784F;--p3:#4DB3A6;--p4:#D9AE55;--p5:#B57AB0;--p6:#8FAF62;--p7:#8C8CD9;--p8:#D46A6A}
 .pie-row b{font-family:var(--display);font-weight:var(--num-w);font-size:17px}
+
+/* ledger lines: label, dotted leader, amount */
+.row.led{align-items:flex-start}
+.row.led .row-main{flex:0 1 auto}
+.row.led .lead{flex:1;min-width:16px;border-bottom:1.5px dotted var(--line2);align-self:flex-start;margin-top:17px}
+html:not(.paper) .row.led .lead{border:0}
+.row.led.total-row{border-top:1.5px solid var(--ink)!important}
+/* bills: tear-off calendar pages */
+.calpage{display:flex;flex-direction:column;align-items:center;width:42px;flex:none;border:1px solid var(--line2);border-radius:var(--r-s);overflow:hidden;background:var(--card);box-shadow:0 1px 0 var(--line2)}
+.calpage small{display:block;width:100%;text-align:center;background:var(--gold);color:var(--on-gold);font-family:var(--mono);font-size:9px;letter-spacing:.1em;text-transform:uppercase;padding:1px 0}
+.calpage b{font-family:var(--display);font-weight:var(--num-w);font-size:19px;line-height:1.35}
+.calpage.hot small{background:var(--stamp)}
