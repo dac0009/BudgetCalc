@@ -659,3 +659,17 @@ html:not(.paper) .row.led .lead{border:0}
 .calpage small{display:block;width:100%;text-align:center;background:var(--gold);color:var(--on-gold);font-family:var(--mono);font-size:9px;letter-spacing:.1em;text-transform:uppercase;padding:1px 0}
 .calpage b{font-family:var(--display);font-weight:var(--num-w);font-size:19px;line-height:1.35}
 .calpage.hot small{background:var(--stamp)}
+
+/* alerts */
+.notify-box{border:1px dashed var(--line2);border-radius:var(--r-m);padding:12px;background:var(--card2);display:flex;flex-direction:column;gap:8px;align-items:flex-start;font-size:14px}
+.row.tick input[type=checkbox]{width:22px;height:22px;accent-color:var(--gold);flex:none}
+.slips{display:flex;flex-direction:column;gap:6px}
+.slip{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;background:var(--card);border:1px solid var(--line2);border-left:4px solid var(--gold);border-radius:var(--r-s);box-shadow:var(--shadow)}
+.slip.low,.slip.pace{border-left-color:var(--stamp)}
+.slip.goal,.slip.pay{border-left-color:var(--good)}
+.slip-ic{font-size:15px;line-height:1.3;width:18px;text-align:center;color:var(--ink2)}
+.slip-t{display:flex;flex-direction:column;gap:1px;min-width:0}
+.slip-t b{font-size:15px}
+.slip-t small{font-size:13px;color:var(--muted)}
+html.paper .slip{transform:rotate(-.4deg)}
+html.paper .slip:nth-child(2n){transform:rotate(.35deg)}

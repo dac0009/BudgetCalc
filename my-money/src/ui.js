@@ -329,6 +329,7 @@ function rangeDates() {
 function vToday() {
   if (!RANGES[S.range]) S.range = 'period';
   let h = '';
+  h += noticeSlips();
   if (isSetUp(S)) {
     const b = budget(S, T), bd = burnDown(S, T), p = b.period, avail = Math.max(0, b.available);
     const used = avail ? Math.min(1, Math.max(0, b.spent) / avail) : 1, perDay = b.left / Math.max(1, p.daysLeft);
@@ -773,10 +774,40 @@ function applyLook() {
 }
 darkPref.addEventListener?.('change', () => theme === 'auto' && applyLook());
 const swatch = ([bg, cd, ac], font) => `<span class="sw" style="--sw-bg:${bg};--sw-card:${cd};--sw-ac:${ac}"><i></i><i></i><i></i><em style="font-family:${font};color:${ac}">$1,284</em></span>`;
+/** Alerts: you pick exactly what you hear about. They show on Today, and as notifications on devices you turn them on for. */
+function alertsCard() {
+  const a = alertPrefs(S), flag = (k, l, sub) => `<label class="row select-row tick"><span class="row-main"><span class="row-t">${l}</span>${sub ? `<span class="row-s">${sub}</span>` : ''}</span><input type="checkbox" data-alert-flag="${k}" ${a[k] ? 'checked' : ''}></label>`;
+  const push = typeof pushState === 'function' ? pushState() : { ok: false, why: '' };
+  return card('Alerts', `<div class="notify-box">${push.on ? `<p><b>Notifications are on</b> for this device.</p><button class="btn" data-act="pushOff">Turn off here</button>`
+      : push.ok ? `<p><b>Get these as notifications</b>, even when CashOut is closed.</p><button class="btn-gold" data-act="pushOn">Turn on for this device</button>`
+      : `<p>${push.why}</p>`}</div>
+    <div class="sub-head"><span>Low balance</span><span>warn under</span></div>
+    ${S.accounts.map(acct => `<label class="row select-row"><span class="row-main"><span class="row-t">${esc(acct.name)}</span><span class="row-s">${CASH_KINDS[acct.kind] || 'Cash'} · has ${M0(+acct.balance || 0)}</span></span><span class="money"><span>$</span><input type="number" inputmode="decimal" step="1" min="0" data-alert-low="${acct.id}" value="${+a.low[acct.id] || ''}" placeholder="off" aria-label="Warn when ${esc(acct.name)} is under"></span></label>`).join('')}
+    <div class="sub-head"><span>Coming due</span></div>
+    <label class="row select-row"><span class="row-main"><span class="row-t">Remind me</span></span><select data-alert="due">${opts(ALERT_DUE, String(a.due))}</select></label>
+    ${+a.due ? flag('bill', 'Bills') + flag('card', 'Credit card payments') + flag('debt', 'Loan payments') + flag('invest', 'Money going to investments') : ''}
+    <div class="sub-head"><span>Also tell me</span></div>
+    ${flag('payday', 'Payday', 'the day before and the day of')}${flag('pace', 'When I go over', 'today’s safe amount or the pay period')}${flag('goals', 'When a savings jar fills up')}`, '', 'alerts-card');
+}
+document.addEventListener('change', ev => {
+  const t = ev.target, al = S.alerts = { ...(S.alerts || {}) };
+  if (t.dataset.alertFlag) { al[t.dataset.alertFlag] = t.checked; persist(); return; }
+  if (t.dataset.alert === 'due') { al.due = +t.value; persist(); render(); return; }
+  if (t.dataset.alertLow) { al.low = { ...alertPrefs(S).low, [t.dataset.alertLow]: Math.max(0, +t.value || 0) }; persist(); }
+});
+/** Today: what needs you, as slips pinned above the ticket. */
+function noticeSlips() {
+  const list = alertsNow(S, T);
+  if (!list.length) return '';
+  const ic = { low: '⚠', bill: '✉', card: '▭', debt: '⚖', invest: '↗', pay: '✦', pace: '!', goal: '✓' };
+  return `<section class="slips" aria-label="Alerts">${list.slice(0, 4).map(x => `<div class="slip ${x.kind}"><span class="slip-ic" aria-hidden="true">${ic[x.kind] || '•'}</span><span class="slip-t"><b>${esc(x.title)}</b><small>${esc(x.body)}</small></span></div>`).join('')}
+    ${list.length > 4 ? `<p class="hint">+${list.length - 4} more · <button class="link sm" data-act="nav" data-v="settings">alert settings</button></p>` : ''}</section>`;
+}
 function vSettings() {
   const adminRow = typeof Sync !== 'undefined' && Sync.admin ? card('', row('data-act="nav" data-v="admin"', 'Admin', 'Sign-ups and update emails', '›', '', `<span class="row-ic">${IC.admin}</span>`), '', 'admin-link') : '';
   return accountCard() + adminRow + card('Theme', `<div class="themes">${Object.entries(THEMES).map(([k, t]) => `<button class="theme-opt" data-act="theme" data-v="${k}" aria-pressed="${theme === k}">${swatch(t.sw, t.font)}<span class="theme-t">${t.label}</span><span class="theme-s">${t.note}</span></button>`).join('')}</div>
     <button class="row" data-act="theme" data-v="auto" aria-pressed="${theme === 'auto'}"><span class="row-main"><span class="row-t">Match my device</span><span class="row-s">Ledger by day, Night Ledger at night</span></span><span class="row-r"><b class="check-mark">${theme === 'auto' ? '✓' : ''}</b></span></button>`)
+    + alertsCard()
     + card('Preferences', `    <label class="row select-row"><span class="row-main"><span class="row-t">Keep in checking</span><span class="row-s">Calendar warns below</span></span><span class="money"><span>$</span><input type="number" inputmode="decimal" step="1" data-bind="buffer" data-num value="${+S.buffer || 0}" aria-label="Minimum in checking"></span></label>
 `)
     + card('Backup', `<p class="hint">${signedIn() ? 'Your account keeps a copy too. A download is still a good extra backup.' : 'Everything lives only on this device. Download a copy now and then.'}</p>
@@ -1121,6 +1152,8 @@ document.addEventListener('click', async ev => {
     case 'add': addSheet(); return;
     case 'addPay': addSheet('paid'); return;
     case 'explain': explainSheet(); return;
+    case 'pushOn': pushOn(); return;
+    case 'pushOff': pushOff(); return;
     case 'newPassword': newPasswordSheet(); return;
     case 'setName': sheet({ title: 'Name on your checks', body: `<div class="fields">${textField('name', 'Your name', S.name || '', 'First name or nickname')}</div>`, onOpen: f => focusIn(f, 'input'),
       onSave: f => { S.name = f.name.value.trim().slice(0, 40); persist(); render(); } }); return;

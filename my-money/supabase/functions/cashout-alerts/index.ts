@@ -1,0 +1,45 @@
+// CashOut alerts: once an hour, for every device that turned notifications on, work out that person's alerts
+// from their saved data (the same engine the app uses) and push any that haven't been sent yet.
+// Only sends between 8 AM and 9 PM in the device's own time zone. Triggered by cron with a shared secret.
+import webpush from 'npm:web-push@3.6.7';
+import { createClient } from 'npm:@supabase/supabase-js@2';
+import { load, alertsNow } from './engine.js';
+
+const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+webpush.setVapidDetails('mailto:alerts@cashout.app', Deno.env.get('VAPID_PUBLIC')!, Deno.env.get('VAPID_PRIVATE')!);
+
+const localNow = (tz: string) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map(x => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, hour: +p.hour };
+};
+
+Deno.serve(async req => {
+  if (req.headers.get('x-cron-secret') !== Deno.env.get('CRON_SECRET')) return new Response('no', { status: 401 });
+  const { data: subs, error } = await db.from('cashout_push').select('id,user_id,endpoint,p256dh,auth,tz');
+  if (error) return new Response(error.message, { status: 500 });
+  const byUser = new Map<string, any[]>();
+  for (const s of subs || []) byUser.set(s.user_id, [...(byUser.get(s.user_id) || []), s]);
+  let sent = 0;
+  for (const [uid, devices] of byUser) {
+    const { date, hour } = localNow(devices[0].tz || 'America/New_York');
+    if (hour < 8 || hour > 21) continue;
+    const { data: row } = await db.from('mymoney_state').select('data').eq('user_id', uid).maybeSingle();
+    const st = row && load(row.data);
+    if (!st) continue;
+    const alerts = alertsNow(st, date);
+    if (!alerts.length) continue;
+    const { data: done } = await db.from('cashout_sent').select('key').eq('user_id', uid).in('key', alerts.map((a: any) => a.key));
+    const old = new Set((done || []).map((d: any) => d.key));
+    for (const a of alerts.filter((a: any) => !old.has(a.key))) {
+      const payload = JSON.stringify({ title: a.title, body: a.body, tag: a.key, url: './' });
+      for (const d of devices) {
+        try { await webpush.sendNotification({ endpoint: d.endpoint, keys: { p256dh: d.p256dh, auth: d.auth } }, payload, { TTL: 6 * 3600 }); sent++; }
+        catch (e: any) { if (e.statusCode === 404 || e.statusCode === 410) await db.from('cashout_push').delete().eq('id', d.id); }   // that device unsubscribed
+      }
+      await db.from('cashout_sent').insert({ user_id: uid, key: a.key });
+    }
+  }
+  // keep the sent log small
+  await db.from('cashout_sent').delete().lt('sent_at', new Date(Date.now() - 60 * 864e5).toISOString());
+  return Response.json({ users: byUser.size, sent });
+});

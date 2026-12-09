@@ -57,6 +57,11 @@ async function finishEmailLink() {
  */
 async function signOut() {
   if (signedIn() && navigator.onLine !== false) { clearTimeout(Sync.timer); try { await syncNow(); } catch (e) { /* sync shows its own error */ } }
+  if (ls.get('cashout-push') === '1') {   // this device stops getting the old account's alerts
+    try { const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+      if (sub) { await supa('/rest/v1/cashout_push?endpoint=eq.' + encodeURIComponent(sub.endpoint), { method: 'DELETE', auth: await accessToken() }).catch(() => {}); await sub.unsubscribe(); } } catch (e) { /* no push here */ }
+    ls.set('cashout-push', '0');
+  }
   const t = Sync.session && Sync.session.access_token;
   if (t) supa('/auth/v1/logout', { method: 'POST', auth: t }).catch(() => {});
   keepSession(null);
@@ -201,6 +206,40 @@ function newPasswordSheet() {
         .then(() => toast('New password saved. Use it on your other devices.'))
         .catch(e => toast('Couldn’t change it: ' + (/same|different/i.test(e.message) ? 'pick one you haven’t used.' : e.message)));
     } });
+}
+
+/* ---------- notifications: alerts that reach you when CashOut is closed ---------- */
+// The public half of the server's push key. The private half lives only on the server.
+const PUSH_KEY = 'BGAZppnDGZPq3s_2YrbALfMiOMX-w7zRZSmi9bFHHM6bnn_tjnP8F779NbvTqYlngjeQT3q8myL_eFNbPBtuZ0U';
+const PUSH_ON = 'cashout-push';
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isiOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+/** Can this device get notifications, and are they on? */
+function pushState() {
+  if (!signedIn()) return { ok: false, why: 'Sign in to get these as notifications on your phone or computer.' };
+  if (isiOS() && !standalone()) return { ok: false, why: '<b>On iPhone:</b> tap the Share button, then <b>Add to Home Screen</b>. Open CashOut from your home screen and turn notifications on here.' };
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return { ok: false, why: 'This browser can’t show notifications. The alerts still show on Today.' };
+  if (Notification.permission === 'denied') return { ok: false, why: 'Notifications are blocked for CashOut. Allow them in your browser or phone settings, then come back here.' };
+  return { ok: true, on: Notification.permission === 'granted' && ls.get(PUSH_ON) === '1' };
+}
+const keyBytes = k => { const b = atob(k.replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+async function pushOn() {
+  try {
+    if (await Notification.requestPermission() !== 'granted') { render(); return toast('Notifications weren’t allowed'); }
+    const reg = await navigator.serviceWorker.ready;
+    const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(PUSH_KEY) });
+    const j = sub.toJSON();
+    await supa('/rest/v1/cashout_push?on_conflict=endpoint', { method: 'POST', auth: await accessToken(), headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/New_York', device: navigator.userAgent.slice(0, 120) } });
+    ls.set(PUSH_ON, '1'); render(); toast('Notifications are on for this device');
+  } catch (e) { toast('Couldn’t turn them on: ' + e.message); }
+}
+async function pushOff() {
+  try {
+    const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+    if (sub) { await supa('/rest/v1/cashout_push?endpoint=eq.' + encodeURIComponent(sub.endpoint), { method: 'DELETE', auth: await accessToken() }).catch(() => {}); await sub.unsubscribe(); }
+  } catch (e) { /* already gone */ }
+  ls.set(PUSH_ON, '0'); render(); toast('Notifications are off for this device');
 }
 
 /* ---------- start ---------- */

@@ -37,3 +37,6 @@ const APP_VERSION = '{version}';
 '''
 open('index.html', 'w').write(html)
 print(f'index.html: {len(html):,} bytes ({version})')
+
+# The alerts function on the server runs the same engine, as an ES module.
+open('supabase/functions/cashout-alerts/engine.js', 'w').write('// Built from src/engine.js by build.py. Do not edit.\n' + engine + '\nexport { load, alertsNow };\n')
