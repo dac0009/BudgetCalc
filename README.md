@@ -1,12 +1,9 @@
 # BudgetCalc
 
-Two budgeting web apps. Each is a single static page that works offline and keeps its data in the browser.
+**CashOut** (in [`my-money/`](my-money/)): a personal budget. Log purchases and extra income, see what's left this pay period, and keep bills, cards, loans, savings and investments in one place.
 
-| Folder | App |
-|---|---|
-| [`kite-court-household-plan/`](kite-court-household-plan/) | **Kite Court**: the shared household budget for Dom and Sidney, with who pays what, goals and accounts |
-| [`my-money/`](my-money/) | **My Money**: a personal budget. Log purchases and extra income, see what's left this pay period, spending by category, and bills, debt and investing on a calendar |
+It's a single static page that works offline. Data saves in the browser first, and signing in keeps your phone and computer in sync.
 
-With GitHub Pages turned on for this repo (deploy from `main`, `/ (root)`), they're at `…/BudgetCalc/kite-court-household-plan/` and `…/BudgetCalc/my-money/`. They store their data separately, so they won't interfere with each other.
+With GitHub Pages turned on for this repo (deploy from `main`, `/ (root)`), it's at `…/BudgetCalc/my-money/`.
 
-To change one, edit its `src/` files, then run `python3 build.py` and `npm test` in its folder.
+To change it, edit `my-money/src/`, then run `python3 build.py` and `npm test` in `my-money/`.

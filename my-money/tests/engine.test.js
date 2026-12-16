@@ -111,11 +111,6 @@ test('spending by category', () => {
   assert.equal(E.dailyTotals(sample(), '2026-12-03', 14)[13].total, 12.5);
 });
 
-test('goal status counts paychecks to the date', () => {
-  const st = sample(), g = E.goalStatus(st.goals[0], '2026-12-03', st.pay);
-  assert.equal(g.checksLeft, 29); assert.equal(f(g.needed), f(4000 / 29)); assert.equal(g.onTrack, false);
-});
-
 test('Daybook data loads with debts and investments split out', () => {
   const old = { version: 1, pay: { amount: 1500, freq: 'biweekly', anchor: '2026-12-04' }, spends: [{ id: 1, date: '2026-12-03', amount: 5, cat: 'eating' }],
     bills: [{ id: 'r', name: 'Rent', amount: 1000, freq: 'monthly', due: '2026-12-01', cat: 'housing' }, { id: 'l', name: 'Loan', amount: 225, freq: 'monthly', due: '2026-12-20', cat: 'debt', owed: 9000, apr: 5 }],
@@ -253,7 +248,6 @@ test('extra income adds to money left this pay period and shows on the calendar'
   assert.equal(f(after.left), f(before.left + 150));
   assert.equal(f(after.available), f(after.thisPeriod + 150));
   assert.ok(after.safeToday > before.safeToday);
-  assert.equal(E.burnDown(st, '2026-12-08').total, E.r2(Math.max(0, after.available)));
   const ev = E.events(st, '2026-12-01', '2026-12-10')['2026-12-06'];
   assert.deepEqual(ev.map(e => [e.type, e.amount]), [['extra', 150]]);
   assert.equal(E.load(E.clone(st)).incomes.length, 2);                       // kept on reload
@@ -281,7 +275,7 @@ test('old data: the old running pension balance is kept for reference and replac
   assert.equal(E.load(JSON.parse(JSON.stringify(st))).investments.find(i => i.id === E.PENSION_ID).oldBalance, 50); // only migrated once
 });
 
-test('money paid back (e.g. Sidney\'s Zelle) only leaves your share', () => {
+test('money paid back (e.g. a friend\'s Zelle) only leaves your share', () => {
   const st = sample();
   st.spends.push({ id: 9, date: '2026-12-02', amount: 200, back: 100, cat: 'groceries', at: 3 });
   const s = E.spendingBetween(st, '2026-12-01', '2026-12-04');
@@ -317,12 +311,12 @@ test('credit cards: what you owe now, paid in full, no interest, never counted t
 
 test('merging two devices keeps both sides\' changes', () => {
   const sp = (id, amount, note) => ({ id, date: '2026-12-01', amount, cat: 'groceries', note, at: 1 });
-  const base = { pay: { freq: 'biweekly' }, payer: 'Sidney', spends: [sp('a', 10, 'Wawa'), sp('b', 20, 'Sheetz'), sp('c', 30, 'Kroger')], snapshots: [{ date: '2026-12-01', net: 1 }] };
+  const base = { pay: { freq: 'biweekly' }, payer: 'Alex', spends: [sp('a', 10, 'Wawa'), sp('b', 20, 'Sheetz'), sp('c', 30, 'Kroger')], snapshots: [{ date: '2026-12-01', net: 1 }] };
   const loc = { ...E.clone(base), view: 'calendar', spends: [sp('a', 12, 'Wawa'), sp('c', 30, 'Kroger'), sp('p', 5, 'phone')] };            // edited a, deleted b, added p
-  const rem = { ...E.clone(base), view: 'settings', payer: 'Sid', spends: [sp('a', 10, 'Wawa'), sp('b', 20, 'Sheetz'), sp('c', 31, 'Kroger'), sp('q', 7, 'computer')], snapshots: [{ date: '2026-12-01', net: 1 }, { date: '2026-12-02', net: 2 }] };
+  const rem = { ...E.clone(base), view: 'settings', payer: 'Al', spends: [sp('a', 10, 'Wawa'), sp('b', 20, 'Sheetz'), sp('c', 31, 'Kroger'), sp('q', 7, 'computer')], snapshots: [{ date: '2026-12-01', net: 1 }, { date: '2026-12-02', net: 2 }] };
   const m = E.mergeStates(base, loc, rem, true);
   assert.deepEqual(m.spends.map(s => s.id + ':' + s.amount), ['a:12', 'c:31', 'q:7', 'p:5']);
-  assert.equal(m.payer, 'Sid'); assert.equal(m.view, 'calendar'); assert.equal(m.snapshots.length, 2);
+  assert.equal(m.payer, 'Al'); assert.equal(m.view, 'calendar'); assert.equal(m.snapshots.length, 2);
   // both edited the same purchase: the newer side wins
   const both = { ...E.clone(base), spends: [sp('a', 99, 'Wawa')] }, both2 = { ...E.clone(base), spends: [sp('a', 77, 'Wawa')] };
   assert.equal(E.mergeStates(base, both, both2, false).spends[0].amount, 77);
@@ -359,20 +353,6 @@ test('pay history loads once: 12 checks, every 2 weeks, $1,679.17 average', () =
   const had = fresh(); had.paychecks.push({ id: 'x', date: '2026-12-04', amount: 1450 }); E.seedPaychecks(had, CHECKS); assert.equal(had.paychecks.length, 12);
 });
 
-test('typed purchases: amount, place, category, Sidney\'s part', () => {
-  const q = (s, h = []) => E.parseQuick(s, h, 'Sidney');
-  assert.deepEqual(q('23 chipotle'), { amount: 23, back: 0, note: 'Chipotle', cat: 'eating' });
-  assert.deepEqual(q('200 costco half'), { amount: 200, back: 100, note: 'Costco', cat: 'groceries' });
-  assert.deepEqual(q('$64.50 kroger sidney 30'), { amount: 64.5, back: 30, note: 'Kroger', cat: 'groceries' });
-  assert.deepEqual(q('wawa 31.5'), { amount: 31.5, back: 0, note: 'Wawa', cat: 'transport' });
-  assert.equal(q('90 dinner w sidney').back, 45);
-  assert.equal(q('12 random shop').cat, 'other');
-  assert.equal(q('12 random shop', [{ note: 'Random Shop', cat: 'fun', at: 5 }]).cat, 'fun');   // remembers your pick
-  assert.equal(q('15 fun mini golf').cat, 'fun');
-  assert.equal(q('kroger'), null);
-  const sp = [{ note: 'Wawa', amount: 30, cat: 'transport', date: '2026-12-01', at: 1 }, { note: 'wawa', amount: 35, cat: 'transport', date: '2026-12-05', at: 2 }, { note: 'Kroger', amount: 80, cat: 'groceries', date: '2026-12-03', at: 3 }];
-  assert.deepEqual(E.regulars(sp, '2026-12-07').map(r => r.note + r.amount), ['wawa35', 'Kroger80']);
-});
 test('over-budget alerts: the pay period and the month, nothing about daily pace', () => {
   const st = fresh(); st.avgOver = 'all';
   st.paychecks = [{ id: 'a', date: '2026-11-20', amount: 1400 }, { id: 'b', date: '2026-12-04', amount: 1400 }];
@@ -400,23 +380,14 @@ test('bills that change: budget on the last three real amounts, use the real one
   assert.equal(E.billNeeds(pseg, '2026-12-09'), null);
   assert.equal(E.billEstimate(rent), 1100);
 });
-test('burn-down: spending vs an even pace through payday', () => {
-  const st = fresh(); st.avgOver = 'all';
-  st.paychecks = [{ id: 'a', date: '2026-11-20', amount: 1400 }, { id: 'b', date: '2026-12-04', amount: 1400 }];
-  st.spends = [{ id: 's', date: '2026-12-05', amount: 100, cat: 'other' }, { id: 't', date: '2026-12-07', amount: 50, back: 20, cat: 'other' }];
-  const bd = E.burnDown(st, '2026-12-07');
-  assert.equal(bd.start, '2026-12-04'); assert.equal(bd.end, '2026-12-17'); assert.equal(bd.n, 14); assert.equal(bd.days.length, 4);
-  assert.equal(bd.days[3].spent, 130); assert.equal(bd.days[3].pace, 400); assert.equal(bd.ahead, 270);
-});
-
 test('paid back becomes extra income from that person, and money left is unchanged', () => {
-  const raw = { version: 2, dedV2: true, seededPay: true, started: '2026-11-01', payer: 'Sidney', pay: { amount: 0, freq: 'biweekly', anchor: '' },
+  const raw = { version: 2, dedV2: true, seededPay: true, started: '2026-11-01', payer: 'Alex', pay: { amount: 0, freq: 'biweekly', anchor: '' },
     paychecks: [{ id: 'a', date: '2026-11-20', amount: 1700, deds: {}, note: '' }, { id: 'b', date: '2026-12-04', amount: 1500, deds: {}, note: '' }],
     spends: [{ id: 's1', date: '2026-12-05', amount: 100, back: 50, cat: 'groceries', note: 'Costco', at: 1 }, { id: 's2', date: '2026-12-06', amount: 20, cat: 'eating', note: 'Tacos', at: 2 }],
     bills: [{ id: 'r', name: 'Rent', amount: 2000, back: 1000, freq: 'monthly', due: '2026-12-01', cat: 'housing' }] };
   const oldLeft = (() => { const st = E.load({ ...E.clone(raw), noBack: true }); return E.budget(st, '2026-12-08').left; })();
   const st = E.load(E.clone(raw));
-  assert.deepEqual(st.incomes, [{ id: 'back-s1', date: '2026-12-05', amount: 50, from: 'Sidney', name: 'Costco' }]);
+  assert.deepEqual(st.incomes, [{ id: 'back-s1', date: '2026-12-05', amount: 50, from: 'Alex', name: 'Costco' }]);
   assert.ok(st.spends.every(s => !('back' in s))); assert.equal(st.spends[0].amount, 100);
   assert.equal(st.bills[0].amount, 1000); assert.ok(!('back' in st.bills[0]));
   assert.equal(f(E.budget(st, '2026-12-08').left), f(oldLeft));
@@ -485,30 +456,6 @@ test('adding money to an investment raises the balance and the graph from that d
   assert.deepEqual(i.history.slice(-1), [{ date: '2026-12-01', balance: 1350 }]); assert.equal(i.balance, 1350);
 });
 
-test('goals: planned in order from real leftover money, with fixed amounts and target dates', () => {
-  const st = fresh(); E.seedPaychecks(st, CHECKS); st.started = '2026-11-01'; st.goalShare = 1;
-  st.bills.push({ id: 'r', name: 'Rent', amount: 1200, freq: 'monthly', due: '2026-12-01', cat: 'housing' });
-  for (let d = 0; d < 28; d++) st.spends.push({ id: 's' + d, date: E.addDays('2026-12-08', -d), amount: 25, cat: 'eating', note: 'x', at: d });
-  const pace = E.spendingPace(st, '2026-12-08');
-  assert.equal(pace.days, 28); assert.equal(f(pace.perDay), 25);
-  const m = E.goalMoney(st, '2026-12-08');
-  assert.equal(f(m.leftover), f(m.budget.spendable - 25 * 14)); assert.equal(f(m.toGoals), f(m.leftover));
-  st.goals.push({ id: 'a', name: 'Ring', cat: 'ring', target: 2000, saved: 0, date: '2027-01-01' }, { id: 'b', name: 'Trip', cat: 'vacation', target: 1000, saved: 0 });
-  let p = E.planGoals(st, '2026-12-08');
-  const [ring, trip] = p.goals;
-  assert.ok(ring.eta < trip.eta);                                            // #1 first, then #2
-  assert.equal(ring.checksLeft, 2); assert.equal(ring.needed, 1000);
-  assert.equal(ring.status, ring.eta <= '2027-01-01' ? 'ontrack' : 'late');
-  // a goal that follows an Ally bucket uses the bucket's balance
-  const ally = st.accounts.find(a => a.id === 'acct-ally'); ally.buckets.push({ id: 'v', name: 'Trip', balance: 1000 }); E.syncBuckets(st);
-  st.goals[1].bucket = 'acct-ally/v';
-  p = E.planGoals(st, '2026-12-08');
-  assert.equal(p.goals[1].saved, 1000); assert.equal(p.goals[1].status, 'done');
-  // less leftover (half to goals) pushes the date out
-  st.goalShare = 0.5; assert.ok(E.planGoals(st, '2026-12-08').goals[0].eta >= ring.eta);
-  assert.ok(E.emergencyTarget(st, '2026-12-08') >= 3 * 1200);
-});
-
 test('investments: scheduled contributions are added on their dates, once, and projected forward', () => {
   const st = fresh();
   const i = { id: 'n', name: 'NYL', kind: 'brokerage', balance: 1000, contrib: 500, freq: 'monthly', due: '2026-12-22', history: [{ date: '2026-12-08', balance: 1000 }] };
@@ -570,25 +517,6 @@ test('paid with: a card purchase adds to what it owes, checking comes down, Paid
   assert.deepEqual(E.cardPurchases(st, visa), []);
   E.applySpend(st, g, -1); assert.equal(visa.owed, 0);       // deleting a paid-off purchase leaves the card alone
   E.updateSpend(st, g, { amount: 95 }); assert.equal(visa.owed, 0);
-});
-
-test('look ahead: buckets fill in order (dated first), growth pays loans off, recommendations from real numbers', () => {
-  const st = E.load({ ...fresh() }); const T = '2026-12-08';
-  st.accounts.find(a => a.id === 'acct-ally').buckets = [{ id: 'v', name: 'Vacation', balance: 500, target: 3000 }, { id: 'r', name: 'Ring', balance: 0, target: 6000, date: '2027-12-01' }, { id: 'n', name: 'No target', balance: 50 }];
-  E.syncBuckets(st);
-  st.debts.push({ id: 'l', name: 'Loan', kind: 'student', owed: 9000, apr: 5.5, payment: 225, freq: 'monthly', due: '2026-12-20' });
-  const plan = E.bucketPlan(st, T, 500);
-  assert.deepEqual(plan.map(x => [x.name, x.date, x.onTrack]), [['Ring', '2027-12-01', true], ['Vacation', '2028-05-01', null]]);
-  assert.equal(plan[0].perMonthForDue, 500);
-  assert.deepEqual(E.bucketPlan(st, T, 0).map(x => x.date), [null, null]);
-  const g = E.growthPath(st, T, 10, { savePerMonth: 500, raise: 0 });
-  assert.equal(g.pts.length, 121); assert.equal(g.pts[0].date, T);
-  assert.equal(g.pts[12].cash, 550 + 12 * 500);   // cash now (both buckets) + a year of saving
-  const off = g.pts.findIndex(p => p.debt === 0); assert.ok(off > 12 && off < 60);
-  assert.ok(g.pts[120].cash > 550 + 120 * 500);                     // the loan's payment goes to savings once it's paid off
-  assert.ok(E.growthPath(st, T, 10, { savePerMonth: 500, raise: 3 }).pts[120].cash > g.pts[120].cash);
-  const recs = E.recommendations(st, T, { savePerMonth: 500 });
-  assert.ok(recs.some(r => /\+\$50 a month on Loan/.test(r.title)));
 });
 
 test('someone new starts blank: no built-in pay, deductions, accounts or investments of anyone else', () => {

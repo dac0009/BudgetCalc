@@ -1,17 +1,16 @@
-# My Money
+# CashOut (My Money)
 
-A personal budget for your phone or computer: how much is left until payday, where it went, what's due, and what you're building. One static page, no server, no accounts. Data lives in the browser under `localStorage['mymoney-v1']` on each device.
+A personal budget for your phone or computer: how much is left until payday, what's due, and what you're building. One static page that works offline. Data saves in the browser under `localStorage['mymoney-v1']`, and signing in syncs it between your devices (Supabase, one private row per account).
 
 ## Tabs
 
 | Tab | What's on it |
 |---|---|
-| **Overview** | Net worth; where your money is (each account, Ally bucket, investment, pension); what you owe (cards and loans, payoff date); an average month: take-home, extra income, bills, loans, investing, real spending, left over |
-| **Today** | Money left this pay period (tap it for the math), how much is spent, per day left and safe to spend today, spending vs. an even pace to payday, log a purchase (what, amount, category, date), one-tap regulars, where it went by category, purchases |
-| **Income** | Average paycheck, extra income, every paycheck as a bar, where a typical check goes (take-home, taxes, pension), all paychecks, pay schedule, usual taxes and pension |
-| **Bills** | Everything due in the next 30 days on a timeline with paydays and extra income, month calendar with projected checking, bills, credit cards (what you owe now, with a Paid button) and loans |
-| **Stash** | Net worth, cash (PNC Checking, PNC Reserve, PNC Savings, Ally Savings with buckets), pension, total investments, and a card with its own graph for each investment |
-| **Settings** | Theme (Midnight, Graphite, Navy & Gold, Porcelain, Sand, Mono, or match the device), checking minimum, backup download and restore |
+| **Today** | Alerts you picked (low balance, bills coming due, payday, over budget, a full savings bucket), money left this pay period (tap it for the math), safe to spend today, log a purchase, one-tap regulars, where it went by category, purchases |
+| **Bills** | Everything due in the next 30 days with paydays and extra income, a month calendar with projected checking, bills (including ones that change month to month), credit cards with a Paid button, and loans |
+| **Income** | Average paycheck, an average month (take-home, bills, loans, investing, real spending, left over), extra income, every paycheck, where a check goes, pay schedule, usual taxes and pension |
+| **Stash** | Net worth, where your money sits, pension, cash accounts (Ally Savings can be split into buckets), and each investment with its own graph |
+| **Settings** | Sign in, theme (Old Gold, Gold & Blue, or match the device), alerts, checking minimum, backup download and restore |
 | **+** | Purchase, Extra income (from who, how much, what for), or Paycheck |
 
 On a computer the tabs move to a sidebar and cards sit in two columns.
@@ -46,5 +45,7 @@ GitHub Pages serves this folder from `main`. Bump `VERSION` in `sw.js` on every 
 |---|---|
 | `src/engine.js` | All the math. No DOM. `load()` migrates older saved data without dropping fields |
 | `src/ui.js` | Screens, sheets, charts, storage, backup |
-| `src/style.css` | Six themes as CSS variables; the phone's own system font (SF Pro on iPhone) |
+| `src/sync.js` | Sign in and sync between devices |
+| `supabase/mymoney_state.sql` | The sync table and its row-level security |
+| `src/style.css` | Two themes (light and dark) as CSS variables |
 | `tests/engine.test.js` | Calculation tests |
