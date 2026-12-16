@@ -35,6 +35,14 @@
 }
 
 /* WVU colors (brand.wvu.edu web values): Blue #002855, Gold #EAAA00, Star City, Safety Blue, Wild Flour, Old Gold, Sunset, Coal */
+/* Old Gold: Wild Flour paper, WVU blue ink, old-gold rules. It comes before Gold & Blue: :root matches too, so it must not win by coming later. */
+:root,[data-theme="oldgold"]{
+  --bg:#EFE5CB;--card:#FBF6E8;--card2:#F2E6C2;--line:rgba(0,40,85,.11);--line2:rgba(0,40,85,.24);
+  --ink:#002855;--ink2:#1C2B39;--muted:#5E6B7A;--gold:#002855;--on-gold:#EAAA00;
+  --good:#2E6B4A;--bad:#B5432F;--warn:#7F6310;--stamp:#B5432F;
+  --hero-bg:#FFFCF2;--hero-ink:#002855;--hero-muted:#5E6B7A;--hero-num:#002855;--hero-chip:rgba(0,40,85,.045);--hero-line:rgba(127,99,16,.35);--hero-bad:#B5432F;
+  --r-l:6px;--r-m:6px;--r-s:4px;--shadow:0 1px 0 rgba(0,40,85,.06),0 8px 24px -16px rgba(0,40,85,.35);--grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .1 0 0 0 0 .2 0 0 0 .08 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
 /* Gold & Blue: WVU blue paper, gold numbers */
 [data-theme="goldblue"]{
   --bg:#001A38;--card:#002855;--card2:#06336A;--line:rgba(157,218,230,.13);--line2:rgba(157,218,230,.26);
@@ -42,14 +50,6 @@
   --good:#9DDAE6;--bad:#F58672;--warn:#F7DD63;--stamp:#EAAA00;
   --hero-bg:linear-gradient(160deg,#003570 0%,#002855 70%);--hero-ink:#F7F7F7;--hero-muted:#B4C3D6;--hero-num:#EAAA00;--hero-chip:rgba(0,16,40,.35);--hero-line:rgba(234,170,0,.3);--hero-bad:#F58672;
   --r-l:6px;--r-m:6px;--r-s:4px;--shadow:none;--grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .6 0 0 0 0 .8 0 0 0 0 1 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-/* Old Gold: Wild Flour paper, WVU blue ink, old-gold rules */
-:root,[data-theme="oldgold"]{
-  --bg:#EFE5CB;--card:#FBF6E8;--card2:#F2E6C2;--line:rgba(0,40,85,.11);--line2:rgba(0,40,85,.24);
-  --ink:#002855;--ink2:#1C2B39;--muted:#5E6B7A;--gold:#002855;--on-gold:#EAAA00;
-  --good:#2E6B4A;--bad:#B5432F;--warn:#7F6310;--stamp:#B5432F;
-  --hero-bg:#FFFCF2;--hero-ink:#002855;--hero-muted:#5E6B7A;--hero-num:#002855;--hero-chip:rgba(0,40,85,.045);--hero-line:rgba(127,99,16,.35);--hero-bad:#B5432F;
-  --r-l:6px;--r-m:6px;--r-s:4px;--shadow:0 1px 0 rgba(0,40,85,.06),0 8px 24px -16px rgba(0,40,85,.35);--grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .1 0 0 0 0 .2 0 0 0 .08 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 [data-theme="goldblue"] .hero{--gold:#EAAA00}
 [data-theme="goldblue"],[data-theme="oldgold"]{--t-pay:#C48F00}
@@ -461,6 +461,8 @@ html:not(.paper) .stamp{outline:0;border-radius:12px;transform:none;border-width
 .db-c.fut .db-d{color:var(--hero-muted);opacity:.6}
 .db-c.now .db-d::before{content:'';position:absolute;left:50%;top:15px;width:30px;height:26px;transform:translateX(-50%) rotate(-8deg);border:1.8px solid var(--stamp);border-radius:52% 48% 55% 45%/55% 50% 50% 45%}
 .db-c.past.over{background:repeating-linear-gradient(135deg,transparent 0 5px,color-mix(in srgb,var(--hero-bad,var(--bad)) 10%,transparent) 5px 7px)}
+button.db-c{appearance:none;-webkit-appearance:none;background:none;border:0;border-right:1px solid var(--hero-line);border-bottom:1px solid var(--hero-line);border-radius:0;margin:0;font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+button.db-c:active{background:var(--hero-chip)}
 .tape{margin-top:12px;font-family:var(--mono);font-size:13px}
 .ln{display:flex;align-items:baseline;gap:6px;padding:3px 0}
 .ln span{white-space:nowrap;display:inline-flex;align-items:center;gap:6px}

@@ -319,7 +319,7 @@ function ledgerTicket() {
   const cells = Array.from({ length: lead }, () => '<div class="db-c blank"></div>').join('') + Array.from({ length: days }, (_, i) => {
     const d = addDays(v.from, i), x = byDay[d] || 0, past = d < T, now = d === T, over = x > even + 0.005;
     const mark = past || now ? (x ? `<span class="db-v${over ? ' over' : ''}">${M0(x)}</span>` : `<span class="db-v ok">${past ? '✓' : '·'}</span>`) : '';
-    return `<div class="db-c${past ? ' past' : ''}${now ? ' now' : ''}${!past && !now ? ' fut' : ''}${over && (past || now) ? ' over' : ''}${pays.has(d) ? ' pay' : ''}" title="${dayName(d)}${past || now ? ` · spent ${M(x)}` : ''}${pays.has(d) ? ' · payday' : ''}"><span class="db-w">${mode === 'month' ? '' : fmt(d, { weekday: 'narrow' })}</span><span class="db-d">${+d.slice(8)}</span>${mark}</div>`;
+    return `<button type="button" class="db-c${past ? ' past' : ''}${now ? ' now' : ''}${!past && !now ? ' fut' : ''}${over && (past || now) ? ' over' : ''}${pays.has(d) ? ' pay' : ''}" data-act="dayOpen" data-v="${d}" aria-label="${dayName(d)}${past || now ? ` · spent ${M(x)}` : ''}${pays.has(d) ? ' · payday' : ''}"><span class="db-w">${mode === 'month' ? '' : fmt(d, { weekday: 'narrow' })}</span><span class="db-d">${+d.slice(8)}</span>${mark}</button>`;
   }).join('');
   const head = mode === 'month' ? `<div class="db-dow">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(x => `<span>${x}</span>`).join('')}</div>` : '';
   return `<section class="hero ticket">
@@ -328,7 +328,7 @@ function ledgerTicket() {
     <p class="eyebrow">${cur ? `Left to spend ${v.name === 'this pay period' ? 'this pay period' : 'in ' + v.name}` : `Spent in ${v.name}`}</p>
     ${cur && v.missing ? `<button class="hero-num muted" data-act="explain" aria-label="How this is worked out">—</button><p class="hero-sub">Enter this pay period’s paycheck to see what’s left after its bills.</p>` : `<button class="hero-num${cur && left < -0.005 ? ' neg' : ''}" data-act="explain" aria-label="How this is worked out">${M(cur ? left : v.spent)}</button>`}
     ${cur && v.missing ? '' : `<p class="hero-sub">${cur ? (left >= 0 ? `of <b>${M0(v.total)}</b> · ${plural(daysLeft, 'day')} to go` : `<b class="neg">over by ${M0(-left)}</b>`) : `of <b>${M0(v.total)}</b> · ${left >= 0 ? `<b class="good">${M0(left)} under</b>` : `<b class="neg">${M0(-left)} over</b>`}`}${v.payday && cur ? ` · payday <b>${dayName(v.payday)}</b>` : ''}${v.pending ? ` · ${plural(v.pending, 'paycheck')} still to enter` : ''}</p>`}
-    ${head}<div class="daybook" style="--cols:7" role="img" aria-label="Each day and what you spent">${cells}</div>
+    ${head}<div class="daybook" style="--cols:7" role="group" aria-label="Each day and what you spent. Tap a day to see it.">${cells}</div>
     <div class="tape">${spentLines(v, cur)}
     </div></section>`;
 }
@@ -604,6 +604,15 @@ function vCalendar() {
     `<button class="btn-ghost" data-act="calToday">Today</button>`, 'cal-card');
 }
 
+/** One day up close, from the Today ticket: what came in, what went out, and a way to add to it. */
+function daySheet(d) {
+  if (!validDate(d)) return;
+  const evs = (calendarMonth(S, d, T).days.find(x => x.date === d)?.events || []).filter(e => e.type !== 'goal');
+  const purchases = S.spends.filter(s => s.date === d).sort((a, b) => (b.at || 0) - (a.at || 0));
+  sheet({ title: d === T ? 'Today' : fmt(d, { weekday: 'long', month: 'short', day: 'numeric' }), action: 'Done', cancel: '', body: `${daySummary(evs, purchases)}
+    ${evs.map(eventRow).join('')}${purchases.map(spendRow).join('')}${!evs.length && !purchases.length ? `<p class="sheet-msg">Nothing ${d > T ? 'planned' : 'logged'} this day.</p>` : ''}
+    <div class="btns"><button type="button" class="btn sm" data-act="addOn" data-v="${d}">+ Add to this day</button></div>` });
+}
 const EDIT_OF = { pay: 'pc', extra: 'income', bill: 'bill', debt: 'debt', card: 'debt', invest: 'inv' };
 /** One thing that happened (or is planned) on a day: tap it to open what it came from. */
 function eventRow(e) {
@@ -1158,6 +1167,7 @@ document.addEventListener('click', async ev => {
     case 'calToday': S.calMonth = monthStart(T); S.calDay = T; persist(false); render(); return;
     case 'flowBack': S.flowBack = Math.max(0, Math.min(25, +v || 0)); persist(false); render(); return;
     case 'addOn': addSheet('spent', v); return;
+    case 'dayOpen': daySheet(v); return;
     case 'calPick': S.calDay = v; if (v.slice(0, 7) !== S.calMonth.slice(0, 7)) S.calMonth = monthStart(v); persist(false); render(); return;
     case 'theme': theme = v; ls.set(LOOK_KEY, theme); applyLook(); render(); return;
     case 'exportJson': download(`my-money-backup-${T}.json`, JSON.stringify(S, null, 2), 'application/json'); S.lastBackup = T; persist(false); render(); return;

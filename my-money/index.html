@@ -45,6 +45,14 @@
 }
 
 /* WVU colors (brand.wvu.edu web values): Blue #002855, Gold #EAAA00, Star City, Safety Blue, Wild Flour, Old Gold, Sunset, Coal */
+/* Old Gold: Wild Flour paper, WVU blue ink, old-gold rules. It comes before Gold & Blue: :root matches too, so it must not win by coming later. */
+:root,[data-theme="oldgold"]{
+  --bg:#EFE5CB;--card:#FBF6E8;--card2:#F2E6C2;--line:rgba(0,40,85,.11);--line2:rgba(0,40,85,.24);
+  --ink:#002855;--ink2:#1C2B39;--muted:#5E6B7A;--gold:#002855;--on-gold:#EAAA00;
+  --good:#2E6B4A;--bad:#B5432F;--warn:#7F6310;--stamp:#B5432F;
+  --hero-bg:#FFFCF2;--hero-ink:#002855;--hero-muted:#5E6B7A;--hero-num:#002855;--hero-chip:rgba(0,40,85,.045);--hero-line:rgba(127,99,16,.35);--hero-bad:#B5432F;
+  --r-l:6px;--r-m:6px;--r-s:4px;--shadow:0 1px 0 rgba(0,40,85,.06),0 8px 24px -16px rgba(0,40,85,.35);--grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .1 0 0 0 0 .2 0 0 0 .08 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
 /* Gold & Blue: WVU blue paper, gold numbers */
 [data-theme="goldblue"]{
   --bg:#001A38;--card:#002855;--card2:#06336A;--line:rgba(157,218,230,.13);--line2:rgba(157,218,230,.26);
@@ -52,14 +60,6 @@
   --good:#9DDAE6;--bad:#F58672;--warn:#F7DD63;--stamp:#EAAA00;
   --hero-bg:linear-gradient(160deg,#003570 0%,#002855 70%);--hero-ink:#F7F7F7;--hero-muted:#B4C3D6;--hero-num:#EAAA00;--hero-chip:rgba(0,16,40,.35);--hero-line:rgba(234,170,0,.3);--hero-bad:#F58672;
   --r-l:6px;--r-m:6px;--r-s:4px;--shadow:none;--grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .6 0 0 0 0 .8 0 0 0 0 1 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-/* Old Gold: Wild Flour paper, WVU blue ink, old-gold rules */
-:root,[data-theme="oldgold"]{
-  --bg:#EFE5CB;--card:#FBF6E8;--card2:#F2E6C2;--line:rgba(0,40,85,.11);--line2:rgba(0,40,85,.24);
-  --ink:#002855;--ink2:#1C2B39;--muted:#5E6B7A;--gold:#002855;--on-gold:#EAAA00;
-  --good:#2E6B4A;--bad:#B5432F;--warn:#7F6310;--stamp:#B5432F;
-  --hero-bg:#FFFCF2;--hero-ink:#002855;--hero-muted:#5E6B7A;--hero-num:#002855;--hero-chip:rgba(0,40,85,.045);--hero-line:rgba(127,99,16,.35);--hero-bad:#B5432F;
-  --r-l:6px;--r-m:6px;--r-s:4px;--shadow:0 1px 0 rgba(0,40,85,.06),0 8px 24px -16px rgba(0,40,85,.35);--grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .1 0 0 0 0 .2 0 0 0 .08 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 [data-theme="goldblue"] .hero{--gold:#EAAA00}
 [data-theme="goldblue"],[data-theme="oldgold"]{--t-pay:#C48F00}
@@ -471,6 +471,8 @@ html:not(.paper) .stamp{outline:0;border-radius:12px;transform:none;border-width
 .db-c.fut .db-d{color:var(--hero-muted);opacity:.6}
 .db-c.now .db-d::before{content:'';position:absolute;left:50%;top:15px;width:30px;height:26px;transform:translateX(-50%) rotate(-8deg);border:1.8px solid var(--stamp);border-radius:52% 48% 55% 45%/55% 50% 50% 45%}
 .db-c.past.over{background:repeating-linear-gradient(135deg,transparent 0 5px,color-mix(in srgb,var(--hero-bad,var(--bad)) 10%,transparent) 5px 7px)}
+button.db-c{appearance:none;-webkit-appearance:none;background:none;border:0;border-right:1px solid var(--hero-line);border-bottom:1px solid var(--hero-line);border-radius:0;margin:0;font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+button.db-c:active{background:var(--hero-chip)}
 .tape{margin-top:12px;font-family:var(--mono);font-size:13px}
 .ln{display:flex;align-items:baseline;gap:6px;padding:3px 0}
 .ln span{white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
@@ -659,7 +661,7 @@ html.paper .tk-seg button[aria-pressed="true"]{color:var(--hero-ink)}
 <nav class="bnav" id="bnav" aria-label="Sections"></nav>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>
-const APP_VERSION = 'v37';
+const APP_VERSION = 'v38';
 /* ===== My Money engine: pure functions, no DOM. Dates are local 'YYYY-MM-DD' strings. ===== */
 const PAY_FREQ = {
   weekly:      { label: 'Weekly',                          perYear: 52 },
@@ -1922,7 +1924,7 @@ function ledgerTicket() {
   const cells = Array.from({ length: lead }, () => '<div class="db-c blank"></div>').join('') + Array.from({ length: days }, (_, i) => {
     const d = addDays(v.from, i), x = byDay[d] || 0, past = d < T, now = d === T, over = x > even + 0.005;
     const mark = past || now ? (x ? `<span class="db-v${over ? ' over' : ''}">${M0(x)}</span>` : `<span class="db-v ok">${past ? '✓' : '·'}</span>`) : '';
-    return `<div class="db-c${past ? ' past' : ''}${now ? ' now' : ''}${!past && !now ? ' fut' : ''}${over && (past || now) ? ' over' : ''}${pays.has(d) ? ' pay' : ''}" title="${dayName(d)}${past || now ? ` · spent ${M(x)}` : ''}${pays.has(d) ? ' · payday' : ''}"><span class="db-w">${mode === 'month' ? '' : fmt(d, { weekday: 'narrow' })}</span><span class="db-d">${+d.slice(8)}</span>${mark}</div>`;
+    return `<button type="button" class="db-c${past ? ' past' : ''}${now ? ' now' : ''}${!past && !now ? ' fut' : ''}${over && (past || now) ? ' over' : ''}${pays.has(d) ? ' pay' : ''}" data-act="dayOpen" data-v="${d}" aria-label="${dayName(d)}${past || now ? ` · spent ${M(x)}` : ''}${pays.has(d) ? ' · payday' : ''}"><span class="db-w">${mode === 'month' ? '' : fmt(d, { weekday: 'narrow' })}</span><span class="db-d">${+d.slice(8)}</span>${mark}</button>`;
   }).join('');
   const head = mode === 'month' ? `<div class="db-dow">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(x => `<span>${x}</span>`).join('')}</div>` : '';
   return `<section class="hero ticket">
@@ -1931,7 +1933,7 @@ function ledgerTicket() {
     <p class="eyebrow">${cur ? `Left to spend ${v.name === 'this pay period' ? 'this pay period' : 'in ' + v.name}` : `Spent in ${v.name}`}</p>
     ${cur && v.missing ? `<button class="hero-num muted" data-act="explain" aria-label="How this is worked out">—</button><p class="hero-sub">Enter this pay period’s paycheck to see what’s left after its bills.</p>` : `<button class="hero-num${cur && left < -0.005 ? ' neg' : ''}" data-act="explain" aria-label="How this is worked out">${M(cur ? left : v.spent)}</button>`}
     ${cur && v.missing ? '' : `<p class="hero-sub">${cur ? (left >= 0 ? `of <b>${M0(v.total)}</b> · ${plural(daysLeft, 'day')} to go` : `<b class="neg">over by ${M0(-left)}</b>`) : `of <b>${M0(v.total)}</b> · ${left >= 0 ? `<b class="good">${M0(left)} under</b>` : `<b class="neg">${M0(-left)} over</b>`}`}${v.payday && cur ? ` · payday <b>${dayName(v.payday)}</b>` : ''}${v.pending ? ` · ${plural(v.pending, 'paycheck')} still to enter` : ''}</p>`}
-    ${head}<div class="daybook" style="--cols:7" role="img" aria-label="Each day and what you spent">${cells}</div>
+    ${head}<div class="daybook" style="--cols:7" role="group" aria-label="Each day and what you spent. Tap a day to see it.">${cells}</div>
     <div class="tape">${spentLines(v, cur)}
     </div></section>`;
 }
@@ -2207,6 +2209,15 @@ function vCalendar() {
     `<button class="btn-ghost" data-act="calToday">Today</button>`, 'cal-card');
 }
 
+/** One day up close, from the Today ticket: what came in, what went out, and a way to add to it. */
+function daySheet(d) {
+  if (!validDate(d)) return;
+  const evs = (calendarMonth(S, d, T).days.find(x => x.date === d)?.events || []).filter(e => e.type !== 'goal');
+  const purchases = S.spends.filter(s => s.date === d).sort((a, b) => (b.at || 0) - (a.at || 0));
+  sheet({ title: d === T ? 'Today' : fmt(d, { weekday: 'long', month: 'short', day: 'numeric' }), action: 'Done', cancel: '', body: `${daySummary(evs, purchases)}
+    ${evs.map(eventRow).join('')}${purchases.map(spendRow).join('')}${!evs.length && !purchases.length ? `<p class="sheet-msg">Nothing ${d > T ? 'planned' : 'logged'} this day.</p>` : ''}
+    <div class="btns"><button type="button" class="btn sm" data-act="addOn" data-v="${d}">+ Add to this day</button></div>` });
+}
 const EDIT_OF = { pay: 'pc', extra: 'income', bill: 'bill', debt: 'debt', card: 'debt', invest: 'inv' };
 /** One thing that happened (or is planned) on a day: tap it to open what it came from. */
 function eventRow(e) {
@@ -2761,6 +2772,7 @@ document.addEventListener('click', async ev => {
     case 'calToday': S.calMonth = monthStart(T); S.calDay = T; persist(false); render(); return;
     case 'flowBack': S.flowBack = Math.max(0, Math.min(25, +v || 0)); persist(false); render(); return;
     case 'addOn': addSheet('spent', v); return;
+    case 'dayOpen': daySheet(v); return;
     case 'calPick': S.calDay = v; if (v.slice(0, 7) !== S.calMonth.slice(0, 7)) S.calMonth = monthStart(v); persist(false); render(); return;
     case 'theme': theme = v; ls.set(LOOK_KEY, theme); applyLook(); render(); return;
     case 'exportJson': download(`my-money-backup-${T}.json`, JSON.stringify(S, null, 2), 'application/json'); S.lastBackup = T; persist(false); render(); return;
