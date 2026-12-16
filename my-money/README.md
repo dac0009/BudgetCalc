@@ -19,7 +19,7 @@ Tap any row to edit it. Tap or drag any chart for exact numbers.
 
 ## How the numbers work
 
-- **Left this pay period**: this pay period's paycheck (the real one once logged, otherwise the average of your paychecks) minus bills (your share), loan payments, investing from checking and goals, all averaged per paycheck. Add any extra income logged this period and subtract what you've spent. **Safe to spend today** divides that by the days to payday, then takes off today's spending.
+- **Left this pay period**: the paycheck you entered for this pay period minus the bills (your share), loan payments, investing from checking and goal transfers that fall due before the next payday, plus any extra income, minus what you've spent. No averages: until you enter the paycheck it shows a dash and asks for it. **Month** works the same way with the paychecks entered that month and what's due in it. **Safe to spend today** divides what's left by the days to payday, then takes off today's spending.
 - **Pay frequency** is read from paycheck dates. Amounts vary with overtime, so the average uses every logged check by default.
 - **No more "paid back".** Money someone gives you is extra income. Older paid-back amounts on purchases became extra income from that person on the same day; a bill someone paid part of keeps just your share. Money left doesn't change.
 - **Money in vs. out** for each pay period counts only what really happened: the paycheck you entered, extra income, and bills, loans, investing, goals and purchases on or before today. Nothing is estimated, and later paydays show on the calendar with no amount until you enter it.

@@ -293,12 +293,13 @@ function ledgerView(mode, step) {
     let d = T;
     for (let k = 0; k < -step; k++) d = addDays(budget(S, d).period.start, -1);   // the day before a period's start sits in the one before it
     const bp = budget(S, d), p = bp.period, from = bp.partial < 1 ? S.started : p.start, to = p.next;
-    return { mode, from, to, label: `${shortDate(from)} – ${shortDate(addDays(to, -1))}`, name: step ? 'that pay period' : 'this pay period', total: Math.max(0, bp.available), spent: bp.spent, payday: p.next };
+    return { mode, from, to, label: `${shortDate(from)} – ${shortDate(addDays(to, -1))}`, name: step ? 'that pay period' : 'this pay period', total: Math.max(0, bp.available), spent: bp.spent, payday: p.next, missing: bp.payMissing };
   }
   const m0 = new Date(+T.slice(0, 4), +T.slice(5, 7) - 1 + step, 1), from = iso(m0), to = iso(new Date(m0.getFullYear(), m0.getMonth() + 1, 1));
-  const extra = extraBetween(S, from, to).reduce((t, i) => t + (+i.amount || 0), 0);
-  const total = Math.max(0, b.spendable * b.checks / 12 + extra), spent = S.spends.filter(x => x.date >= from && x.date < to).reduce((t, x) => t + yourShare(x), 0);
-  return { mode, from, to, label: fmt(from, { month: 'long', year: 'numeric' }), name: fmt(from, { month: 'long' }), total, spent, extra };
+  const sb = spendableBetween(S, from, to), extra = sb.extra, info = payInfo(S);
+  const pending = isSetUp(S) ? paydays(info, from, to).filter(d => !info.last || d > info.last).length : 0;   // paydays this month with no paycheck entered yet
+  const total = Math.max(0, sb.total), spent = S.spends.filter(x => x.date >= from && x.date < to).reduce((t, x) => t + yourShare(x), 0);
+  return { mode, from, to, label: fmt(from, { month: 'long', year: 'numeric' }), name: fmt(from, { month: 'long' }), total, spent, extra, pending };
 }
 /** The ticket's tape: what you spent against what you had, with the plus or minus that's left. */
 function spentLines(v, cur) {
@@ -325,8 +326,8 @@ function ledgerTicket() {
     <div class="tk-bar"><div class="seg mini tk-seg" role="group" aria-label="Show"><button data-act="ledgerMode" data-v="month" aria-pressed="${mode === 'month'}">Month</button><button data-act="ledgerMode" data-v="period" aria-pressed="${mode === 'period'}">Pay period</button></div>
       <span class="tk-nav"><button class="icon-btn sm" data-act="ledgerStep" data-v="-1" aria-label="Earlier">‹</button><b>${v.label}</b><button class="icon-btn sm" data-act="ledgerStep" data-v="1" aria-label="Later" ${cur ? 'disabled' : ''}>›</button></span></div>
     <p class="eyebrow">${cur ? `Left to spend ${v.name === 'this pay period' ? 'this pay period' : 'in ' + v.name}` : `Spent in ${v.name}`}</p>
-    <button class="hero-num${cur && left < -0.005 ? ' neg' : ''}" data-act="explain" aria-label="How this is worked out">${M(cur ? left : v.spent)}</button>
-    <p class="hero-sub">${cur ? (left >= 0 ? `of <b>${M0(v.total)}</b> · ${plural(daysLeft, 'day')} to go` : `<b class="neg">over by ${M0(-left)}</b>`) : `of <b>${M0(v.total)}</b> · ${left >= 0 ? `<b class="good">${M0(left)} under</b>` : `<b class="neg">${M0(-left)} over</b>`}`}${v.payday && cur ? ` · payday <b>${dayName(v.payday)}</b>` : ''}</p>
+    ${cur && v.missing ? `<button class="hero-num muted" data-act="explain" aria-label="How this is worked out">—</button><p class="hero-sub">Enter this pay period’s paycheck to see what’s left after its bills.</p>` : `<button class="hero-num${cur && left < -0.005 ? ' neg' : ''}" data-act="explain" aria-label="How this is worked out">${M(cur ? left : v.spent)}</button>`}
+    ${cur && v.missing ? '' : `<p class="hero-sub">${cur ? (left >= 0 ? `of <b>${M0(v.total)}</b> · ${plural(daysLeft, 'day')} to go` : `<b class="neg">over by ${M0(-left)}</b>`) : `of <b>${M0(v.total)}</b> · ${left >= 0 ? `<b class="good">${M0(left)} under</b>` : `<b class="neg">${M0(-left)} over</b>`}`}${v.payday && cur ? ` · payday <b>${dayName(v.payday)}</b>` : ''}${v.pending ? ` · ${plural(v.pending, 'paycheck')} still to enter` : ''}</p>`}
     ${head}<div class="daybook" style="--cols:7" role="img" aria-label="Each day and what you spent">${cells}</div>
     <div class="tape">${spentLines(v, cur)}
     </div></section>`;
@@ -935,12 +936,12 @@ function numberSheet(title, value, onSave, note = '') {
 function explainSheet() {
   const b = budget(S, T), p = b.period, line = (l, v, cls = '') => `<div class="kv ${cls}"><span>${l}</span><b>${v}</b></div>`, neg = v => v > 0.005 ? '−' + M(v) : M(0);
   sheet({ title: 'Left this pay period', action: 'Done', cancel: '', body: `<p class="sheet-msg">What’s left of this paycheck after everything scheduled and what you’ve spent, until payday (${dayName(p.next)}).</p>
-    ${line(b.payIsActual ? 'This paycheck' : 'Average paycheck', M(b.payNow))}${line('Bills (your share)', neg(b.perCheck.bills))}${line('Loan payments', neg(b.perCheck.debt))}
-    ${line('Investing from checking', neg(b.perCheck.invest))}${line('Goals', neg(b.perCheck.goals))}${line('To spend this pay period', M(b.spendableNow), 'total')}
-    ${b.partial < 1 ? line(`Started mid-period (${Math.round(b.partial * p.days)} of ${p.days} days)`, M(b.thisPeriod)) : ''}
+    ${line('This paycheck', b.payIsActual ? M(b.payNow) : 'not entered yet')}
+    ${b.due.list.map(e => line(`${esc(e.name)} · ${shortDate(e.date)}${e.est ? ' (about)' : ''}`, neg(e.amount))).join('')}
+    ${b.due.goals ? line('To goals', neg(b.due.goals)) : ''}${line('To spend this pay period', M(b.spendableNow), 'total')}
     ${b.extra ? line('Extra income', '+' + M(b.extra)) : ''}${line('Spent this pay period', neg(b.spent))}${line('Left this pay period', M(b.left), b.left < 0 ? 'total neg' : 'total')}
     ${line(`Left per day · ${plural(p.daysLeft, 'day')} to payday`, M(Math.max(0, b.left) / Math.max(1, p.daysLeft)))}
-    <p class="hint">Pension and taxes are already out of take-home, so they aren’t taken out again. Bills and loans are averaged per paycheck to keep the number steady.</p>` });
+    <p class="hint">Only bills and payments due between this payday and the next are taken out. Pension and taxes are already out of take-home.</p>` });
 }
 function catSheet(c) {
   const [from, to] = rangeDates(), list = spendingBetween(S, from, to).list.filter(s => s.cat === c).sort((a, b) => a.date < b.date ? 1 : -1);
