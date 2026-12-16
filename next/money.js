@@ -52,18 +52,28 @@ function periodOf(s, date) {
 }
 
 /* ---------- repeats: bills and monthly transfers ---------- */
-/** Each time a repeat lands between from and to (inclusive), as entries. A month with skip set is left out. */
+/**
+ * Each time a repeat lands between from and to (inclusive), as entries. A repeat is monthly on its day (freq
+ * 'monthly', the default) or every payday (freq 'payday'). One time can be changed or skipped: its key is the
+ * month (YYYY-MM) for monthly ones and the date for payday ones.
+ */
 function repeatDays(s, from, to) {
   const out = [];
+  const add = (r, d, k) => {
+    if (d < from || d > to || (isDate(r.start) && d < r.start)) return;
+    const o = s.once[r.id + '|' + k] || {};
+    if (o.skip) return;
+    out.push({ id: r.id + '|' + k, d, type: r.type, amt: o.amt != null ? num(o.amt) : num(r.amt), acct: r.acct || 'pnc', to: r.to, note: r.name, repeat: r.id, key: k });
+  };
   for (const r of s.repeats) {
     if (r.del || !(num(r.amt) > 0 || hasOnce(s, r.id))) continue;
+    if (r.freq === 'payday') {
+      for (let d = addDays(from, (s.payday - parse(from).getDay() + 7) % 7); d <= to; d = addDays(d, 7)) add(r, d, d);
+      continue;
+    }
     for (let k = monthKey(from); k <= monthKey(to); k = addMonths(k, 1)) {
       const [y, m] = k.split('-').map(Number);
-      const d = y + '-' + pad(m) + '-' + pad(Math.min(r.day, lastDay(y, m - 1)));
-      if (d < from || d > to || (isDate(r.start) && d < r.start)) continue;
-      const o = s.once[r.id + '|' + k] || {};
-      if (o.skip) continue;
-      out.push({ id: r.id + '|' + k, d, type: r.type, amt: o.amt != null ? num(o.amt) : num(r.amt), acct: r.acct || 'pnc', to: r.to, note: r.name, repeat: r.id, month: k });
+      add(r, y + '-' + pad(m) + '-' + pad(Math.min(r.day, lastDay(y, m - 1))), k);
     }
   }
   return out;
@@ -115,6 +125,9 @@ function balance(s, acct, date) {
 }
 
 /* ---------- bringing CashOut's data across ---------- */
+/** What Dom told us that CashOut didn't have: $200 to Ally every payday, and the NYL mutual fund on the 16th. */
+const MY_SETUP = { add: [{ id: 'ally-200', name: 'To Ally', amt: 200, type: 'move', freq: 'payday', acct: 'pnc', to: 'ally' }], day: { NYL: 16 } };
+
 /**
  * From CashOut's saved data: paychecks, extra income, purchases, monthly bills, loan payments and monthly
  * investing that came out of checking. Credit cards, balances, savings buckets, investments' balances, goals and
@@ -150,6 +163,8 @@ function fromCashOut(old, today) {
     addRepeat(d.id || uid(), d.name, d.payment, d.due, d.freq);
   }
   for (const i of old.investments || []) if (i.recurring && !i.payroll) addRepeat(i.id || uid(), i.name, i.contrib, i.due, i.freq);
+  for (const r of s.repeats) if (MY_SETUP.day[r.name]) r.day = MY_SETUP.day[r.name];
+  for (const r of MY_SETUP.add) s.repeats.push({ ...r, start: first, t });
   s.imported = today;
   return { s, left };
 }

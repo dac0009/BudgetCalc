@@ -90,14 +90,14 @@ function vCalendar() {
 }
 
 function vBills() {
-  const rs = S.repeats.filter(r => !r.del).sort((a, b) => a.day - b.day);
-  const total = rs.filter(r => r.type === 'out').reduce((t, r) => t + num(r.amt), 0);
-  return `<section class="card"><h2>Every month</h2>
+  const rs = S.repeats.filter(r => !r.del).sort((a, b) => (a.freq === 'payday' ? 0 : a.day) - (b.freq === 'payday' ? 0 : b.day));
+  const total = rs.filter(r => r.type === 'out' && r.freq !== 'payday').reduce((t, r) => t + num(r.amt), 0);
+  return `<section class="card"><h2>Bills and transfers</h2>
     ${rs.length ? `<div class="list">${rs.map(r => `<button class="row" data-act="repeat" data-id="${esc(r.id)}">
-      <span class="row-main"><span class="row-t">${esc(r.name)}</span><span class="row-s">${ordinal(r.day)} · ${r.type === 'move' ? `${ACCTS[r.acct]} → ${ACCTS[r.to]}` : 'from ' + ACCTS[r.acct || 'pnc']}${num(r.amt) ? '' : ' · amount changes'}</span></span>
+      <span class="row-main"><span class="row-t">${esc(r.name)}</span><span class="row-s">${r.freq === 'payday' ? 'Every payday' : ordinal(r.day)} · ${r.type === 'move' ? `${ACCTS[r.acct]} → ${ACCTS[r.to]}` : 'from ' + ACCTS[r.acct || 'pnc']}${num(r.amt) ? '' : ' · amount changes'}</span></span>
       <span class="row-amt ${r.type === 'move' ? 'move' : 'neg'}">${num(r.amt) ? money(r.amt) : '—'}</span></button>`).join('')}</div>` : '<p class="hint">No bills yet.</p>'}
     <div class="btns"><button class="btn" data-act="repeat">+ Bill</button><button class="btn" data-act="repeat" data-type="move">+ Monthly transfer</button></div>
-    <p class="hint">Bills: ${money(total)} a month. Each one counts as money out on its day. Tap one on the calendar to change that month's amount or skip it.</p></section>`;
+    <p class="hint">Bills: ${money(total)} a month. Each one counts as money out on its day. Tap one on the calendar to change that one time or skip it.</p></section>`;
 }
 const ordinal = d => d + (d % 10 === 1 && d !== 11 ? 'st' : d % 10 === 2 && d !== 12 ? 'nd' : d % 10 === 3 && d !== 13 ? 'rd' : 'th');
 
@@ -177,19 +177,22 @@ function repeatSheet(r) {
   r = { type: 'out', acct: 'pnc', to: 'ally', day: 1, ...r };
   const body = `<label class="field"><span>Name</span><input name="name" value="${esc(r.name || (r.type === 'move' ? 'To Ally' : ''))}"></label>
     ${amountField(r.amt)}<p class="hint">Leave it blank if it changes every month, and add each month's amount on the calendar.</p>
-    <label class="field"><span>Day of the month</span><input name="day" type="number" min="1" max="31" value="${r.day}"></label>
+    <label class="field"><span>How often</span><select name="freq"><option value="monthly">Every month</option><option value="payday" ${r.freq === 'payday' ? 'selected' : ''}>Every payday</option></select></label>
+    <label class="field" data-day><span>Day of the month</span><input name="day" type="number" min="1" max="31" value="${r.day}"></label>
     ${r.type === 'move' ? `<div class="two"><label class="field"><span>From</span>${acctSelect('from', r.acct)}</label><label class="field"><span>To</span>${acctSelect('to', r.to)}</label></div>`
       : `<label class="field"><span>Comes out of</span>${acctSelect('from', r.acct)}</label>`}`;
   const { f } = sheet(isNew ? (r.type === 'move' ? 'Monthly transfer' : 'Bill') : 'Change ' + r.name, body, f => {
-    const name = f.name.value.trim(), day = Math.round(num(f.day.value));
+    const name = f.name.value.trim(), freq = f.freq.value, day = freq === 'payday' ? r.day : Math.round(num(f.day.value));
     if (!name) { toast('Give it a name.'); return false; }
     if (!(day >= 1 && day <= 31)) { toast('Pick a day from 1 to 31.'); return false; }
     const amt = f.amt.value.trim() ? amountOf(f) : 0; if (amt == null) return false;
-    const out = { ...r, id: r.id || uid(), name, amt, day, acct: f.from.value, t: now(), start: r.start || today().slice(0, 8) + '01' };
+    const out = { ...r, id: r.id || uid(), name, amt, day, freq, acct: f.from.value, t: now(), start: r.start || today().slice(0, 8) + '01' };
     if (r.type === 'move') { out.to = f.to.value; if (out.to === out.acct) { toast('Pick two different accounts.'); return false; } } else delete out.to;
     S.repeats = S.repeats.filter(x => x.id !== out.id).concat(out);
     toast('Saved');
   }, isNew ? '' : '<button type="button" class="btn danger" data-del>Delete</button>');
+  const showDay = () => { $('[data-day]', f).hidden = f.freq.value === 'payday'; };
+  showDay(); f.freq.addEventListener('change', showDay);
   f.addEventListener('click', ev => {
     if (!ev.target.closest('[data-del]')) return;
     const x = S.repeats.find(i => i.id === r.id); if (x) { x.del = true; x.t = now(); }
@@ -200,14 +203,14 @@ function repeatSheet(r) {
 /** One month of a bill: a different amount, or skip it. */
 function onceSheet(item) {
   const r = S.repeats.find(x => x.id === item.repeat), key = item.id, o = S.once[key] || {};
-  const body = `<p class="hint">${esc(r.name)} on ${long(item.d)}. Changes here are for ${parse(item.d).toLocaleDateString('en-US', { month: 'long' })} only.</p>
+  const body = `<p class="hint">${esc(r.name)} on ${long(item.d)}. Changes here are for ${r.freq === 'payday' ? 'this payday' : parse(item.d).toLocaleDateString('en-US', { month: 'long' })} only.</p>
     ${amountField(o.amt != null ? o.amt : r.amt)}
-    <label class="check"><input type="checkbox" name="skip"> Skip it this month</label>`;
+    <label class="check"><input type="checkbox" name="skip"> Skip it this time</label>`;
   sheet(r.name, body, f => {
-    if (f.skip.checked) { S.once[key] = { skip: true, t: now() }; toast('Skipped this month'); return; }
+    if (f.skip.checked) { S.once[key] = { skip: true, t: now() }; toast('Skipped this time'); return; }
     const amt = amountOf(f); if (amt == null) return false;
-    S.once[key] = { amt, t: now() }; toast('Saved for this month');
-  }, `<button type="button" class="btn" data-edit-repeat="${esc(r.id)}">Change every month</button>`);
+    S.once[key] = { amt, t: now() }; toast('Saved for this time');
+  }, `<button type="button" class="btn" data-edit-repeat="${esc(r.id)}">Change every time</button>`);
 }
 
 function daySheet(date) {
@@ -232,7 +235,7 @@ function balSheet(a) {
 }
 
 /* ---------- taps ---------- */
-const findItem = id => { const m = String(id).split('|')[1]; return m ? itemsBetween(S, m + '-01', m + '-31').find(e => e.id === id) : null; };
+const findItem = id => { const k = String(id).split('|')[1]; if (!k) return null; const [a, b] = k.length === 10 ? [k, k] : [k + '-01', k + '-31']; return itemsBetween(S, a, b).find(e => e.id === id); };
 document.addEventListener('click', ev => {
   const tab = ev.target.closest('[data-tab]'); if (tab) { V.tab = tab.dataset.tab; if (V.tab === 'period') V.day = today(); render(); scrollTo(0, 0); return; }
   const er = ev.target.closest('[data-edit-repeat]'); if (er) { ev.target.closest('.sheet-bg').remove(); repeatSheet(S.repeats.find(r => r.id === er.dataset.editRepeat)); return; }

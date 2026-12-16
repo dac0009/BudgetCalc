@@ -22,6 +22,13 @@ t('repeats land on their day, and day 31 falls back to the last day of a short m
   assert.deepStrictEqual(ds.sort(), ['2027-02-01 Rent', '2027-02-18 To Ally', '2027-02-28 Water']);
 });
 
+t('a payday transfer lands every payday, and one payday can be skipped', () => {
+  const s = M.blank(); s.repeats.push({ id: 'a2', name: 'To Ally', amt: 200, type: 'move', freq: 'payday', acct: 'pnc', to: 'ally', start: '2026-12-01' });
+  s.once['a2|2026-12-24'] = { skip: true };
+  assert.deepStrictEqual(M.repeatDays(s, '2026-12-01', '2026-12-31').map(e => e.d), ['2026-12-03', '2026-12-10', '2026-12-17', '2026-12-31']);
+  assert.strictEqual(M.period(s, '2026-12-17', '2026-12-17').movedOut, 200);
+});
+
 t('one month can change amount or be skipped', () => {
   const s = base(); s.once['water|2027-02'] = { amt: 55.5 }; s.once['rent|2027-02'] = { skip: true };
   const ds = M.repeatDays(s, '2027-02-01', '2027-02-28');
@@ -81,7 +88,8 @@ t('CashOut data comes across: paychecks once each, purchases, income, monthly bi
   assert.strictEqual(s.entries.filter(e => e.pay).length, 2);
   assert.strictEqual(s.entries.find(e => e.type === 'out').amt, 15);
   assert.strictEqual(s.entries.find(e => e.note === 'Tickets from Sam').amt, 40.2);
-  assert.deepStrictEqual(s.repeats.map(r => r.name + ' ' + r.day).sort(), ['NYL 18', 'Rent 1', 'Student loan 8']);
+  assert.deepStrictEqual(s.repeats.filter(r => r.freq !== 'payday').map(r => r.name + ' ' + r.day).sort(), ['NYL 16', 'Rent 1', 'Student loan 8']);
+  assert.deepStrictEqual(s.repeats.filter(r => r.freq === 'payday').map(r => r.name + ' ' + r.amt + ' ' + r.acct + '>' + r.to), ['To Ally 200 pnc>ally']);
   assert.ok(s.repeats.every(r => r.start === '2026-12-04'));
   assert.deepStrictEqual(left.sort(), ['Apple Card (card)', 'Gym (not monthly)']);
 });
