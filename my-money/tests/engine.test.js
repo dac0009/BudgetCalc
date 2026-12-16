@@ -3,7 +3,7 @@ const assert = require('assert');
 const f = x => Math.round(x * 100) / 100, r = f;
 // Made-up pay history for the tests: every 2 weeks, $2,400 gross and $1,700 take-home, a short last check on Dec 4.
 // A filled-in starting point for the tests (made-up usual deductions; the four PNC/Ally accounts; the three investment blocks).
-const fresh = () => { const st = E.defaultState(); st.deductionTypes = [{ id: E.TAX_ID, name: 'Taxes', group: 'tax', usual: 604.54 }, { id: E.PEN_ID, name: 'Pension', group: 'retirement', usual: 216.36 }]; st.accounts = E.defaultAccounts(); st.investments = E.defaultInvestments(); return st; };
+const fresh = () => { const st = E.defaultState(); st.deductionTypes = [{ id: E.TAX_ID, name: 'Taxes', group: 'tax', usual: 604.54 }, { id: E.PEN_ID, name: 'Pension', group: 'retirement', usual: 216.36 }]; st.accounts = E.defaultAccounts(); st.investments = E.defaultInvestments(); st.payDay = 'auto'; return st; };   // most tests go by the stub dates
 const CHECKS = ['2026-07-02', '2026-07-17', '2026-07-31', '2026-08-14', '2026-08-28', '2026-09-11', '2026-09-25', '2026-10-09', '2026-10-23', '2026-11-06', '2026-11-20', '2026-12-04'].map((d, i) => [d, 72, i === 11 ? 2100 : 2400, i === 11 ? 1450 : 1700]);
 let n = 0; const test = (name, fn) => { fn(); n++; console.log('ok  ' + name); };
 
@@ -545,6 +545,37 @@ test('alerts: low balance, bills coming due, payday, over budget, full buckets, 
   st.accounts[1].buckets = [{ id: 'b1', name: 'Trip', balance: 500, target: 500 }];
   assert.ok(E.alertsNow(st, T).some(a => a.key === 'goal:' + st.accounts[1].id + ':b1'));
   assert.equal(E.alertsNow(st, '2026-12-17').filter(a => a.kind === 'pay').length, 1);   // the day before a payday
+});
+
+test('payday weekday: stub dates on Friday, money lands Thursday', () => {
+  assert.equal(E.defaultState().payDay, '4');                                  // Thursday unless you change it
+  const st = logged(); st.payDay = '4';
+  const info = E.payInfo(st);
+  assert.equal(info.anchor, '2026-11-19'); assert.equal(info.last, '2026-11-19');
+  assert.deepEqual(info.list.map(p => p.date), ['2026-10-08', '2026-10-22', '2026-11-05', '2026-11-19']);
+  assert.equal(info.list[3].logged, '2026-11-20');                              // the stub date is kept
+  assert.equal(st.paychecks[3].date, '2026-11-20');                             // and your data isn't changed
+  assert.deepEqual(E.payPeriod(info, '2026-11-26'), { start: '2026-11-19', next: '2026-12-03', days: 14, daysLeft: 7 });
+  assert.equal(E.budget(st, '2026-11-26').payIsActual, true);                   // that period still uses the paycheck you logged
+  assert.equal(E.paidOn({ payDay: '4' }, 'semimonthly'), null);                 // twice-a-month pay keeps its dates
+  assert.equal(E.paidOn({ payDay: 'auto' }, 'biweekly'), null);
+  assert.equal(E.paidOn({ payDay: '4' }, 'weekly')('2026-11-16'), '2026-11-19'); // Monday stub: nearest Thursday is 3 days on
+  assert.equal(E.load({ version: 2, pay: {}, spends: [] }).payDay, '4');
+});
+
+test('money in and out for a pay period', () => {
+  const st = logged(), info = E.payInfo(st), p = E.payPeriod(info, '2026-12-01');
+  const fl = E.flowBetween(st, p.start, p.next, '2026-12-01');
+  assert.equal(fl.in.pay, 1905.75); assert.equal(fl.in.total, 1905.75);
+  assert.deepEqual(fl.out.map(r => [r.key, r.amount]), [['bill', 1050], ['debt', 225], ['goal', 100], ['spend:groceries', 80], ['spend:eating', 12.5]]);  // the loan was due Nov 20
+  assert.equal(fl.totalOut, 1467.5); assert.equal(fl.totalComing, 0); assert.equal(fl.left, 438.25);
+  const early = E.flowBetween(st, p.start, p.next, '2026-11-25');              // before rent: it's still coming
+  assert.deepEqual(early.coming.map(r => [r.key, r.amount]), [['bill', 1050]]);
+  assert.equal(early.left, 438.25);
+  st.incomes.push({ id: 'x', date: '2026-11-28', amount: 40, from: 'a friend' });
+  assert.equal(E.flowBetween(st, p.start, p.next, '2026-12-01').in.extra, 40);
+  assert.deepEqual(E.periodBack(info, '2026-12-01', 1), E.payPeriod(info, '2026-11-19'));
+  assert.equal(E.periodBack(info, '2026-12-01', 2).start, '2026-10-23');
 });
 
 console.log(`\n${n} tests passed`);

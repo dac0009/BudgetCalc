@@ -21,7 +21,7 @@
 :root,[data-theme="oldgold"]{
   --c-groceries:#2F855A;--c-eating:#C0392B;--c-transport:#2B6CB0;--c-shopping:#B7791F;--c-fun:#6B46C1;--c-health:#B83280;--c-home:#2C5282;--c-other:#7A7468;
   --g-net:var(--gold);--g-tax:#2B6CB0;--g-retirement:#2F855A;--g-other:#7A7468;
-  --t-pay:var(--gold);--t-extra:#0D9488;--t-bill:#2B6CB0;--t-card:#C0392B;--t-debt:#B7791F;--t-invest:#2F855A;
+  --t-pay:var(--gold);--t-extra:#0D9488;--t-bill:#2B6CB0;--t-card:#C0392B;--t-debt:#B7791F;--t-invest:#2F855A;--t-goal:#6B46C1;
   --p1:#257de0;--p2:#f47230;--p3:#00b894;--p4:#f2a600;--p5:#ee7fac;--p6:#008a17;--p7:#6a4ce2;--p8:#ec4647;
   --scrim:rgba(30,24,14,.4);color-scheme:light;
 }
@@ -29,7 +29,7 @@
 [data-theme="goldblue"]{
   --c-groceries:#8BC59A;--c-eating:#F28B82;--c-transport:#7CC4E8;--c-shopping:#F2C46D;--c-fun:#B9A3F5;--c-health:#E8B4D6;--c-home:#6FA3F7;--c-other:#9A9282;
   --g-net:var(--gold);--g-tax:#7CC4E8;--g-retirement:#8BC59A;--g-other:#9A9282;
-  --t-pay:var(--gold);--t-extra:#5EEAD4;--t-bill:#7CC4E8;--t-card:#F28B82;--t-debt:#F2C46D;--t-invest:#8BC59A;
+  --t-pay:var(--gold);--t-extra:#5EEAD4;--t-bill:#7CC4E8;--t-card:#F28B82;--t-debt:#F2C46D;--t-invest:#8BC59A;--t-goal:#B9A3F5;
   --p1:#338ced;--p2:#e76624;--p3:#00a888;--p4:#d28e05;--p5:#e24d8b;--p6:#0aac23;--p7:#9887ef;--p8:#eb6263;
   --scrim:rgba(0,0,0,.6);color-scheme:dark;
 }
@@ -612,3 +612,25 @@ html:not(.paper) .tk-seg{background:var(--hero-chip);border:1px solid var(--hero
 .bond-plus{flex:none;width:62px;height:62px;display:grid;place-items:center;border:1px dashed var(--line2);border-radius:50%;font-family:var(--display);font-size:30px;color:var(--gold)}
 .bond.add .bond-n{color:var(--gold)}
 html.paper .tk-seg button[aria-pressed="true"]{color:var(--hero-ink)}
+
+/* pay period: money in vs out */
+.pf{display:grid;gap:6px;margin:4px 0 2px}
+.pf-row{display:grid;grid-template-columns:34px 1fr;align-items:center;gap:8px;font-size:12px;font-weight:600;color:var(--muted)}
+.pf-bar{display:flex;gap:2px;height:22px;background:var(--card2);border-radius:6px;overflow:hidden}
+.pf-bar > span{background:var(--c);min-width:3px}
+.pf-bar > span.coming{background:repeating-linear-gradient(135deg,var(--muted) 0 3px,transparent 3px 6px);opacity:.6}
+.pf-cols{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:14px}
+.pf-col{border:0;background:none;padding:6px 0 2px;border-radius:10px;display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--muted);font-size:11px}
+.pf-col.sel{background:var(--card2);box-shadow:inset 0 0 0 1.5px var(--gold);color:var(--ink)}
+.pf-bars{display:flex;align-items:flex-end;gap:3px;height:64px}
+.pf-bars i{width:9px;border-radius:3px 3px 0 0;background:var(--t-pay)}
+.pf-bars i.out{background:var(--muted);opacity:.7}
+.icon-btn[disabled]{opacity:.3}
+/* calendar: each day's net, the day's totals */
+.cd .amt{font-size:9.5px;font-weight:600;color:var(--muted);line-height:1;font-variant-numeric:tabular-nums}
+.cd .amt.good{color:var(--good)}
+.cd.payday .n{box-shadow:inset 0 -2px 0 var(--t-pay)}
+.day-sum{display:flex;flex-wrap:wrap;gap:6px 16px;padding:10px 0 4px}
+.day-sum span{display:flex;flex-direction:column}
+.day-sum small{font-size:11px;color:var(--muted)}
+.day-sum b{font-size:17px}
