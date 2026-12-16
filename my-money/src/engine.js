@@ -243,6 +243,7 @@ function load(raw) {
   if (!raw.acctV2) { upgradeAccounts(st); st.acctV2 = true; }
   if (!raw.invV3) { ensureInvestments(st); st.invV3 = true; }
   if (!raw.billV2) { for (const b of st.bills) if (b.varies === undefined) b.varies = b.cat === 'utilities' || VARIES_RE.test(String(b.name)); st.billV2 = true; }
+  dedupePay(st);
   syncBuckets(st);
   if (!st.avgOver || +st.avgOver === 6) st.avgOver = 'all';   // every paycheck is the default (6 was the old one)
   if (!st.limits || typeof st.limits !== 'object') st.limits = {};
@@ -263,6 +264,20 @@ function load(raw) {
   return st;
 }
 /* ---------- pay, from the paychecks you log ---------- */
+/**
+ * A paycheck saved twice (same date, same take-home) counts once. The copy you entered yourself stays;
+ * one that came with the starting pay history goes. Returns how many were dropped.
+ */
+function dedupePay(st) {
+  const keep = new Map(), mine = p => (String(p.id).startsWith('base-') ? 0 : 2) + (p.note ? 1 : 0);
+  for (const p of st.paychecks || []) {
+    const k = p.date + '|' + r2(num(p.amount)), had = keep.get(k);
+    if (!had || mine(p) > mine(had)) keep.set(k, p);
+  }
+  const before = (st.paychecks || []).length;
+  st.paychecks = (st.paychecks || []).filter(p => keep.get(p.date + '|' + r2(num(p.amount))) === p);
+  return before - st.paychecks.length;
+}
 const SEMI_ANCHOR = '2026-01-15'; // twice-monthly pay is always the 15th and the last day
 /** How often you're paid, read from paycheck dates. Needs two paychecks; null until then. */
 function detectFreq(dates) {
@@ -290,6 +305,18 @@ function paidOn(st, freq) {
   const want = parseInt(st.payDay, 10);
   if (!(want >= 0 && want <= 6) || !(freq === 'weekly' || freq === 'biweekly')) return null;
   return d => { let k = (want - parse(d).getDay() + 7) % 7; if (k > 3) k -= 7; return addDays(d, k); };
+}
+/** The paycheck already logged for the same payday as `date` (stub dates count on your payday), if any. */
+function payOnSameDay(st, date, exceptId) {
+  const info = payInfo(st), shift = paidOn(st, info.freq) || (d => d), when = shift(date);
+  return (st.paychecks || []).find(p => p.id !== exceptId && validDate(p.date) && shift(p.date) === when) || null;
+}
+/** The current pay period, and whether its paycheck still needs entering (it's payday or after, and none is logged). */
+function payDue(st, today) {
+  if (!isSetUp(st)) return null;
+  const info = payInfo(st), p = payPeriod(info, today);
+  if (info.list.some(x => x.date >= p.start && x.date < p.next)) return null;
+  return { date: p.start, next: p.next, today: p.start === today };
 }
 function payInfo(st) {
   const list = (st.paychecks || []).filter(p => validDate(p.date) && num(p.amount) > 0).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
@@ -445,7 +472,7 @@ function forecast(st, today, horizon = 60) {
   let bal = sum(checking, a => num(a.balance));
   if (updatedAt) bal -= sum(st.spends.filter(s => !s.via && num(s.at) > updatedAt && s.date <= today), yourShare);   // purchases with "paid with" already moved checking (or went on a card)
   const end = addDays(today, horizon);
-  const ev = events(st, addDays(start, 1), end, b, today);
+  const ev = events(st, addDays(start, 1), end, b, today, true);
   const restPerDay = b.period.daysLeft > 1 ? Math.max(0, b.left - Math.max(0, b.safeToday)) / (b.period.daysLeft - 1) : 0;
   const byDay = {};
   let low = null;
@@ -459,12 +486,12 @@ function forecast(st, today, horizon = 60) {
 }
 
 /** Everything scheduled per day in [from, to): paydays (+), goal transfers, bills, loan payments, investing (−), and each card's next due date (shown, not counted). */
-function events(st, from, to, b = null, today = from) {
+function events(st, from, to, b = null, today = from, withExpected = false) {
   const out = {}, add = (d, e) => (out[d] = out[d] || []).push(e);
   const goals = b ? b.perCheck.goals : sum(st.goals.filter(g => !goalDone(g)), g => num(g.perCheck));
   const info = payInfo(st), payday = (d, e) => { add(d, e); if (goals > 0) add(d, { type: 'goal', name: 'To goals', amount: -goals }); };
   for (const p of info.list) if (p.date >= from && p.date < to) payday(p.date, { type: 'pay', name: p.note ? `Paycheck · ${p.note}` : 'Paycheck', amount: num(p.amount), actual: true, id: p.id });
-  if (isSetUp(st)) for (const d of paydays(info, from, to)) if (!info.last || d > info.last) payday(d, { type: 'pay', name: 'Expected paycheck', amount: info.amount, expected: true });
+  if (withExpected && isSetUp(st)) for (const d of paydays(info, from, to)) if (!info.last || d > info.last) payday(d, { type: 'pay', name: 'Expected paycheck', amount: info.amount, expected: true });
   for (const i of extraBetween(st, from, to)) add(i.date, { type: 'extra', name: [i.from, i.name].filter(Boolean).join(' · ') || 'Extra income', amount: num(i.amount), id: i.id });
   for (const item of scheduled(st)) for (const d of repeats(item.freq, item.due, from, to)) {
     const act = item.varies ? billActual(item.src, d) : null;
@@ -482,11 +509,12 @@ function calendarMonth(st, monthISO, today) {
   const first = monthStart(monthISO), d0 = parse(first);
   const gridStart = addDays(first, -d0.getDay());
   const gridEnd = addDays(gridStart, 42);
-  const ev = events(st, gridStart, gridEnd, null, today);
+  const ev = events(st, gridStart, gridEnd, null, today), info = payInfo(st);
+  const pays = new Set(isSetUp(st) ? [...info.list.map(p => p.date), ...paydays(info, gridStart, gridEnd)] : info.list.map(p => p.date));
   const days = [];
   for (let d = gridStart; d < gridEnd; d = addDays(d, 1)) {
     const spent = sum(st.spends.filter(s => s.date === d), yourShare);
-    days.push({ date: d, inMonth: d.slice(0, 7) === first.slice(0, 7), isToday: d === today, events: ev[d] || [], spent });
+    days.push({ date: d, inMonth: d.slice(0, 7) === first.slice(0, 7), isToday: d === today, payday: pays.has(d), events: ev[d] || [], spent });
   }
   const inMonth = days.filter(x => x.inMonth);
   const total = type => -sum(inMonth.flatMap(x => x.events.filter(e => e.type === type)), e => e.amount);
@@ -496,28 +524,25 @@ function calendarMonth(st, monthISO, today) {
 /* ---------- money in and out over a span (a pay period, or one day) ---------- */
 const FLOW_OUT = { bill: 'Bills', debt: 'Loans', invest: 'Investing', goal: 'To goals' };
 /**
- * Money in (paychecks, extra income) and out (bills, loans, investing, goal transfers, and your purchases by category)
- * for [from, to). Scheduled items after `today` haven't happened yet: they're counted as `coming`, not spent.
+ * What actually moved in [from, to): paychecks you logged and extra income in; bills, loans, investing,
+ * goal transfers and your purchases by category out. Nothing is estimated: anything after `today` isn't counted.
  * Card due dates are left out because the purchases on the card already count as spending.
  */
 function flowBetween(st, from, to, today) {
-  const ev = events(st, from, to, null, today), inn = { pay: 0, extra: 0 }, out = {}, coming = {};
+  const ev = events(st, from, to, null, today), inn = { pay: 0, extra: 0 }, out = {};
   for (const [d, list] of Object.entries(ev)) for (const e of list) {
-    if (e.info) continue;
-    if (e.type === 'pay' || e.type === 'extra') { if (d <= today || e.type === 'pay') inn[e.type] += num(e.amount); continue; }
-    if (!FLOW_OUT[e.type]) continue;
-    const box = d <= today ? out : coming;
-    box[e.type] = (box[e.type] || 0) + Math.abs(num(e.amount));
+    if (e.info || d > today) continue;
+    if (e.type === 'pay' || e.type === 'extra') { inn[e.type] += num(e.amount); continue; }
+    if (FLOW_OUT[e.type]) out[e.type] = (out[e.type] || 0) + Math.abs(num(e.amount));
   }
   const sp = spendingBetween(st, from, to);
   for (const [c, v] of Object.entries(sp.byCat)) out['spend:' + c] = (out['spend:' + c] || 0) + v;
   const label = k => k.startsWith('spend:') ? (SPEND_CATS[k.slice(6)] || 'Other') : FLOW_OUT[k];
-  const rows = box => Object.entries(box).filter(([, v]) => v > 0.004).map(([key, amount]) => ({ key, label: label(key), amount: r2(amount), spend: key.startsWith('spend:') }))
-    .sort((a, b) => b.amount - a.amount);
-  const totalIn = r2(inn.pay + inn.extra), outRows = rows(out), comingRows = rows(coming);
-  const totalOut = r2(sum(outRows, r => r.amount)), totalComing = r2(sum(comingRows, r => r.amount));
-  return { from, to, in: { pay: r2(inn.pay), extra: r2(inn.extra), total: totalIn }, out: outRows, coming: comingRows,
-    totalOut, totalComing, spent: r2(sp.total), left: r2(totalIn - totalOut - totalComing), purchases: sp.list };
+  const rows = Object.entries(out).filter(([, v]) => v > 0.004).map(([key, amount]) => ({ key, label: label(key), amount: r2(amount), spend: key.startsWith('spend:') }))
+    .sort((x, y) => y.amount - x.amount);
+  const totalIn = r2(inn.pay + inn.extra), totalOut = r2(sum(rows, r => r.amount));
+  return { from, to, in: { pay: r2(inn.pay), extra: r2(inn.extra), total: totalIn }, out: rows,
+    totalOut, spent: r2(sp.total), left: r2(totalIn - totalOut), purchases: sp.list };
 }
 /** The pay period `back` periods before the one containing `today` (0 = this one). */
 function periodBack(info, today, back = 0) {
@@ -859,7 +884,7 @@ function alertsNow(st, today) {
   }
   if (a.payday && isSetUp(st)) {
     const info = payInfo(st), next = paydays(info, today, addDays(today, 2)).find(d => !info.last || d > info.last);
-    if (next) out.push({ key: `pay:${next}`, kind: 'pay', date: next, title: `Payday ${next === today ? 'today' : 'tomorrow'}`, body: `About ${money(info.amount, 0)} is coming in.` });
+    if (next) out.push({ key: `pay:${next}`, kind: 'pay', date: next, title: `Payday ${next === today ? 'today' : 'tomorrow'}`, body: 'Open CashOut and enter what landed.' });
   }
   if (a.pace && isSetUp(st)) {
     const b = budget(st, today);
@@ -888,4 +913,4 @@ function mergeStates(base, loc, rem, localWins) {
 
 function money(n, dp) { const neg = n < 0; const v = Math.abs(n); const s = v.toLocaleString('en-US', { minimumFractionDigits: dp ?? (v % 1 && v < 10000 ? 2 : 0), maximumFractionDigits: dp ?? (v < 10000 ? 2 : 0) }); return (neg ? '−$' : '$') + s; }
 
-if (typeof module !== 'undefined') module.exports = { flowBetween, periodBack, FLOW_OUT, paidOn, billEstimate, billActual, billPaid, setBillActual, billNeeds, ALERT_DEFAULTS, ALERT_DUE, alertPrefs, alertsNow, starterAccounts, allBuckets, CHECKING_ID, OTHER_VIA, spendPlaces, defaultVia, applySpend, updateSpend, cardPurchases, INVESTMENTS, defaultInvestments, ensureInvestments, setBalance, spendingPace, goalMoney, applyContributions, growthOf, projectInvestments, invSeries, ACCOUNTS, defaultAccounts, upgradeAccounts, hasBuckets, syncBuckets, payPlaces, defaultPayFrom, addToBalance, payCard, recordBalance, investHistory, foldPaidBack, extraBetween, collapseDeductions, TAX_ID, PEN_ID, LEGACY_DEDUCTIONS, guessCat, regulars, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, payoff, debtPayoff, debtSummary, worth, money };
+if (typeof module !== 'undefined') module.exports = { dedupePay, payOnSameDay, payDue, flowBetween, periodBack, FLOW_OUT, paidOn, billEstimate, billActual, billPaid, setBillActual, billNeeds, ALERT_DEFAULTS, ALERT_DUE, alertPrefs, alertsNow, starterAccounts, allBuckets, CHECKING_ID, OTHER_VIA, spendPlaces, defaultVia, applySpend, updateSpend, cardPurchases, INVESTMENTS, defaultInvestments, ensureInvestments, setBalance, spendingPace, goalMoney, applyContributions, growthOf, projectInvestments, invSeries, ACCOUNTS, defaultAccounts, upgradeAccounts, hasBuckets, syncBuckets, payPlaces, defaultPayFrom, addToBalance, payCard, recordBalance, investHistory, foldPaidBack, extraBetween, collapseDeductions, TAX_ID, PEN_ID, LEGACY_DEDUCTIONS, guessCat, regulars, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, payoff, debtPayoff, debtSummary, worth, money };

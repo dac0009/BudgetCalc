@@ -274,7 +274,7 @@ function drawTimeline(box, items, from, days) {
     ${marks.map((m, i) => m.e.type === 'pay'
       ? `<g data-i="${i}" class="flag"><line x1="${m.x}" x2="${m.x}" y1="12" y2="${base}" class="pay-pole"/><path d="M${m.x},12 h16 l-4,5 4,5 h-16z" class="pay-flag"/></g>`
       : `<g data-i="${i}"><circle cx="${m.x}" cy="${m.y}" r="${m.r}" class="tl ${m.e.type}"/></g>`).join('')}`);
-  scrub(box, marks.map(m => m.x), i => { const e = marks[i].e; return { html: `<b>${e.amount > 0 ? '+' : ''}${M(Math.abs(e.amount))}</b> ${esc(e.name)}<br><span class="muted">${dayName(e.date)} · ${TYPE_LABEL[e.type]}</span>` }; }, W);
+  scrub(box, marks.map(m => m.x), i => { const e = marks[i].e; return { html: `${e.flag ? '' : `<b>${e.amount > 0 ? '+' : ''}${M(Math.abs(e.amount))}</b> `}${esc(e.name)}<br><span class="muted">${dayName(e.date)} · ${TYPE_LABEL[e.type]}</span>` }; }, W);
 }
 
 /* ---------- Today ---------- */
@@ -313,7 +313,7 @@ function ledgerTicket() {
   const left = v.total - v.spent, days = daysBetween(v.from, v.to), daysLeft = cur ? daysBetween(T, v.to) : 0;
   const even = v.total / Math.max(1, days), byDay = {};
   for (const x of S.spends) if (x.date >= v.from && x.date < v.to) byDay[x.date] = (byDay[x.date] || 0) + yourShare(x);
-  const pays = new Set(events ? Object.entries(events(S, v.from, v.to, null, T)).filter(([, l]) => l.some(e => e.type === 'pay')).map(([d]) => d) : []);
+  const info = payInfo(S), pays = new Set([...info.list.map(p => p.date), ...(isSetUp(S) ? paydays(info, v.from, v.to) : [])]);
   const lead = mode === 'month' ? (new Date(+v.from.slice(0, 4), +v.from.slice(5, 7) - 1, 1).getDay()) : 0;
   const cells = Array.from({ length: lead }, () => '<div class="db-c blank"></div>').join('') + Array.from({ length: days }, (_, i) => {
     const d = addDays(v.from, i), x = byDay[d] || 0, past = d < T, now = d === T, over = x > even + 0.005;
@@ -336,7 +336,7 @@ function vToday() {
   let h = '';
   h += noticeSlips();
   if (isSetUp(S)) {
-    h += ledgerTicket() + periodCard();
+    h += payPrompt() + ledgerTicket() + periodCard();
   } else {
     h += `<section class="hero"><p class="eyebrow">Left this pay period</p><p class="hero-sub">Add your last couple of paychecks to start.</p>
       <div class="btns"><button class="btn-gold" data-act="pastePay">Paste pay history</button><button class="btn" data-act="addPay">Add a paycheck</button></div></section>`;
@@ -355,6 +355,26 @@ function vToday() {
   h += card('Purchases', Object.entries(byDay).map(([d, list]) => `<div class="day-head"><span>${d === T ? 'Today' : dayName(d)}</span><span>${M(list.reduce((t, s) => t + yourShare(s), 0))}</span></div>${list.map(spendRow).join('')}`).join('') || '<p class="hint">Nothing logged yet.</p>');
   return h;
 }
+/* ---------- payday: enter what landed ---------- */
+function payPrompt() {
+  const due = payDue(S, T); if (!due) return '';
+  return `<section class="hero pay-prompt"><p class="eyebrow">${due.today ? 'It’s payday' : `Payday was ${dayName(due.date)}`}</p>
+    <p class="hero-sub">How much landed in checking? That’s this pay period’s money in.</p>
+    <form class="pay-now" data-act-form="payNow"><span class="money"><span>$</span><input name="amt" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0.00" aria-label="Paycheck take-home"></span>
+    <button class="btn-gold" type="submit">Save</button></form>
+    <p class="hint"><button class="link" type="button" data-act="addPayOn" data-v="${due.date}">Add with gross and deductions</button></p></section>`;
+}
+document.addEventListener('submit', ev => {
+  const f = ev.target.closest && ev.target.closest('[data-act-form="payNow"]'); if (!f) return;
+  ev.preventDefault();
+  const due = payDue(S, T), amt = r2(parseFloat(f.elements.amt.value));
+  if (!due) return;
+  if (!(amt > 0)) { toast('Enter what you got paid'); return; }
+  const was = isSetUp(S);
+  S.paychecks.push({ id: uid(), date: due.date, amount: amt, gross: 0, deds: {}, note: '' });
+  if (!was && isSetUp(S)) S.started = S.started || T;
+  persist(); render(); toast(`Saved ${M(amt)} for ${due.today ? 'today' : dayName(due.date)}`);
+});
 /* ---------- each pay period: money in vs money out ---------- */
 const flowColor = r => r.spend ? `var(--c-${r.key.slice(6)})` : `var(--t-${r.key})`;
 const kShort = v => Math.abs(v) >= 1000 ? (Math.round(Math.abs(v) / 100) / 10) + 'k' : String(Math.round(Math.abs(v)));
@@ -362,23 +382,22 @@ function periodCard() {
   const info = payInfo(S), back = Math.max(0, Math.min(25, +S.flowBack || 0));
   const periods = [5, 4, 3, 2, 1, 0].map(k => ({ k, p: periodBack(info, T, k) })).map(x => ({ ...x, f: flowBetween(S, x.p.start, x.p.next, T) }));
   const sel = back <= 5 ? periods.find(x => x.k === back) : (p => ({ k: back, p, f: flowBetween(S, p.start, p.next, T) }))(periodBack(info, T, back));
-  const { p, f } = sel, out = f.totalOut + f.totalComing, top = Math.max(1, f.in.total, out);
+  const { p, f } = sel, out = f.totalOut, top = Math.max(1, f.in.total, out);
   const pct = v => (v / top * 100).toFixed(2) + '%';
   const seg = (v, c, label, cls = '') => v > 0.5 ? `<span class="${cls}" style="width:${pct(v)};--c:${c}" title="${esc(label)} ${M0(v)}"></span>` : '';
   const inBar = seg(f.in.pay, 'var(--t-pay)', 'Paychecks') + seg(f.in.extra, 'var(--t-extra)', 'Extra income');
-  const outBar = f.out.map(r => seg(r.amount, flowColor(r), r.label)).join('') + seg(f.totalComing, 'var(--muted)', 'Still coming', 'coming');
-  const tallest = Math.max(1, ...periods.map(x => Math.max(x.f.in.total, x.f.totalOut + x.f.totalComing)));
-  const cols = periods.map(x => { const o = x.f.totalOut + x.f.totalComing, h = v => Math.max(2, v / tallest * 100).toFixed(1) + '%';
+  const outBar = f.out.map(r => seg(r.amount, flowColor(r), r.label)).join('');
+  const tallest = Math.max(1, ...periods.map(x => Math.max(x.f.in.total, x.f.totalOut)));
+  const cols = periods.map(x => { const o = x.f.totalOut, h = v => Math.max(2, v / tallest * 100).toFixed(1) + '%';
     return `<button class="pf-col${x.k === back ? ' sel' : ''}" data-act="flowBack" data-v="${x.k}" aria-label="Pay period from ${dayName(x.p.start)}: in ${M0(x.f.in.total)}, out ${M0(o)}">
       <span class="pf-bars"><i class="in" style="height:${x.f.in.total ? h(x.f.in.total) : 0}"></i><i class="out" style="height:${o ? h(o) : 0}"></i></span><small>${fmt(x.p.start, { month: 'numeric', day: 'numeric' })}</small></button>`; }).join('');
   const label = back === 0 ? 'This pay period' : back === 1 ? 'Last pay period' : `${back} pay periods ago`;
   const head = `<button class="icon-btn" data-act="flowBack" data-v="${back + 1}" aria-label="Earlier pay period">${IC.back}</button>${label}<button class="icon-btn flip" data-act="flowBack" data-v="${back - 1}" aria-label="Later pay period"${back ? '' : ' disabled'}>${IC.back}</button>`;
   const lines = [
-    tapeLine(`<i class="dot" style="--c:var(--t-pay)"></i>Paychecks`, '+' + M(f.in.pay)),
+    tapeLine(`<i class="dot" style="--c:var(--t-pay)"></i>Paycheck`, f.in.pay ? '+' + M(f.in.pay) : '<span class="muted">not entered</span>'),
     f.in.extra ? tapeLine(`<i class="dot" style="--c:var(--t-extra)"></i>Extra income`, '+' + M(f.in.extra)) : '',
     ...f.out.map(r => tapeLine(`<i class="dot" style="--c:${flowColor(r)}"></i>${esc(r.label)}`, '−' + M(r.amount))),
-    f.totalComing ? tapeLine(`<i class="dot" style="--c:var(--muted)"></i>Still coming: ${f.coming.map(r => esc(r.label).toLowerCase()).join(', ')}`, '−' + M(f.totalComing)) : '',
-    tapeLine(back === 0 && f.totalComing ? 'Left after what’s coming' : 'Left over', `<span class="${f.left < 0 ? 'neg' : ''}">${f.left < 0 ? '−' : ''}${M(Math.abs(f.left))}</span>`, 'total'),
+    tapeLine(back === 0 ? 'Left so far' : 'Left over', `<span class="${f.left < 0 ? 'neg' : ''}">${f.left < 0 ? '−' : ''}${M(Math.abs(f.left))}</span>`, 'total'),
   ].join('');
   return card(head, `<p class="big-line"><b class="good">+${M0(f.in.total)}</b> in <span class="muted">·</span> <b>−${M0(out)}</b> out <span class="muted">· ${shortDate(p.start)}–${shortDate(addDays(p.next, -1))}</span></p>
     <div class="pf"><div class="pf-row"><span>In</span><div class="pf-bar">${inBar}</div></div><div class="pf-row"><span>Out</span><div class="pf-bar">${outBar}</div></div></div>
@@ -505,8 +524,9 @@ function vExtra() {
 
 /* ---------- Bills ---------- */
 function upcoming(days) {
-  const ev = events(S, T, addDays(T, days + 1), null, T);
-  return Object.entries(ev).flatMap(([date, list]) => list.filter(e => e.type !== 'goal').map(e => ({ ...e, date }))).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+  const ev = events(S, T, addDays(T, days + 1), null, T), info = payInfo(S);
+  const flags = isSetUp(S) ? paydays(info, T, addDays(T, days + 1)).filter(d => !(ev[d] || []).some(e => e.type === 'pay')).map(date => ({ type: 'pay', name: 'Payday', amount: 0, flag: true, date })) : [];
+  return Object.entries(ev).flatMap(([date, list]) => list.filter(e => e.type !== 'goal').map(e => ({ ...e, date }))).concat(flags).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
 }
 function vBills() {
   const DAYS = 30, items = upcoming(DAYS), out = items.filter(e => e.amount < 0), due = out.reduce((t, e) => t + Math.abs(e.amount), 0);
@@ -567,7 +587,7 @@ function vCalendar() {
   const cal = calendarMonth(S, S.calMonth, T), fc = isSetUp(S) ? forecast(S, T, 90) : null, buf = +S.buffer || 0;
   const grid = ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(d => `<span class="dow">${d}</span>`).join('') + cal.days.map(d => {
     const bal = fc ? fc.byDay[d.date] : undefined, ev = d.events.filter(e => e.type !== 'goal');
-    return `<button class="cd${d.inMonth ? '' : ' out'}${d.isToday ? ' today' : ''}${d.events.some(e => e.type === 'pay') ? ' payday' : ''}${d.date === S.calDay ? ' sel' : ''}${bal !== undefined && bal < buf ? ' low' : ''}" data-act="calPick" data-v="${d.date}" aria-label="${dayName(d.date)}">
+    return `<button class="cd${d.inMonth ? '' : ' out'}${d.isToday ? ' today' : ''}${d.payday ? ' payday' : ''}${d.date === S.calDay ? ' sel' : ''}${bal !== undefined && bal < buf ? ' low' : ''}" data-act="calPick" data-v="${d.date}" aria-label="${dayName(d.date)}">
       <span class="n">${+d.date.slice(8)}</span><span class="dots">${ev.slice(0, 4).map(e => `<i style="--c:var(--t-${e.type})"></i>`).join('')}${d.spent ? '<i class="sp"></i>' : ''}</span>${dayNet(d)}</button>`;
   }).join('');
   const day = cal.days.find(x => x.date === S.calDay), purchases = S.spends.filter(s => s.date === S.calDay), bal = fc ? fc.byDay[S.calDay] : undefined;
@@ -587,7 +607,7 @@ const EDIT_OF = { pay: 'pc', extra: 'income', bill: 'bill', debt: 'debt', card: 
 /** One thing that happened (or is planned) on a day: tap it to open what it came from. */
 function eventRow(e) {
   const kind = e.type === 'pay' && !e.actual ? null : EDIT_OF[e.type], val = `${e.amount > 0 ? '+' : e.est ? '≈ −' : '−'}${M(Math.abs(e.amount))}`;
-  const sub = `${TYPE_LABEL[e.type]}${e.info ? ' · already counted as spending' : e.expected ? ' · expected' : e.est ? ' · estimate' : ''}`;
+  const sub = `${TYPE_LABEL[e.type]}${e.info ? ' · already counted as spending' : e.est ? ' · estimate' : ''}`;
   const lead = `<i class="dot" style="--c:var(--t-${e.type})"></i>`;
   if (kind && e.id) return row(`data-edit="${kind}" data-id="${e.id}"`, esc(e.name), sub, `<span class="${e.amount > 0 ? 'good' : ''}">${val}</span>`, '', lead);
   return `<div class="row static">${lead}<span class="row-main"><span class="row-t">${esc(e.name)}</span><span class="row-s">${sub}</span></span><span class="row-r"><b class="${e.amount > 0 ? 'good' : ''}">${val}</b></span></div>`;
@@ -1010,10 +1030,10 @@ document.addEventListener('input', ev => {
 function savePaycheck(f, existing) {
   const pc = readPaycheck(f);
   if (!(pc.amount > 0)) { toast('Enter take-home or gross pay'); return false; }
-  const was = isSetUp(S);
-  if (existing) Object.assign(existing, pc); else S.paychecks.push({ id: uid(), ...pc });
+  const was = isSetUp(S), twin = existing ? null : payOnSameDay(S, pc.date);
+  if (existing || twin) Object.assign(existing || twin, pc); else S.paychecks.push({ id: uid(), ...pc });
   if (!was && isSetUp(S)) S.started = S.started || T;
-  persist(); render(); toast(`${existing ? 'Saved' : 'Added'} ${M(pc.amount)} paycheck · ${M(pensionOf(S, pc))} to pension`);
+  persist(); render(); toast(twin ? `Replaced the paycheck already saved for ${dayName(twin.date)}` : `${existing ? 'Saved' : 'Added'} ${M(pc.amount)} paycheck · ${M(pensionOf(S, pc))} to pension`);
 }
 function editPaycheck(id) {
   const p = S.paychecks.find(x => x.id === id); if (!p) return;
@@ -1057,7 +1077,7 @@ function addSheet(mode = 'spent', date = '') {
 /** Paste the check history table from the payroll site; every check is added at once. */
 function pastePay() {
   const summary = found => {
-    const fresh = found.filter(p => !S.paychecks.some(x => x.date === p.date));
+    const fresh = found.filter(p => !payOnSameDay(S, p.date));
     if (!found.length) return 'Paste the table and the checks show up here.';
     const avg = payInfo({ ...S, paychecks: S.paychecks.concat(fresh) }).amount;
     return fresh.length ? `<b>${plural(fresh.length, 'paycheck')}</b> · ${shortDate(fresh[0].date)}–${shortDate(fresh[fresh.length - 1].date)}${fresh.length < found.length ? ` · ${found.length - fresh.length} already added` : ''}<br>New average: <b>${M(avg)}</b>` : 'All of these are already added.';
@@ -1066,7 +1086,7 @@ function pastePay() {
     <textarea name="paste" rows="6" placeholder="12-04-2026   63.50   2,273.59   1,452.69 …"></textarea><p class="hint" data-sum>${summary([])}</p>`,
     onOpen: f => { f.paste.addEventListener('input', () => { f.querySelector('[data-sum]').innerHTML = summary(parsePayTable(f.paste.value)); }); f.paste.focus(); },
     onSave: f => {
-      const fresh = parsePayTable(f.paste.value).filter(p => !S.paychecks.some(x => x.date === p.date));
+      const fresh = parsePayTable(f.paste.value).filter(p => !payOnSameDay(S, p.date));
       if (!fresh.length) { toast('No new paychecks found'); return false; }
       for (const p of fresh) S.paychecks.push({ id: uid(), ...p, deds: {}, note: '' });
       if (isSetUp(S)) S.started = S.started || T;
@@ -1099,6 +1119,7 @@ document.addEventListener('click', async ev => {
     case 'nav': if (v === 'settings') S.prev = S.view; S.view = v; persist(false); render(); window.scrollTo(0, 0); return;
     case 'add': addSheet(); return;
     case 'addPay': addSheet('paid'); return;
+    case 'addPayOn': addSheet('paid', v); return;
     case 'explain': explainSheet(); return;
     case 'newPassword': newPasswordSheet(); return;
     case 'setName': sheet({ title: 'Name on your checks', body: `<div class="fields">${textField('name', 'Your name', S.name || '', 'First name or nickname')}</div>`, onOpen: f => focusIn(f, 'input'),

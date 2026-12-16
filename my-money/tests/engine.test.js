@@ -71,7 +71,7 @@ test('calendar month: Sunday grid with paydays, bills, debt and investing', () =
   assert.equal(cal.days.length, 42);
   assert.equal(cal.days[0].date, '2026-11-29'); // Dec 1 2026 is a Tuesday
   const day = d => cal.days.find(x => x.date === d);
-  assert.deepEqual(day('2026-12-04').events.map(e => e.type), ['pay', 'goal']);
+  assert.equal(day('2026-12-04').payday, true); assert.deepEqual(day('2026-12-04').events, []); // a payday, but no guessed amount
   assert.equal(day('2026-12-05').events[0].type, 'invest');
   assert.equal(day('2026-12-12').events[0].type, 'card');
   assert.equal(day('2026-12-20').events[0].type, 'debt');
@@ -79,7 +79,7 @@ test('calendar month: Sunday grid with paydays, bills, debt and investing', () =
   assert.equal(day('2026-12-03').spent, 12.5);
   assert.equal(cal.totals.bill, 1050 + 60);
   assert.equal(cal.totals.debt, 225); assert.equal(cal.totals.card, 2500);
-  assert.equal(cal.totals.pay, 3200);
+  assert.equal(cal.totals.pay, 0); // nothing logged yet: no guessed pay
 });
 
 test('checking forecast', () => {
@@ -167,12 +167,12 @@ test('this pay period uses the paycheck you actually got', () => {
   assert.equal(later.payIsActual, false); assert.equal(f(later.payNow), f(E.payInfo(st).amount));
 });
 
-test('calendar shows logged paychecks on their real dates and expected ones after', () => {
+test('calendar shows logged paychecks on their dates, and later paydays with no guessed amount', () => {
   const st = logged(), cal = E.calendarMonth(st, '2026-11-01', '2026-12-01'), day = d => cal.days.find(x => x.date === d);
   assert.deepEqual(day('2026-11-20').events.filter(e => e.type === 'pay').map(e => [e.name, e.amount]), [['Paycheck · overtime', 1905.75]]);
   assert.equal(day('2026-11-06').events[0].actual, true);
   const dec = E.calendarMonth(st, '2026-12-01', '2026-12-01').days.find(x => x.date === '2026-12-04');
-  assert.equal(dec.events[0].name, 'Expected paycheck'); assert.equal(f(dec.events[0].amount), f(E.payInfo(st).amount));
+  assert.equal(dec.payday, true); assert.ok(!dec.events.some(e => e.type === 'pay'));
 });
 
 test('deductions: just Taxes and Pension, averaged from paychecks with detail', () => {
@@ -568,14 +568,41 @@ test('money in and out for a pay period', () => {
   const fl = E.flowBetween(st, p.start, p.next, '2026-12-01');
   assert.equal(fl.in.pay, 1905.75); assert.equal(fl.in.total, 1905.75);
   assert.deepEqual(fl.out.map(r => [r.key, r.amount]), [['bill', 1050], ['debt', 225], ['goal', 100], ['spend:groceries', 80], ['spend:eating', 12.5]]);  // the loan was due Nov 20
-  assert.equal(fl.totalOut, 1467.5); assert.equal(fl.totalComing, 0); assert.equal(fl.left, 438.25);
-  const early = E.flowBetween(st, p.start, p.next, '2026-11-25');              // before rent: it's still coming
-  assert.deepEqual(early.coming.map(r => [r.key, r.amount]), [['bill', 1050]]);
-  assert.equal(early.left, 438.25);
+  assert.equal(fl.totalOut, 1467.5); assert.equal(fl.left, 438.25);
+  const early = E.flowBetween(st, p.start, p.next, '2026-11-25');              // before rent is due: it isn't counted yet
+  assert.ok(!early.out.some(r => r.key === 'bill')); assert.equal(early.coming, undefined);
+  assert.equal(early.left, E.r2(1905.75 - early.totalOut));
   st.incomes.push({ id: 'x', date: '2026-11-28', amount: 40, from: 'a friend' });
   assert.equal(E.flowBetween(st, p.start, p.next, '2026-12-01').in.extra, 40);
   assert.deepEqual(E.periodBack(info, '2026-12-01', 1), E.payPeriod(info, '2026-11-19'));
   assert.equal(E.periodBack(info, '2026-12-01', 2).start, '2026-10-23');
+});
+
+test('a paycheck saved twice counts once, and only real pay counts as money in', () => {
+  const st = logged(); st.payDay = '4';
+  const dup = { ...st.paychecks[3] }; st.paychecks[3].id = 'base-2026-11-20'; dup.id = 'mine'; dup.note = '63.50 hrs worked'; st.paychecks.push(dup);
+  const info = E.payInfo(st), p = E.payPeriod(info, '2026-11-26');
+  assert.equal(E.flowBetween(st, p.start, p.next, '2026-11-26').in.pay, 3811.5);  // the bug: both copies counted
+  const loaded = E.load(JSON.parse(JSON.stringify(st)));
+  assert.equal(loaded.paychecks.filter(x => x.date === '2026-11-20').length, 1);
+  assert.equal(loaded.paychecks.find(x => x.date === '2026-11-20').id, 'mine');   // the one you entered stays
+  assert.equal(E.flowBetween(loaded, p.start, p.next, '2026-11-26').in.pay, 1905.75);
+  assert.equal(E.payOnSameDay(loaded, '2026-11-19').id, 'mine');                  // a Thursday entry matches the Friday stub
+  assert.equal(E.payOnSameDay(loaded, '2026-11-26'), null);
+  const next = E.payPeriod(E.payInfo(loaded), '2026-12-10');                     // next period: nothing logged yet
+  assert.equal(E.flowBetween(loaded, next.start, next.next, '2026-12-10').in.total, 0);   // no estimate
+  assert.ok(!Object.values(E.events(loaded, '2026-12-01', '2027-01-01')).flat().some(e => e.expected));
+});
+
+test('payday asks for the paycheck until one is entered for that period', () => {
+  const st = E.load(JSON.parse(JSON.stringify(logged()))); st.payDay = '4';
+  assert.equal(E.payDue(st, '2026-11-26'), null);                                // Nov 19 period already has its paycheck
+  assert.deepEqual(E.payDue(st, '2026-12-03'), { date: '2026-12-03', next: '2026-12-17', today: true });
+  assert.equal(E.payDue(st, '2026-12-05').today, false);                         // still asks a couple of days later
+  st.paychecks.push({ id: 'n', date: '2026-12-03', amount: 1480, deds: {} });
+  assert.equal(E.payDue(st, '2026-12-05'), null);
+  const p = E.payPeriod(E.payInfo(st), '2026-12-05');
+  assert.equal(E.flowBetween(st, p.start, p.next, '2026-12-05').in.pay, 1480);
 });
 
 console.log(`\n${n} tests passed`);
