@@ -2,7 +2,8 @@
  *
  * Everything you enter is an entry: money in, money out, or a move between your accounts.
  * Bills and anything else that repeats each month (like the $200 to Ally) are repeats: they show up on their day
- * every month without being typed in again. A pay period runs from payday (Thursday) to the day before the next one.
+ * every month without being typed in again. You're paid every two weeks (payAnchor is one payday). A pay period
+ * starts on the Thursday on or before a payday and runs two weeks, to the Wednesday before the next one.
  */
 const ACCTS = { pnc: 'PNC', ally: 'Ally' };
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -13,6 +14,8 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 const pad = n => String(n).padStart(2, '0');
 const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 const parse = s => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, (m || 1) - 1, d || 1); };
+const mod = (a, n) => ((a % n) + n) % n;
+const daysFrom = (a, b) => Math.round((parse(b) - parse(a)) / 864e5);
 const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
 const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
 const lastDay = (y, m) => new Date(y, m + 1, 0).getDate();
@@ -22,8 +25,9 @@ const addMonths = (key, n) => { const [y, m] = key.split('-').map(Number); const
 function blank() {
   return {
     v: 1,
-    payday: 4,                       // Thursday
-    setT: 0,                         // when payday or balances last changed
+    payAnchor: '2026-12-04',         // any one payday; the others are a whole number of periods from it
+    payEvery: 14,                    // days between paydays: 14 (every two weeks) or 7 (weekly)
+    setT: 0,                         // when pay days or balances last changed
     bal: { pnc: null, ally: null },  // { amt, asOf }: what the account had at the end of that day; null = not set
     entries: [],                     // { id, d, type: 'in' | 'out' | 'move', amt, acct, to, note, pay, t, del }
     repeats: [],                     // { id, name, amt, type: 'out' | 'move', day, acct, to, start, t, del }
@@ -40,15 +44,17 @@ function load(raw) {
   s.repeats = (Array.isArray(raw.repeats) ? raw.repeats : []).filter(r => r && r.id && ['out', 'move'].includes(r.type));
   s.once = raw.once && typeof raw.once === 'object' ? raw.once : {};
   s.bal = { pnc: null, ally: null, ...(raw.bal || {}) };
-  s.payday = Number.isInteger(raw.payday) && raw.payday >= 0 && raw.payday < 7 ? raw.payday : 4;
+  delete s.payday;   // an older weekly setting, replaced by payAnchor and payEvery
+  if (!isDate(s.payAnchor)) s.payAnchor = blank().payAnchor;
+  if (![7, 14].includes(s.payEvery)) s.payEvery = 14;
   return s;
 }
 
 /* ---------- pay periods ---------- */
 function periodOf(s, date) {
-  const back = (parse(date).getDay() - s.payday + 7) % 7;
-  const start = addDays(date, -back);
-  return { start, end: addDays(start, 6) };
+  const n = s.payEvery, first = addDays(s.payAnchor, -((parse(s.payAnchor).getDay() - 4 + 7) % 7));   // that payday's Thursday
+  const start = addDays(date, -mod(daysFrom(first, date), n));
+  return { start, end: addDays(start, n - 1) };
 }
 
 /* ---------- repeats: bills and monthly transfers ---------- */
@@ -68,7 +74,8 @@ function repeatDays(s, from, to) {
   for (const r of s.repeats) {
     if (r.del || !(num(r.amt) > 0 || hasOnce(s, r.id))) continue;
     if (r.freq === 'payday') {
-      for (let d = addDays(from, (s.payday - parse(from).getDay() + 7) % 7); d <= to; d = addDays(d, 7)) add(r, d, d);
+      let d = addDays(from, mod(-daysFrom(s.payAnchor, from), s.payEvery));   // first payday on or after from
+      for (; d <= to; d = addDays(d, s.payEvery)) add(r, d, d);
       continue;
     }
     for (let k = monthKey(from); k <= monthKey(to); k = addMonths(k, 1)) {
@@ -109,6 +116,8 @@ function period(s, date, today) {
   const paid = items.some(e => e.pay);
   return { ...p, items, ...f, left: f.net, paid, coming: items.filter(e => e.d > today), past: p.end < today };
 }
+
+const isPayday = (s, date) => mod(daysFrom(s.payAnchor, date), s.payEvery) === 0;
 
 /** On or after payday, until the paycheck for this period is entered. */
 function payDue(s, today) {
@@ -178,7 +187,7 @@ function merge(a, b) {
   const once = { ...a.once };
   for (const [k, v] of Object.entries(b.once || {})) if (!once[k] || (v.t || 0) > (once[k].t || 0)) once[k] = v;
   const set = (b.setT || 0) > (a.setT || 0) ? b : a;
-  return { ...blank(), payday: set.payday, bal: set.bal, setT: set.setT, entries: byId(a.entries, b.entries), repeats: byId(a.repeats, b.repeats), once, imported: a.imported || b.imported };
+  return { ...blank(), payAnchor: set.payAnchor || blank().payAnchor, payEvery: set.payEvery || 14, bal: set.bal, setT: set.setT, entries: byId(a.entries, b.entries), repeats: byId(a.repeats, b.repeats), once, imported: a.imported || b.imported };
 }
 
-if (typeof module !== 'undefined') module.exports = { ACCTS, DAYS, num, r2, uid, iso, parse, isDate, addDays, monthKey, addMonths, lastDay, blank, load, periodOf, repeatDays, itemsBetween, flow, netOf, period, payDue, balance, fromCashOut, isEmpty, merge };
+if (typeof module !== 'undefined') module.exports = { ACCTS, DAYS, num, r2, uid, iso, parse, isDate, addDays, monthKey, addMonths, lastDay, blank, load, periodOf, isPayday, repeatDays, itemsBetween, flow, netOf, period, payDue, balance, fromCashOut, isEmpty, merge };
