@@ -634,3 +634,9 @@ html.paper .tk-seg button[aria-pressed="true"]{color:var(--hero-ink)}
 .day-sum span{display:flex;flex-direction:column}
 .day-sum small{font-size:11px;color:var(--muted)}
 .day-sum b{font-size:17px}
+/* payday: enter what landed */
+.pay-now{display:flex;gap:8px;margin-top:12px;align-items:stretch}
+.pay-now .money{flex:1}
+.pay-now .money input{border:0;background:none;width:100%;font-size:18px;color:var(--ink);padding:11px 12px 11px 0;min-height:44px}
+.pay-prompt .hint{margin:8px 0 0}
+.pay-prompt .link{color:var(--hero-ink);text-decoration:underline;font-size:13px;padding:0}
