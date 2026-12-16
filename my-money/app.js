@@ -73,7 +73,7 @@ function vCalendar() {
   for (let i = 0; i < lead; i++) cells.push('<span></span>');
   for (let d = 1; d <= lastDay(y, m - 1); d++) {
     const date = V.month + '-' + String(d).padStart(2, '0'), day = items.filter(e => e.d === date);
-    const net = flow(day, 'pnc').net, payday = parse(date).getDay() === S.payday, bill = day.some(e => e.repeat);
+    const net = flow(day, 'pnc').net, payday = isPayday(S, date), bill = day.some(e => e.repeat);
     cells.push(`<button class="day${date === t ? ' today' : ''}${payday ? ' payday' : ''}" data-act="day" data-d="${date}" aria-label="${long(date)}">
       <b>${d}</b>${day.length ? `<i class="${net >= 0 ? 'pos' : 'neg'}">${net ? signed(Math.round(net)).replace('.00', '') : '·'}</i>` : ''}${bill ? '<em></em>' : ''}</button>`);
   }
@@ -84,7 +84,7 @@ function vCalendar() {
       <button class="icon" data-act="month" data-n="1" aria-label="Next month">›</button></div>
     <div class="cal-head">${'SMTWTFS'.split('').map(c => `<span>${c}</span>`).join('')}</div>
     <div class="cal">${cells.join('')}</div>
-    <p class="hint">Thursdays are underlined (payday). A dot means a bill. Tap a day to see or add to it.</p>
+    <p class="hint">Paydays are underlined. A dot means a bill. Tap a day to see or add to it.</p>
     <div class="split"><div><span>In this month</span><b class="pos">${money(f.in)}</b></div><div><span>Out this month</span><b class="neg">${money(f.out)}</b></div></div>
   </section>`;
 }
@@ -104,8 +104,9 @@ const ordinal = d => d + (d % 10 === 1 && d !== 11 ? 'st' : d % 10 === 2 && d !=
 function vSettings() {
   const cashout = readJSON(CASHOUT_KEY);
   return `<section class="card"><h2>Pay</h2>
-      <label class="field"><span>Payday</span><select data-act="payday">${DAYS.map((d, i) => `<option value="${i}" ${i === S.payday ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
-      <p class="hint">A pay period runs from payday to the day before the next one.</p></section>
+      <label class="field"><span>Paid</span><select data-act="payEvery"><option value="14" ${S.payEvery === 14 ? 'selected' : ''}>Every two weeks</option><option value="7" ${S.payEvery === 7 ? 'selected' : ''}>Every week</option></select></label>
+      <label class="field"><span>A payday</span><input type="date" data-act="payAnchor" value="${S.payAnchor}"></label>
+      <p class="hint">A pay period runs from payday to the day before the next one. This one is ${short(period(S, today(), today()).start)} to ${short(period(S, today(), today()).end)}.</p></section>
     <section class="card"><h2>Balances</h2>
       ${['pnc', 'ally'].map(a => { const b = balance(S, a, today()); return `<button class="row" data-act="bal" data-a="${a}"><span class="row-main"><span class="row-t">${ACCTS[a]}</span><span class="row-s">${b == null ? 'Not set' : 'Set ' + short(S.bal[a].asOf) + ', moves with what you enter since'}</span></span><span class="row-amt">${b == null ? 'Set' : money(b)}</span></button>`; }).join('')}
       <p class="hint">Optional. Set what's in the account today and it keeps track from there.</p></section>
@@ -257,7 +258,8 @@ document.addEventListener('click', ev => {
 });
 document.addEventListener('change', ev => {
   const d = ev.target.dataset || {};
-  if (d.act === 'payday') { S.payday = +ev.target.value; S.setT = now(); save(); toast('Payday is ' + DAYS[S.payday]); }
+  if (d.act === 'payEvery') { S.payEvery = +ev.target.value; S.setT = now(); save(); render(); toast('Saved'); }
+  if (d.act === 'payAnchor' && isDate(ev.target.value)) { S.payAnchor = ev.target.value; S.setT = now(); save(); render(); toast('Paydays go from ' + short(S.payAnchor)); }
   if (d.act === 'restore' && ev.target.files[0]) {
     ev.target.files[0].text().then(txt => {
       const r = load(JSON.parse(txt)); if (!r) throw new Error('not a CashOut backup');
