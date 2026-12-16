@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f3ec" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16181c" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CashOut">
+<title>CashOut</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><span class="brand">Cash<i>Out</i></span></header>
+<main id="main"></main>
+<button class="fab" data-act="add" aria-label="Add money in, money out, or a move">+</button>
+<nav id="tabs">
+  <button data-tab="period">Pay period</button>
+  <button data-tab="calendar">Calendar</button>
+  <button data-tab="bills">Bills</button>
+  <button data-tab="settings">Settings</button>
+</nav>
+<div id="toast" role="status" hidden></div>
+<script src="money.js"></script>
+<script src="app.js"></script>
+<script src="sync.js"></script>
+</body>
+</html>
