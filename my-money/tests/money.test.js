@@ -1,0 +1,117 @@
+// node tests/money.test.js
+const assert = require('assert');
+const M = require('../money.js');
+let n = 0; const t = (name, f) => { f(); n++; };
+
+const base = () => {
+  const s = M.blank();
+  s.repeats.push({ id: 'rent', name: 'Rent', amt: 1050, type: 'out', day: 1, acct: 'pnc', start: '2026-01-01' });
+  s.repeats.push({ id: 'ally', name: 'To Ally', amt: 200, type: 'move', day: 18, acct: 'pnc', to: 'ally', start: '2026-01-01' });
+  s.repeats.push({ id: 'water', name: 'Water', amt: 40, type: 'out', day: 31, acct: 'pnc', start: '2026-01-01' });
+  return s;
+};
+
+t('pay period runs Thursday to Wednesday', () => {
+  const s = M.blank();
+  assert.deepStrictEqual(M.periodOf(s, '2026-12-16'), { start: '2026-12-10', end: '2026-12-16' }); // Wednesday
+  assert.deepStrictEqual(M.periodOf(s, '2026-12-17'), { start: '2026-12-17', end: '2026-12-23' }); // Thursday
+});
+
+t('repeats land on their day, and day 31 falls back to the last day of a short month', () => {
+  const ds = M.repeatDays(base(), '2027-02-01', '2027-02-28').map(e => e.d + ' ' + e.note);
+  assert.deepStrictEqual(ds.sort(), ['2027-02-01 Rent', '2027-02-18 To Ally', '2027-02-28 Water']);
+});
+
+t('a payday transfer lands every payday, and one payday can be skipped', () => {
+  const s = M.blank(); s.repeats.push({ id: 'a2', name: 'To Ally', amt: 200, type: 'move', freq: 'payday', acct: 'pnc', to: 'ally', start: '2026-12-01' });
+  s.once['a2|2026-12-24'] = { skip: true };
+  assert.deepStrictEqual(M.repeatDays(s, '2026-12-01', '2026-12-31').map(e => e.d), ['2026-12-03', '2026-12-10', '2026-12-17', '2026-12-31']);
+  assert.strictEqual(M.period(s, '2026-12-17', '2026-12-17').movedOut, 200);
+});
+
+t('one month can change amount or be skipped', () => {
+  const s = base(); s.once['water|2027-02'] = { amt: 55.5 }; s.once['rent|2027-02'] = { skip: true };
+  const ds = M.repeatDays(s, '2027-02-01', '2027-02-28');
+  assert.strictEqual(ds.find(e => e.repeat === 'water').amt, 55.5);
+  assert.ok(!ds.some(e => e.repeat === 'rent'));
+});
+
+t('nothing before a repeat starts', () => {
+  const s = base(); s.repeats[0].start = '2027-03-01';
+  assert.ok(!M.repeatDays(s, '2027-02-01', '2027-02-28').some(e => e.repeat === 'rent'));
+});
+
+t('a pay period counts the paycheck, spending, bills still coming, and moves to Ally', () => {
+  const s = base();
+  s.entries.push({ id: 'p', d: '2026-12-17', type: 'in', amt: 1500, acct: 'pnc', pay: true });
+  s.entries.push({ id: 'x', d: '2026-12-19', type: 'out', amt: 25.25, acct: 'pnc' });
+  s.entries.push({ id: 'y', d: '2026-12-20', type: 'move', amt: 100, acct: 'ally', to: 'pnc' });
+  const p = M.period(s, '2026-12-19', '2026-12-19');
+  assert.strictEqual(p.in, 1500); assert.strictEqual(p.out, 25.25);
+  assert.strictEqual(p.movedOut, 200); assert.strictEqual(p.movedIn, 100);
+  assert.strictEqual(p.left, 1374.75);
+  assert.strictEqual(p.coming.length, 1); // Ally back to PNC on the 20th; the $200 on the 18th has passed
+});
+
+t('Ally money and spending from Ally stay off PNC', () => {
+  const s = M.blank();
+  s.entries.push({ id: 'a', d: '2026-12-18', type: 'out', amt: 30, acct: 'ally' });
+  assert.strictEqual(M.period(s, '2026-12-18', '2026-12-18').out, 0);
+  assert.strictEqual(M.flow(s.entries, 'ally').net, -30);
+});
+
+t('payday asks for the paycheck until one is entered', () => {
+  const s = M.blank();
+  assert.strictEqual(M.payDue(s, '2026-12-19'), '2026-12-17');
+  s.entries.push({ id: 'p', d: '2026-12-17', type: 'in', amt: 1500, acct: 'pnc', pay: true });
+  assert.strictEqual(M.payDue(s, '2026-12-19'), null);
+});
+
+t('balances count from the day you set them', () => {
+  const s = base(); s.bal.pnc = { amt: 1000, asOf: '2026-12-16' }; s.bal.ally = { amt: 5000, asOf: '2026-12-16' };
+  assert.strictEqual(M.balance(s, 'pnc', '2026-12-16'), 1000);
+  assert.strictEqual(M.balance(s, 'pnc', '2026-12-18'), 800);
+  assert.strictEqual(M.balance(s, 'ally', '2026-12-18'), 5200);
+  assert.strictEqual(M.balance(M.blank(), 'pnc', '2026-12-18'), null);
+});
+
+t('CashOut data comes across: paychecks once each, purchases, income, monthly bills, loans, investing; cards stay behind', () => {
+  const old = {
+    paychecks: [{ id: 'a', date: '2026-12-04', amount: 1400 }, { id: 'b', date: '2026-12-04', amount: 1400 }, { id: 'c', date: '2026-12-11', amount: 1450 }],
+    incomes: [{ id: 'i', date: '2026-12-05', amount: 40.2, from: 'Sam', name: 'Tickets' }],
+    spends: [{ id: 's', date: '2026-12-06', amount: 20, back: 5, note: 'Lunch' }],
+    bills: [{ id: 'r', name: 'Rent', amount: 1050, due: '2027-01-01', freq: 'monthly' }, { id: 'q', name: 'Gym', amount: 99, due: '2027-01-01', freq: 'yearly' }],
+    debts: [{ id: 'l', name: 'Student loan', kind: 'student', payment: 223.42, due: '2027-01-08', freq: 'monthly' }, { id: 'k', name: 'Apple Card', kind: 'card', owed: 300 }],
+    investments: [{ id: 'n', name: 'NYL', recurring: true, contrib: 500, due: '2026-12-18', freq: 'monthly' }, { id: 'p', name: 'Pension', payroll: true, contrib: 216, recurring: true, freq: 'biweekly' }],
+  };
+  const { s, left } = M.fromCashOut(old, '2026-12-16');
+  assert.strictEqual(s.entries.filter(e => e.pay).length, 2);
+  assert.strictEqual(s.entries.find(e => e.type === 'out').amt, 15);
+  assert.strictEqual(s.entries.find(e => e.note === 'Tickets from Sam').amt, 40.2);
+  assert.deepStrictEqual(s.repeats.filter(r => r.freq !== 'payday').map(r => r.name + ' ' + r.day).sort(), ['NYL 16', 'Rent 1', 'Student loan 8']);
+  assert.deepStrictEqual(s.repeats.filter(r => r.freq === 'payday').map(r => r.name + ' ' + r.amt + ' ' + r.acct + '>' + r.to), ['To Ally 200 pnc>ally']);
+  assert.ok(s.repeats.every(r => r.start === '2026-12-04'));
+  assert.deepStrictEqual(left.sort(), ['Apple Card (card)', 'Gym (not monthly)']);
+});
+
+t('sync keeps the newer edit of each item, and deletes stick', () => {
+  const a = M.blank(), b = M.blank();
+  a.entries.push({ id: '1', d: '2026-12-01', type: 'out', amt: 5, t: 1 });
+  b.entries.push({ id: '1', d: '2026-12-01', type: 'out', amt: 9, t: 2 });
+  b.entries.push({ id: '2', d: '2026-12-02', type: 'out', amt: 3, t: 1, del: true });
+  a.entries.push({ id: '3', d: '2026-12-03', type: 'in', amt: 7, t: 1 });
+  b.payday = 5; b.setT = 4;
+  const m = M.merge(a, b);
+  assert.strictEqual(m.entries.find(e => e.id === '1').amt, 9);
+  assert.ok(m.entries.find(e => e.id === '2').del);
+  assert.ok(m.entries.find(e => e.id === '3'));
+  assert.strictEqual(m.payday, 5);
+});
+
+t('load drops broken entries', () => {
+  const s = M.load({ v: 1, entries: [{ id: 'a', d: 'nope', type: 'in' }, { id: 'b', d: '2026-12-01', type: 'out', amt: 2 }], payday: 9 });
+  assert.strictEqual(s.entries.length, 1); assert.strictEqual(s.payday, 4);
+  assert.strictEqual(M.load({ paychecks: [] }), null);
+});
+
+console.log(n + ' tests pass');
