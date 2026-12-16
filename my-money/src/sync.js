@@ -16,8 +16,7 @@ async function supa(path, { method = 'GET', body, auth, headers = {} } = {}) {
   return data;
 }
 function keepSession(d) {
-  Sync.session = d && d.access_token ? { access_token: d.access_token, refresh_token: d.refresh_token, expires_at: d.expires_at || Math.floor(Date.now() / 1000) + (d.expires_in || 3600), user: { id: d.user.id, email: d.user.email, updates: !!(d.user.user_metadata && d.user.user_metadata.updates) } } : null;
-  if (!Sync.session) { Sync.admin = false; Sync.checkedAdmin = false; }
+  Sync.session = d && d.access_token ? { access_token: d.access_token, refresh_token: d.refresh_token, expires_at: d.expires_at || Math.floor(Date.now() / 1000) + (d.expires_in || 3600), user: { id: d.user.id, email: d.user.email } } : null;
   if (Sync.session) ls.set(AUTH_KEY, JSON.stringify(Sync.session)); else try { localStorage.removeItem(AUTH_KEY); } catch (e) { /* storage blocked */ }
 }
 /** A valid access token, refreshing it when it's about to run out. */
@@ -28,16 +27,15 @@ async function accessToken() {
   catch (e) { if (e.status === 400 || e.status === 401) { keepSession(null); syncState('error', 'Signed out. Sign in again on Settings.'); } throw e; }
 }
 const HERE = () => location.origin + location.pathname;
-async function signIn(email, password, create, updates) {
-  const d = create ? await supa('/auth/v1/signup?redirect_to=' + encodeURIComponent(HERE()), { method: 'POST', body: { email, password, data: { app: 'my-money', updates: !!updates } } })
-    : await supa('/auth/v1/token?grant_type=password', { method: 'POST', body: { email, password } });
-  if (!d || !d.access_token) throw new Error('Account made. Open the confirmation email, then sign in here.');
+async function signIn(email, password) {
+  const d = await supa('/auth/v1/token?grant_type=password', { method: 'POST', body: { email, password } });
+  if (!d || !d.access_token) throw new Error('Couldn’t sign in. Try the email link.');
   keepSession(d);
   await syncNow();
 }
 /** Email a one-time sign-in link: no password needed. Opening it brings you back here signed in. */
-async function emailLink(email, updates) {
-  await supa('/auth/v1/otp?redirect_to=' + encodeURIComponent(HERE()), { method: 'POST', body: { email, create_user: true, data: { app: 'my-money', updates: !!updates } } });
+async function emailLink(email) {
+  await supa('/auth/v1/otp?redirect_to=' + encodeURIComponent(HERE()), { method: 'POST', body: { email, create_user: false } });
 }
 /** Coming back from an email link (or a confirmation email): the session is in the address after #. */
 async function finishEmailLink() {
@@ -57,28 +55,12 @@ async function finishEmailLink() {
  */
 async function signOut() {
   if (signedIn() && navigator.onLine !== false) { clearTimeout(Sync.timer); try { await syncNow(); } catch (e) { /* sync shows its own error */ } }
-  if (ls.get('cashout-push') === '1') {   // this device stops getting the old account's alerts
-    try { const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
-      if (sub) { await supa('/rest/v1/cashout_push?endpoint=eq.' + encodeURIComponent(sub.endpoint), { method: 'DELETE', auth: await accessToken() }).catch(() => {}); await sub.unsubscribe(); } } catch (e) { /* no push here */ }
-    ls.set('cashout-push', '0');
-  }
   const t = Sync.session && Sync.session.access_token;
   if (t) supa('/auth/v1/logout', { method: 'POST', auth: t }).catch(() => {});
   keepSession(null);
   for (const k of [BASE_KEY, BEFORE_KEY]) try { localStorage.removeItem(k); } catch (e) { /* storage blocked */ }
   S = defaultState(); seedPaychecks(S); ls.set(KEY, JSON.stringify(S));
   syncState('idle'); render();
-}
-/** Turn update emails on or off for your account. */
-async function setUpdates(on) {
-  const auth = await accessToken();
-  const u = await supa('/auth/v1/user', { method: 'PUT', auth, body: { data: { updates: !!on } } });
-  Sync.session.user.updates = !!(u && u.user_metadata && u.user_metadata.updates); ls.set(AUTH_KEY, JSON.stringify(Sync.session));
-}
-/** Is this account the app's admin? (Decided by the server; the Admin tab only shows when it says yes.) */
-async function checkAdmin() {
-  if (!signedIn()) return;
-  try { const yes = await supa('/rest/v1/rpc/mymoney_is_admin', { method: 'POST', auth: await accessToken(), body: {} }); if (!!yes !== !!Sync.admin) { Sync.admin = !!yes; render(); } } catch (e) { /* offline: try next time */ }
 }
 function syncState(state, error = '') {
   Sync.state = state; Sync.error = error;
@@ -143,7 +125,6 @@ async function syncNow() {
       ls.set(BASE_KEY, JSON.stringify(body.data));
       if (changedHere) { S = next; S.updatedAt = edited; ls.set(KEY, JSON.stringify(S)); if (!$('.sheet-bg')) render(); }
       Sync.last = Date.now(); syncState('ok');
-      if (!Sync.checkedAdmin) { Sync.checkedAdmin = true; checkAdmin(); }
       break;
     }
   } catch (e) {
@@ -162,31 +143,29 @@ function accountCard() {
   if (signedIn()) return card('Account', `<div class="row static"><span class="row-main"><span class="row-t">${esc(Sync.session.user.email)}</span><span class="row-s" id="syncStatus">${syncLine()}</span></span></div>
     <p class="hint">Sign in with the same email on your phone and computer and they share everything. Changes save here first, so it works offline too.</p>
     ${readJSON(BEFORE_KEY) ? `<p class="hint">This device kept a copy of what it had before you signed in (${new Date(readJSON(BEFORE_KEY).at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}). <button class="link" data-act="restoreBefore">Add it back</button></p>` : ''}
-    <label class="check"><input type="checkbox" data-act="updatesToggle" ${Sync.session.user.updates ? 'checked' : ''}>Email me now and then about new features</label>
     <div class="btns"><button class="btn-gold" data-act="syncNow">Sync now</button><button class="btn" data-act="newPassword">Set a new password</button><button class="btn" data-act="signOut">Sign out</button></div>
     <p class="hint">Signing out clears this device. Everything stays in your account.</p>`);
   return card('Sign in', `<p class="hint">Your money, on every device. Sign in and it's all there, on your phone or any computer.</p>
     <form id="signInForm" class="fields" autocomplete="on" novalidate>
       <label class="field"><span>Email</span><input name="email" type="email" autocomplete="username" inputmode="email" required></label>
       <label class="field"><span>Password</span><input name="password" type="password" autocomplete="current-password" minlength="8"></label>
-      <label class="check"><input type="checkbox" name="updates">Email me now and then about new features</label>
       <p class="hint neg" id="signInErr" hidden></p>
-      <div class="btns"><button class="btn-gold" type="submit" data-mode="in">Sign in</button><button class="btn" type="submit" data-mode="create">Create account</button><button class="btn" type="submit" data-mode="link">Email me a sign-in link</button></div>
+      <div class="btns"><button class="btn-gold" type="submit" data-mode="in">Sign in</button><button class="btn" type="submit" data-mode="link">Email me a sign-in link</button></div>
     </form>
-    <p class="hint">No password? Use the email link. Each account only ever sees its own data.</p>`);
+    <p class="hint">No password? Use the email link.</p>`);
 }
 document.addEventListener('submit', async ev => {
   if (ev.target.id !== 'signInForm') return;
   ev.preventDefault();
-  const f = ev.target, mode = (ev.submitter && ev.submitter.dataset.mode) || 'in', create = mode === 'create', err = $('#signInErr', f);
-  const email = f.email.value.trim(), password = f.password.value, updates = f.updates.checked;
+  const f = ev.target, mode = (ev.submitter && ev.submitter.dataset.mode) || 'in', err = $('#signInErr', f);
+  const email = f.email.value.trim(), password = f.password.value;
   const say = t => { err.hidden = false; err.textContent = t; };
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return say('Enter your email.');
   if (mode !== 'link' && password.length < 8) return say('Passwords are at least 8 characters. Or use the email link.');
   $$('button', f).forEach(b => { b.disabled = true; });
   try {
-    if (mode === 'link') { await emailLink(email, updates); err.hidden = false; err.classList.remove('neg'); err.textContent = `Check ${email} for a sign-in link. Open it on this device.`; $$('button', f).forEach(b => { b.disabled = false; }); return; }
-    await signIn(email, password, create, updates); render(); toast(create ? 'Account made and synced' : 'Signed in and synced');
+    if (mode === 'link') { await emailLink(email); err.hidden = false; err.classList.remove('neg'); err.textContent = `Check ${email} for a sign-in link. Open it on this device.`; $$('button', f).forEach(b => { b.disabled = false; }); return; }
+    await signIn(email, password); render(); toast('Signed in and synced');
   }
   catch (e) {
     err.hidden = false; $$('button', f).forEach(b => { b.disabled = false; });
@@ -208,40 +187,6 @@ function newPasswordSheet() {
     } });
 }
 
-/* ---------- notifications: alerts that reach you when CashOut is closed ---------- */
-// The server's public push key is fetched when you turn notifications on. The private half never leaves the server.
-const pushKey = async () => (await supa('/functions/v1/cashout-alerts')).publicKey;
-const PUSH_ON = 'cashout-push';
-const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-const isiOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-/** Can this device get notifications, and are they on? */
-function pushState() {
-  if (!signedIn()) return { ok: false, why: 'Sign in to get these as notifications on your phone or computer.' };
-  if (isiOS() && !standalone()) return { ok: false, why: '<b>On iPhone:</b> tap the Share button, then <b>Add to Home Screen</b>. Open CashOut from your home screen and turn notifications on here.' };
-  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return { ok: false, why: 'This browser can’t show notifications. The alerts still show on Today.' };
-  if (Notification.permission === 'denied') return { ok: false, why: 'Notifications are blocked for CashOut. Allow them in your browser or phone settings, then come back here.' };
-  return { ok: true, on: Notification.permission === 'granted' && ls.get(PUSH_ON) === '1' };
-}
-const keyBytes = k => { const b = atob(k.replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); };
-async function pushOn() {
-  try {
-    if (await Notification.requestPermission() !== 'granted') { render(); return toast('Notifications weren’t allowed'); }
-    const reg = await navigator.serviceWorker.ready;
-    const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(await pushKey()) });
-    const j = sub.toJSON();
-    await supa('/rest/v1/cashout_push?on_conflict=endpoint', { method: 'POST', auth: await accessToken(), headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-      body: { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/New_York', device: navigator.userAgent.slice(0, 120) } });
-    ls.set(PUSH_ON, '1'); render(); toast('Notifications are on for this device');
-  } catch (e) { toast('Couldn’t turn them on: ' + e.message); }
-}
-async function pushOff() {
-  try {
-    const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
-    if (sub) { await supa('/rest/v1/cashout_push?endpoint=eq.' + encodeURIComponent(sub.endpoint), { method: 'DELETE', auth: await accessToken() }).catch(() => {}); await sub.unsubscribe(); }
-  } catch (e) { /* already gone */ }
-  ls.set(PUSH_ON, '0'); render(); toast('Notifications are off for this device');
-}
-
 /* ---------- start ---------- */
 applyLook();
 syncPension(S); snapshot(); persist(false);
@@ -251,50 +196,5 @@ if (/access_token=|error_description=/.test(location.hash)) finishEmailLink(); e
 /* ---------- login first: the app is your account ---------- */
 function vGate() {
   return `<section class="hero gate"><div class="gate-brand">${MARK}<span class="wm">Cash<i>Out</i></span></div><p class="hero-num">Know what you can spend before payday.</p>
-    <p class="hero-sub">Bills, cards, savings goals and where it's all headed. Sign in and it follows you to any device.</p></section>` + accountCard();
-}
-/* ---------- Admin (only for the app's creator; the server checks) ---------- */
-let ADMIN = { list: null, err: '', subject: '', body: '' };
-async function loadSignups() {
-  try { ADMIN.list = await supa('/rest/v1/rpc/mymoney_signups', { method: 'POST', auth: await accessToken(), body: {} }); ADMIN.err = ''; }
-  catch (e) { ADMIN.err = e.message; }
-  if (S.view === 'admin') render();
-}
-function vAdmin() {
-  if (!Sync.admin) return card('Admin', '<p class="hint">Only the app’s creator can see this.</p>');
-  if (!ADMIN.list && !ADMIN.err) { loadSignups(); return card('Sign-ups', '<p class="hint">Loading…</p>'); }
-  if (ADMIN.err) return card('Sign-ups', `<p class="hint neg">${esc(ADMIN.err)}</p><div class="btns"><button class="btn" data-act="adminReload">Try again</button></div>`);
-  const L = ADMIN.list, want = L.filter(u => u.wants_updates && u.confirmed), when = d => d ? new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
-  let h = `<section class="hero"><p class="eyebrow">Sign-ups</p><p class="hero-num">${L.length}</p>
-    <div class="trio"><span><small>Want updates</small><b>${want.length}</b></span><span><small>Confirmed</small><b>${L.filter(u => u.confirmed).length}</b></span><span><small>Synced data</small><b>${L.filter(u => u.has_data).length}</b></span></div></section>`;
-  h += card('Send an update', `<p class="hint">Goes to the ${want.length} confirmed ${want.length === 1 ? 'person' : 'people'} who said yes to updates. They're in BCC, so nobody sees anyone else's email.</p>
-    <div class="fields"><label class="field"><span>Subject</span><input id="adSubject" type="text" value="${esc(ADMIN.subject)}" placeholder="What's new in CashOut"></label>
-    <label class="field"><span>Message</span><textarea id="adBody" rows="7" placeholder="Hi! Here's what's new…">${esc(ADMIN.body)}</textarea></label></div>
-    <div class="btns"><button class="btn-gold" data-act="adminMail" ${want.length ? '' : 'disabled'}>Open in my email app</button><button class="btn" data-act="adminCopy" ${want.length ? '' : 'disabled'}>Copy their emails</button></div>
-    <p class="hint">Opens your email app with the subject, message and everyone in BCC. Read it over, then hit send there.</p>`);
-  h += card('Everyone', `<div class="rows">${L.map(u => `<div class="row static"><span class="row-main"><span class="row-t">${esc(u.email)}</span><span class="row-s">Joined ${when(u.signed_up)}${u.last_sign_in ? ` · last in ${when(u.last_sign_in)}` : ''}${u.confirmed ? '' : ' · not confirmed'}</span></span><span class="row-r"><b class="${u.wants_updates ? 'good' : 'muted'}">${u.wants_updates ? 'Updates ✓' : 'No updates'}</b></span></div>`).join('')}</div>
-    <div class="btns"><button class="btn" data-act="adminCsv">Download CSV</button><button class="btn" data-act="adminReload">Refresh</button></div>`);
-  return h;
-}
-document.addEventListener('input', ev => { if (ev.target.id === 'adSubject') ADMIN.subject = ev.target.value; if (ev.target.id === 'adBody') ADMIN.body = ev.target.value; });
-document.addEventListener('change', async ev => {
-  if (ev.target.dataset && ev.target.dataset.act === 'updatesToggle') {
-    const on = ev.target.checked;
-    try { await setUpdates(on); toast(on ? 'You’ll get update emails' : 'No more update emails'); } catch (e) { ev.target.checked = !on; toast('Couldn’t save that: ' + e.message); }
-  }
-});
-async function adminAction(act) {
-  const want = (ADMIN.list || []).filter(u => u.wants_updates && u.confirmed).map(u => u.email);
-  if (act === 'adminReload') { ADMIN.list = null; ADMIN.err = ''; render(); return; }
-  if (act === 'adminCopy') { try { await navigator.clipboard.writeText(want.join(', ')); toast(`Copied ${want.length} emails`); } catch (e) { toast('Couldn’t copy'); } return; }
-  if (act === 'adminCsv') {
-    const rows = [['email', 'signed_up', 'wants_updates', 'confirmed', 'last_sign_in']].concat((ADMIN.list || []).map(u => [u.email, u.signed_up, u.wants_updates, u.confirmed, u.last_sign_in || '']));
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n')], { type: 'text/csv' })); a.download = 'my-money-signups.csv'; a.click(); return;
-  }
-  if (act === 'adminMail') {
-    if (!ADMIN.subject.trim() || !ADMIN.body.trim()) { toast('Add a subject and a message'); return; }
-    const url = `mailto:?bcc=${encodeURIComponent(want.join(','))}&subject=${encodeURIComponent(ADMIN.subject)}&body=${encodeURIComponent(ADMIN.body)}`;
-    if (url.length > 1900) { try { await navigator.clipboard.writeText(want.join(', ')); } catch (e) { /* ignore */ } toast('That list is long for a mail link: emails copied, paste them into BCC'); location.href = `mailto:?subject=${encodeURIComponent(ADMIN.subject)}&body=${encodeURIComponent(ADMIN.body)}`; return; }
-    location.href = url;
-  }
+    <p class="hero-sub">Bills, cards and savings in one place. Sign in and it follows you to your phone and computer.</p></section>` + accountCard();
 }

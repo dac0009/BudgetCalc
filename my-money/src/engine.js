@@ -190,6 +190,8 @@ function upgradeAccounts(st) {
   const order = ACCOUNTS.map(([, n]) => n.toLowerCase()), rank = a => { const i = order.indexOf(String(a.name).toLowerCase()); return i < 0 ? 99 : i; };
   st.accounts.sort((a, b) => rank(a) - rank(b));
 }
+/** Every bucket (Ally's, or any account's), in your order. */
+const allBuckets = st => (st.accounts || []).flatMap(a => (a.buckets || []).map(b => ({ ...b, acct: a.name, acctId: a.id })));
 const hasBuckets = a => Array.isArray(a.buckets) && a.buckets.length > 0;
 /** An account with buckets is worth what its buckets add up to. */
 function syncBuckets(st) { for (const a of st.accounts || []) if (hasBuckets(a)) a.balance = r2(sum(a.buckets, b => num(b.balance))); }
@@ -494,7 +496,7 @@ function dailyTotals(st, today, days) {
   return out;
 }
 
-/* ---------- quick add: "23 chipotle", "200 costco half", "64 kroger sidney 30" ---------- */
+/* ---------- category guess for a purchase note: "chipotle" → Eating out ---------- */
 const CAT_WORDS = {
   groceries: ['kroger', 'costco', 'aldi', 'shoprite', 'acme', 'wegmans', 'walmart', 'target', 'trader', 'whole foods', 'lidl', 'stop & shop', 'stop and shop', 'grocer', 'groceries', 'food lion', 'publix', 'sams', "sam's", 'bj', "bj's"],
   eating: ['chipotle', 'mcdonald', 'wendy', 'taco', 'pizza', 'starbucks', 'dunkin', 'coffee', 'sub', 'jersey mike', 'chick', 'panera', 'restaurant', 'lunch', 'dinner', 'breakfast', 'bar', 'beer', 'drinks', 'doordash', 'uber eats', 'grubhub', 'diner', 'bagel', 'sushi', 'wings', 'burger', 'cava', 'sweetgreen'],
@@ -514,25 +516,6 @@ function guessCat(note, spends) {
   return null;
 }
 const titleCase = s => s.replace(/\b([a-z])/g, c => c.toUpperCase());
-/** Read a typed purchase. Returns null until there's an amount. */
-function parseQuick(text, spends, payer = 'sidney') {
-  let t = ' ' + String(text || '').toLowerCase().replace(/[,]/g, ' ') + ' ';
-  const who = escRe(String(payer || 'sidney').toLowerCase());
-  let back = null;
-  const bm = t.match(new RegExp(`\\b(?:${who}|back|she)\\s*(?:paid|owes|sent)?\\s*\\$?(\\d+(?:\\.\\d{1,2})?)`));
-  if (bm) { back = +bm[1]; t = t.replace(bm[0], ' '); }
-  const m = t.match(/\$?\s*(\d+(?:\.\d{1,2})?)/);
-  if (!m || !(+m[1] > 0)) return null;
-  const amount = +m[1]; t = t.replace(m[0], ' ');
-  let half = false;
-  if (/\b(half|split|50\/50|halfsies)\b/.test(t)) { half = true; t = t.replace(/\b(half|split|50\/50|halfsies)\b/g, ' '); }
-  if (back === null && new RegExp(`\\b${who}\\b`).test(t)) half = true;   // "costco sidney" = she covers half
-  t = t.replace(new RegExp(`\\b(${who}|with|for|on|at|from|paid|the|w)\\b`, 'g'), ' ');
-  let cat = null;
-  for (const [k, l] of Object.entries(SPEND_CATS)) { const re = new RegExp(`\\b(${escRe(k)}|${escRe(l.toLowerCase())})\\b`); if (re.test(t) && k !== 'other') { cat = k; break; } }
-  const note = titleCase(t.replace(/\s+/g, ' ').trim());
-  return { amount: r2(amount), back: r2(Math.min(amount, back !== null ? back : half ? amount / 2 : 0)), note, cat: cat || guessCat(note, spends) || 'other' };
-}
 /** Places you buy from most (last 60 days): one tap logs them again. */
 function regulars(spends, today, n = 6) {
   const by = new Map();
@@ -544,155 +527,8 @@ function regulars(spends, today, n = 6) {
   return [...by.values()].sort((a, b) => b.count - a.count || (b.last.at || 0) - (a.last.at || 0)).slice(0, n)
     .map(g => ({ note: g.last.note, amount: num(g.last.amount), cat: g.last.cat, back: num(g.last.back), count: g.count }));
 }
-/** This pay period, day by day: what you've spent so far against an even pace to payday. */
-function burnDown(st, today) {
-  const b = budget(st, today), p = b.period;
-  const start = b.partial < 1 ? st.started : p.start, end = addDays(p.next, -1), total = Math.max(0, b.available);
-  const n = daysBetween(start, end) + 1, days = [];
-  let cum = 0;
-  for (let i = 0; i < n; i++) {
-    const d = addDays(start, i);
-    if (d > today) break;
-    cum += sum(st.spends.filter(s => s.date === d), yourShare);
-    days.push({ date: d, spent: r2(cum), pace: r2(total * (i + 1) / n) });
-  }
-  const now = days[days.length - 1] || { spent: 0, pace: 0 };
-  return { start, end, total, n, days, ahead: r2(now.pace - now.spent) };
-}
 
-/* ---------- look ahead: an average month, your year, savings buckets, growth, and what to do next ---------- */
-const MO = 30.44;
-const mdy = d => ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+d.slice(5, 7) - 1] + ' ' + +d.slice(8, 10);
-/** An average month from what you really do: take-home, extra income (90-day average), bills, loans, investing, real spending. */
-function monthPicture(st, today) {
-  const b = budget(st, today), m = b.monthly, pace = spendingPace(st, today);
-  const extra = sum(extraBetween(st, addDays(today, -89), addDays(today, 1)), i => num(i.amount)) / 90 * MO;
-  const spending = pace.perDay * MO;
-  const out = m.bills + m.debt + m.invest + m.goals + spending;
-  return { income: m.income, extra, bills: m.bills, debt: m.debt, invest: m.invest + m.goals, spending, free: m.income + extra - out, pace, budget: b };
-}
-/** Your next 12 months, from the paycheck down: gross, taxes, pension, take-home, then where take-home goes. */
-function yearAhead(st, today) {
-  const mp = monthPicture(st, today), b = mp.budget, info = b.info, checks = b.checks;
-  const withGross = (info.recent && info.recent.length ? info.recent : info.list).filter(p => num(p.gross) > 0);
-  const pen = usualPension(st), taxUsual = sum((st.deductionTypes || []).filter(t => t.group === 'tax'), t => num(t.usual));
-  const grossCheck = withGross.length ? sum(withGross, p => num(p.gross)) / withGross.length : b.pay + pen + taxUsual;
-  const dedCheck = Math.max(0, grossCheck - b.pay), penCheck = Math.min(dedCheck, pen);
-  const y = v => r2(v * 12);
-  return { gross: r2(grossCheck * checks), taxes: r2((dedCheck - penCheck) * checks), pension: r2(penCheck * checks), takeHome: r2(b.pay * checks),
-    extra: y(mp.extra), bills: y(mp.bills), debt: y(mp.debt), invest: y(mp.invest), spending: y(mp.spending), save: y(mp.free), checks };
-}
-/** Every bucket (Ally's, or any account's), in your order, with what's left to its target. */
-const allBuckets = st => (st.accounts || []).flatMap(a => (a.buckets || []).map(b => ({ ...b, acct: a.name, acctId: a.id })));
-/**
- * When each bucket with a target gets there, putting `perMonth` toward savings. Buckets with a date go first (soonest first),
- * then the rest in your order; one gets the money until it's full, then the next. Dates past 50 years are null.
- */
-function bucketPlan(st, today, perMonth) {
-  const list = allBuckets(st).filter(b => num(b.target) > 0).map((b, k) => ({ b, k, target: num(b.target), saved: num(b.balance), due: validDate(b.date) ? b.date : null }));
-  const order = list.slice().sort((x, y) => (x.due || '9999') < (y.due || '9999') ? -1 : (x.due || '9999') > (y.due || '9999') ? 1 : x.k - y.k);
-  const left = order.map(x => Math.max(0, x.target - x.saved)), when = order.map((x, i) => left[i] <= 0 ? today : null);
-  const pm = Math.max(0, num(perMonth));
-  for (let m = 1; m <= 600 && pm > 0 && when.some(w => !w); m++) {
-    let pool = pm;
-    for (let i = 0; i < order.length && pool > 0; i++) if (!when[i]) { const put = Math.min(pool, left[i]); left[i] -= put; pool -= put; if (left[i] <= 0.005) when[i] = monthStart(today, m); }
-  }
-  return order.map((x, i) => {
-    const monthsTo = x.due ? Math.max(1, Math.round(daysBetween(today, x.due) / MO)) : null, need = Math.max(0, x.target - x.saved);
-    return { id: x.b.id, acctId: x.b.acctId, name: x.b.name, saved: x.saved, target: x.target, need, due: x.due, date: when[i],
-      done: need <= 0, onTrack: x.due ? !!when[i] && when[i] <= x.due : null, perMonthForDue: monthsTo ? r2(need / monthsTo) : null };
-  });
-}
-/**
- * Net worth month by month for `years`: you save `savePerMonth` (it grows with your raise), investments grow and get their contributions,
- * the pension gets each paycheck's amount (also growing with your raise), and loans are paid down. When a loan is paid off,
- * its payment goes to savings. Card balances are paid in full each month, so they stay where they are.
- */
-function growthPath(st, today, years = 10, { raise = 3, savePerMonth } = {}) {
-  const mp = monthPicture(st, today), w = worth(st), pen = pension(st), checks = mp.budget.checks;
-  const save0 = savePerMonth === undefined ? Math.max(0, mp.free) : num(savePerMonth);
-  let cash = num(w.cash);
-  const invs = (st.investments || []).filter(i => i.id !== PENSION_ID).map(i => ({ bal: num(i.balance), r: Math.pow(1 + growthOf(i) / 100, 1 / 12) - 1, c: num(i.contrib) > 0 && i.autoContrib !== false ? num(i.contrib) * (FREQ[i.freq || 'monthly']?.perYear || 12) / 12 : 0 }));
-  let penBal = pen.total;
-  const penMonth = usualPension(st) * checks / 12;
-  const ls = loans(st).filter(d => num(d.owed) > 0).map(d => ({ owed: num(d.owed), r: num(d.apr) / 1200, pay: monthlyOf({ amount: d.payment, freq: d.freq || 'monthly' }) }));
-  const cardsOwed = sum(cards(st), c => num(c.owed));
-  const pts = [], snap = m => { const inv = sum(invs, i => i.bal), debt = sum(ls, l => l.owed) + cardsOwed; pts.push({ date: m ? monthStart(today, m) : today, m, cash: r2(cash), invest: r2(inv), pension: r2(penBal), debt: r2(debt), net: r2(cash + inv + penBal - debt) }); };
-  snap(0);
-  for (let m = 1; m <= years * 12; m++) {
-    const g = Math.pow(1 + num(raise) / 100, Math.floor((m - 1) / 12));
-    let freed = 0;
-    for (const l of ls) { if (l.owed <= 0) { freed += l.pay; continue; } const i = l.owed * l.r, p = Math.min(l.pay, l.owed + i); l.owed = Math.max(0, l.owed + i - p); }
-    cash += save0 * g + freed;   // you keep saving the same share as your pay grows
-    for (const i of invs) i.bal = i.bal * (1 + i.r) + i.c;
-    penBal += penMonth * g;
-    snap(m);
-  }
-  return { pts, save0, raise: num(raise) };
-}
-/** Short, specific things to do next, worked out from your numbers. Each: { title, text, tone ('good' | 'warn' | 'info') }. */
-function recommendations(st, today, { savePerMonth, raise = 3 } = {}) {
-  const out = [], mp = monthPicture(st, today), b = mp.budget, w = worth(st);
-  const essentials = mp.bills + mp.debt + mp.spending, save = savePerMonth === undefined ? Math.max(0, mp.free) : num(savePerMonth);
-  if (isSetUp(st) && mp.free < 0) out.push({ tone: 'warn', title: `You're short ${money(-mp.free, 0)} a month`, text: `On average you spend more than you bring in. Your spending averages ${money(mp.spending, 0)} a month; cutting ${money(-mp.free / MO, 0)} a day closes the gap.` });
-  // pace this pay period
-  if (isSetUp(st) && b.period.daysLeft > 0) {
-    const bd = burnDown(st, today);
-    if (bd.ahead < -5) out.push({ tone: 'warn', title: `Spending is running ${money(-bd.ahead, 0)} high this pay period`, text: `Keep it to ${money(Math.max(0, b.left) / Math.max(1, b.period.daysLeft), 0)} a day until payday on ${mdy(b.period.next)} to finish the pay period even.` });
-    else if (bd.ahead > 25) out.push({ tone: 'good', title: `${money(bd.ahead, 0)} under pace this pay period`, text: 'If it holds through payday, that extra can go straight to a bucket.' });
-  }
-  // emergency cushion
-  if (essentials > 0) {
-    const months = num(w.cash) / essentials, target = Math.round(essentials * 3 / 100) * 100;
-    if (months < 3) out.push({ tone: months < 1 ? 'warn' : 'info', title: `Cushion: ${months.toFixed(1)} months of costs`, text: `Three months of bills, loans and spending is about ${money(target, 0)}; you have ${money(w.cash, 0)} in cash.${save > 0 ? ` At ${money(save, 0)} a month you'd get there in about ${Math.max(1, Math.ceil((target - w.cash) / save))} month${Math.ceil((target - w.cash) / save) > 1 ? 's' : ''}.` : ''}` });
-    else out.push({ tone: 'good', title: `Cushion: ${months.toFixed(1)} months of costs`, text: 'More than three months covered. Extra cash can go to goals or investing.' });
-  }
-  // a loan: what an extra $50 a month does
-  const ls = loans(st).filter(d => num(d.owed) > 0 && num(d.payment) > 0).sort((x, y) => num(y.apr) - num(x.apr));
-  if (ls.length) {
-    const d = ls[0], pay = monthlyOf({ amount: d.payment, freq: d.freq || 'monthly' }), base = payoff(d.owed, d.apr, pay), more = payoff(d.owed, d.apr, pay + 50);
-    if (isFinite(base.months) && base.months - more.months >= 1) out.push({ tone: 'info', title: `+$50 a month on ${d.name}`, text: `Paid off ${base.months - more.months} months sooner${base.interest - more.interest >= 1 ? `, saving about ${money(base.interest - more.interest, 0)} in interest` : ''} (${num(d.apr)}% rate).` });
-  }
-  // a raise
-  if (mp.income > 0) out.push({ tone: 'info', title: `A ${num(raise)}% raise ≈ +${money(mp.income * num(raise) / 100, 0)} a month`, text: `Take-home goes from ${money(mp.income, 0)} to about ${money(mp.income * (1 + num(raise) / 100), 0)} a month. Saving all of it adds ${money(mp.income * num(raise) / 100 * 12, 0)} a year.` });
-  // investing a little
-  if (mp.free > 50) {
-    const amt = Math.max(25, Math.round(mp.free * 0.2 / 25) * 25), r = Math.pow(1.07, 1 / 12) - 1;
-    let v = 0; for (let m = 0; m < 120; m++) v = v * (1 + r) + amt;
-    out.push({ tone: 'info', title: `${money(amt, 0)} a month invested`, text: `At about 7% a year that's roughly ${money(v, 0)} in 10 years (${money(amt * 120, 0)} put in).` });
-  }
-  return out;
-}
-
-/* ---------- goals ---------- */
-function goalStatus(g, today, pay) {
-  const target = num(g.target), saved = num(g.saved), per = num(g.perCheck);
-  const remaining = Math.max(0, target - saved);
-  const due = validDate(g.date) ? g.date : null;
-  const checksLeft = due ? paydays(pay, addDays(today, 1), addDays(due, 1)).length : null;
-  const needed = remaining <= 0 || !due ? 0 : checksLeft > 0 ? remaining / checksLeft : remaining;
-  let eta = null;
-  if (remaining <= 0) eta = today;
-  else if (per > 0 && validDate(pay.anchor)) { const n = Math.ceil(remaining / per - 1e-9); eta = paydays(pay, addDays(today, 1), addDays(today, n * 32 + 32))[n - 1] || null; }
-  return {
-    remaining, per, due, checksLeft, needed, eta,
-    pct: target > 0 ? Math.min(100, saved / target * 100) : 0,
-    done: target > 0 && remaining <= 0,
-    onTrack: remaining <= 0 || (!!eta && (!due || eta <= due)),
-  };
-}
-
-/* ---------- goals: categories, and a realistic plan from your real numbers ---------- */
-const GOAL_CATS = {
-  vacation:  { label: 'Vacation',            target: 3000 },
-  home:      { label: 'Home down payment',   target: 30000 },
-  ring:      { label: 'Wedding ring',        target: 6000 },
-  wedding:   { label: 'Wedding',             target: 30000 },
-  computer:  { label: 'Computer',            target: 2000 },
-  car:       { label: 'Car',                 target: 10000 },
-  emergency: { label: 'Emergency fund',      target: 0 },   // worked out: 3 months of bills + spending
-  custom:    { label: 'Custom',              target: 1000 },
-};
+/* ---------- spending pace and money left after bills ---------- */
 /**
  * What you really spend per day, from purchases logged over the last 90 days
  * (or since you started, if that's shorter, and at least 14 days so one big day doesn't skew it).
@@ -715,46 +551,6 @@ function goalMoney(st, today) {
   const share = isFinite(parseFloat(st.goalShare)) ? Math.min(1, Math.max(0, parseFloat(st.goalShare))) : 0.75;
   return { leftover, share, toGoals: Math.max(0, leftover) * share, spendPerCheck: pace.perDay * days, extraPerCheck: extra, pace, budget: b };
 }
-/** A goal's saved amount: the Ally bucket it follows, if it's linked to one; else what you entered. */
-function goalSaved(st, g) {
-  if (g.bucket) { const [aid, bid] = String(g.bucket).split('/'), a = (st.accounts || []).find(x => x.id === aid), bk = a && (a.buckets || []).find(x => x.id === bid); if (bk) return num(bk.balance); }
-  return num(g.saved);
-}
-/** An emergency fund: three months of bills, loan payments and your real spending. */
-function emergencyTarget(st, today) {
-  const m = goalMoney(st, today), b = m.budget, perMonth = b.monthly.bills + b.monthly.debt + m.pace.perDay * 30.44;
-  return Math.max(1000, Math.round(perMonth * 3 / 100) * 100);
-}
-/**
- * Plan every goal paycheck by paycheck. Goals with a fixed amount get it each paycheck (already out of your budget).
- * The rest share what goes to goals in your order: the first gets it until it's done, then the next.
- * Returns, per goal: saved, remaining, its date (or null if not within 30 years), what a target date would need, and status.
- */
-function planGoals(st, today) {
-  const info = payInfo(st), m = goalMoney(st, today);
-  const goals = (st.goals || []).map(g => ({ g, target: num(g.target), saved: goalSaved(st, g), fixed: num(g.perCheck), due: validDate(g.date) ? g.date : null }));
-  const left = goals.map(x => Math.max(0, x.target - x.saved)), eta = goals.map((x, k) => left[k] <= 0 && x.target > 0 ? today : null);
-  const got = goals.map(() => 0);
-  if (isSetUp(st)) {
-    const days = paydays(info, addDays(today, 1), addDays(today, 366 * 30));
-    for (const d of days) {
-      let pool = m.toGoals;
-      goals.forEach((x, k) => { if (left[k] > 0 && x.fixed > 0) { const a = Math.min(left[k], x.fixed); left[k] -= a; if (d <= (x.due || d)) got[k] += a; if (left[k] <= 1e-6) eta[k] = d; } });
-      goals.forEach((x, k) => { if (pool > 0 && left[k] > 0 && !(x.fixed > 0)) { const a = Math.min(left[k], pool); left[k] -= a; pool -= a; if (left[k] <= 1e-6) eta[k] = d; } });
-      if (left.every((l, k) => l <= 1e-6 || eta[k])) break;
-    }
-  }
-  return { money: m, goals: goals.map((x, k) => {
-    const remaining = Math.max(0, x.target - x.saved);
-    const checksLeft = x.due ? paydays(info, addDays(today, 1), addDays(x.due, 1)).length : null;
-    const needed = x.due && remaining > 0 ? (checksLeft > 0 ? remaining / checksLeft : remaining) : 0;
-    const done = x.target > 0 && remaining <= 0;
-    const status = done ? 'done' : !eta[k] ? 'never' : x.due ? (eta[k] <= x.due ? 'ontrack' : 'late') : 'planned';
-    return { id: x.g.id, goal: x.g, target: x.target, saved: x.saved, remaining, eta: eta[k], due: x.due, checksLeft, needed, fixed: x.fixed,
-      pct: x.target > 0 ? Math.min(100, x.saved / x.target * 100) : 0, done, status, realistic: !x.due || needed <= m.toGoals + x.fixed + 0.005 };
-  }) };
-}
-
 /* ---------- investments: contributions on schedule, and where they're headed ---------- */
 /**
  * Add each scheduled contribution since the last one counted, through today (like the pension adds each paycheck).
@@ -1048,4 +844,4 @@ function mergeStates(base, loc, rem, localWins) {
 
 function money(n, dp) { const neg = n < 0; const v = Math.abs(n); const s = v.toLocaleString('en-US', { minimumFractionDigits: dp ?? (v % 1 && v < 10000 ? 2 : 0), maximumFractionDigits: dp ?? (v < 10000 ? 2 : 0) }); return (neg ? '−$' : '$') + s; }
 
-if (typeof module !== 'undefined') module.exports = { billEstimate, billActual, billPaid, setBillActual, billNeeds, ALERT_DEFAULTS, ALERT_DUE, alertPrefs, alertsNow, starterAccounts, monthPicture, yearAhead, allBuckets, bucketPlan, growthPath, recommendations, CHECKING_ID, OTHER_VIA, spendPlaces, defaultVia, applySpend, updateSpend, cardPurchases, INVESTMENTS, defaultInvestments, ensureInvestments, setBalance, GOAL_CATS, spendingPace, goalMoney, goalSaved, emergencyTarget, planGoals, applyContributions, growthOf, projectInvestments, invSeries, ACCOUNTS, defaultAccounts, upgradeAccounts, hasBuckets, syncBuckets, payPlaces, defaultPayFrom, addToBalance, payCard, recordBalance, investHistory, foldPaidBack, extraBetween, collapseDeductions, TAX_ID, PEN_ID, LEGACY_DEDUCTIONS, parseQuick, guessCat, regulars, burnDown, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, goalStatus, payoff, debtPayoff, debtSummary, worth, money };
+if (typeof module !== 'undefined') module.exports = { billEstimate, billActual, billPaid, setBillActual, billNeeds, ALERT_DEFAULTS, ALERT_DUE, alertPrefs, alertsNow, starterAccounts, allBuckets, CHECKING_ID, OTHER_VIA, spendPlaces, defaultVia, applySpend, updateSpend, cardPurchases, INVESTMENTS, defaultInvestments, ensureInvestments, setBalance, spendingPace, goalMoney, applyContributions, growthOf, projectInvestments, invSeries, ACCOUNTS, defaultAccounts, upgradeAccounts, hasBuckets, syncBuckets, payPlaces, defaultPayFrom, addToBalance, payCard, recordBalance, investHistory, foldPaidBack, extraBetween, collapseDeductions, TAX_ID, PEN_ID, LEGACY_DEDUCTIONS, guessCat, regulars, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, payoff, debtPayoff, debtSummary, worth, money };

@@ -40,20 +40,17 @@ function toast(t, undo) {
 const svg = (d, w = 1.8) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const IC = {
   settings: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>', 1.6),
-  overview: svg('<path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/>'),
   today: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>'),
   pay: svg('<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v5M18 9.5v5"/>'),
-  admin: svg('<circle cx="12" cy="8" r="3.5"/><path d="M4.5 20c1.2-3.6 4-5.5 7.5-5.5s6.3 1.9 7.5 5.5"/><path d="M17.5 3.5l1 1.8 2 .3-1.5 1.4.4 2-1.9-1-1.9 1 .4-2-1.5-1.4 2-.3z"/>'),
   bills: svg('<rect x="3" y="4.5" width="18" height="16.5" rx="2.5"/><path d="M8 2.5v4M16 2.5v4M3 10h18M8 14.5h2M14 14.5h2M8 17.5h2"/>'),
-  ahead: svg('<path d="M3 17.5l5.5-5.5 4 4L21 7.5"/><path d="M15 7.5h6v6"/>'),
   stash: svg('<path d="M2.5 20 9 9.5l4 6 3-4.5 5.5 9z"/><circle cx="17.5" cy="5" r="2"/>'),
   plus: svg('<path d="M12 5v14M5 12h14"/>', 2.6),
   back: svg('<path d="M15 5l-7 7 7 7"/>', 2.2),
 };
 /* ---------- screens ---------- */
-const NAV = { today: 'Today', overview: 'Overview', ahead: 'Ahead', pay: 'Income', bills: 'Bills', stash: 'Stash', settings: 'Settings' };
-const ALIAS = { spending: 'today', income: 'pay', calendar: 'bills', debt: 'bills', invest: 'stash', accounts: 'stash', goals: 'overview' };
-const VIEWS = { today: vToday, overview: vOverview, ahead: vAhead, pay: vPay, bills: vBills, stash: vStash, settings: vSettings };
+const NAV = { today: 'Today', bills: 'Bills', pay: 'Income', stash: 'Stash', settings: 'Settings' };
+const ALIAS = { spending: 'today', income: 'pay', calendar: 'bills', debt: 'bills', invest: 'stash', accounts: 'stash', goals: 'stash', overview: 'stash', ahead: 'today', admin: 'settings' };
+const VIEWS = { today: vToday, pay: vPay, bills: vBills, stash: vStash, settings: vSettings };
 const TYPE_LABEL = { pay: 'Payday', extra: 'Extra income', bill: 'Bill', debt: 'Loan', card: 'Card due', invest: 'Investing', goal: 'To goals' };
 let AFTER = [];
 function render() {
@@ -61,15 +58,13 @@ function render() {
   const gate = typeof syncReady === 'function' && syncReady() && !signedIn();
   document.body.classList.toggle('gated', gate);
   if (gate) { $('#bnav').innerHTML = ''; $('#fab').innerHTML = ''; $('#top').innerHTML = ''; $('#view').innerHTML = vGate(); return; }
-  const admin = typeof Sync !== 'undefined' && Sync.admin;
-  if (admin) { NAV.admin = 'Admin'; VIEWS.admin = vAdmin; } else { delete NAV.admin; delete VIEWS.admin; }
   if (applyContributions(S, T)) persist();
   if (ALIAS[S.view]) S.view = ALIAS[S.view];
   if (!VIEWS[S.view]) S.view = 'today';
   const tab = k => `<button data-act="nav" data-v="${k}" ${S.view === k ? 'aria-current="page"' : ''}>${IC[k]}<span>${NAV[k]}</span></button>`;
   $('#bnav').innerHTML = `<div class="side-brand">${WORDMARK}</div>` + Object.keys(NAV).map(tab).join('');
-  $('#fab').innerHTML = S.view === 'settings' || S.view === 'admin' ? '' : `<button class="fab" data-act="add" aria-label="Add a purchase or income">${IC.plus}</button>`;
-  $('#top').innerHTML = `<div class="top-row">${WORDMARK}<p class="date">${fmt(T, { weekday: 'long', month: 'long', day: 'numeric' })}</p></div><h1>${S.view === 'ahead' ? 'Look ahead' : NAV[S.view]}</h1>`;
+  $('#fab').innerHTML = S.view === 'settings' ? '' : `<button class="fab" data-act="add" aria-label="Add a purchase or income">${IC.plus}</button>`;
+  $('#top').innerHTML = `<div class="top-row">${WORDMARK}<p class="date">${fmt(T, { weekday: 'long', month: 'long', day: 'numeric' })}</p></div><h1>${NAV[S.view]}</h1>`;
   AFTER = [];
   $('#view').innerHTML = VIEWS[S.view]();
   if (WIDE.matches) columns($('#view'));
@@ -146,44 +141,8 @@ const gridLines = (W, lo, hi, y, n = 3) => niceTicks(lo, hi, n).map(v => `<line 
 const gridLabels = (lo, hi, y, n = 3) => niceTicks(lo, hi, n).filter(v => y(v) < y(lo) - 12).map(v => `<text x="2" y="${(y(v) - 4).toFixed(1)}" class="lbl gl halo">${Mk(v)}</text>`).join('');
 const widthOf = box => Math.max(240, Math.round(box.clientWidth || 320));
 
-/** Money left this pay period: gold = what's actually left each day, dashed = an even pace down to $0 on payday. */
-function drawTrail(box, bd) {
-  if (!box) return;
-  const W = widthOf(box), H = 112, Tp = 10, B = 18, n = bd.n;
-  const left = [bd.total, ...bd.days.map(d => bd.total - d.spent)];
-  const lo = Math.min(0, ...left), hi = Math.max(bd.total, ...left, 1);
-  const x = k => (W - 2) * k / Math.max(1, n) + 1, y = v => Tp + (H - Tp - B) * (hi - v) / (hi - lo || 1);
-  const pts = left.map((v, k) => `${x(k).toFixed(1)},${y(v).toFixed(1)}`), last = left.length - 1, over = left[last] < 0;
-  box.innerHTML = svgEl(W, H, `<defs><linearGradient id="tg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="g0"/><stop offset="1" class="g1"/></linearGradient></defs>
-    <line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" class="axis"/>
-    <line x1="${x(0)}" y1="${y(bd.total)}" x2="${x(n)}" y2="${y(0)}" class="pace"/>
-    <path d="M${x(0)},${y(Math.max(0, lo))} L${pts.join(' L')} L${x(last)},${y(Math.max(0, lo))}Z" fill="url(#tg)" class="area${over ? ' over' : ''}"/>
-    <polyline points="${pts.join(' ')}" class="line${over ? ' over' : ''}"/>
-    <circle cx="${x(last)}" cy="${y(left[last])}" r="4.5" class="now${over ? ' over' : ''}"/>
-    <text x="1" y="${H - 3}" class="lbl">${shortDate(bd.start)}</text><text x="${W - 1}" y="${H - 3}" text-anchor="end" class="lbl">Payday ${shortDate(addDays(bd.end, 1))}</text>
-    <line class="cross" y1="${Tp - 4}" y2="${y(lo)}" style="display:none"/><circle class="mark" r="4" style="display:none"/>`);
-  scrub(box, left.map((_, k) => x(k)), k => ({ y: y(left[k]), html: k === 0 ? `<b>${M(bd.total)}</b> to spend this pay period` : `<b>${M(left[k])}</b> left after ${shortDate(bd.days[k - 1].date)}<br><span class="muted">Even pace ${M(bd.total - bd.days[k - 1].pace)}</span>` }), W);
-}
 /** Bars with an optional reference line (your average paycheck). The newest bar is solid, older ones softer;
  *  labels thin out to fit, and the line's value sits at its right end. */
-function drawBars(box, bars, ref, refLabel) {
-  if (!box) return;
-  const W = widthOf(box), H = 140, B = 20, Tp = 16, n = Math.max(1, bars.length), gap = 2 + Math.min(6, Math.round(W / n * .18));
-  const vals = bars.map(b => b.value), max = Math.max(ref ? ref * 1.15 : 0, ...vals, 1), bw = (W - gap * (n - 1)) / n;
-  const lo = 0;                                                     // bars always start at $0 so their heights compare honestly
-  const y = v => Tp + (H - Tp - B) * (1 - (v - lo) / (max - lo || 1)), cx = i => i * (bw + gap) + bw / 2;
-  const every = Math.max(1, Math.ceil(36 / (bw + gap)));            // room for ~36px per label
-  const show = i => (n - 1 - i) % every === 0;                      // count back from the newest so it always gets a label
-  box.innerHTML = svgEl(W, H, bars.map((b, i) => {
-    const x = i * (bw + gap), top = y(Math.max(lo, b.value)), h = Math.max(2, y(lo) - top), r = Math.min(4, bw / 2, h);
-    const last = i === n - 1;
-    return `<g data-i="${i}"><rect x="${x}" y="${Tp}" width="${bw}" height="${H - Tp - B}" class="hit"/>
-      <path d="M${x},${y(lo)} V${y(lo) - h + r} Q${x},${y(lo) - h} ${x + r},${y(lo) - h} H${x + bw - r} Q${x + bw},${y(lo) - h} ${x + bw},${y(lo) - h + r} V${y(lo)}Z" class="bar ${b.cls || ''}${last ? ' latest' : ''}"/>
-      ${show(i) ? `<text x="${cx(i)}" y="${H - 4}" text-anchor="${last && cx(i) > W - 20 ? 'end' : 'middle'}" class="lbl${last ? ' strong' : ''}">${b.label}</text>` : ''}</g>`;
-  }).join('') + `<line x1="0" x2="${W}" y1="${y(lo)}" y2="${y(lo)}" class="axis"/>`
-    + (ref ? `<line x1="0" x2="${W}" y1="${y(ref)}" y2="${y(ref)}" class="refline"/><text x="${W}" y="${y(ref) - 5}" text-anchor="end" class="lbl ref-lbl"><tspan class="halo">${refLabel}</tspan></text>` : ''));
-  scrub(box, bars.map((_, i) => cx(i)), i => ({ html: bars[i].tip }), W);
-}
 /** Paychecks as pins on a ledger: a stem up from $0 for each, the newest inked in, the average drawn in red pencil. */
 function drawStems(box, bars, ref, refLabel) {
   if (!box) return;
@@ -473,7 +432,7 @@ function vPay() {
     <p class="ck-words">${info.amount ? checkWords(info.amount) : 'Add two paychecks'}<i></i><span>Dollars</span></p>
     <div class="ck-foot"><span class="ck-memo"><small>Memo</small>${info.freq ? freqWord(info.freq) : 'pay schedule unknown'}${next ? ` · next ${dayName(next)}` : ''}</span><span class="ck-sig">Cash<i>Out</i></span></div>
     <p class="micr">⑆ LOW ${info.used ? M0(info.min) : '—'} ⑆ HIGH ${info.used ? M0(info.max) : '—'} ⑈ ${perYear ? M0(info.amount * perYear / 12) : '—'} A MONTH</p></section>`;
-  h += vExtra();
+  h += averageMonth() + vExtra();
   const recent = info.list.slice(-12);
   h += card('Paychecks', `<div class="chart" id="payChart"></div><p class="chart-note">Last ${plural(recent.length, 'paycheck')}, each a stub on the line. The red pencil line is your average, ${M0(info.amount)}. Tap one for details.</p>`);
   AFTER.push(() => drawStems($('#payChart'), recent.map(p => ({ value: +p.amount, label: fmt(p.date, { month: 'numeric', day: 'numeric' }), cls: 'pay',
@@ -597,7 +556,7 @@ function vStash() {
   const places = [...S.accounts.map(a => ({ l: a.name, v: +a.balance || 0, s: CASH_KINDS[a.kind] || 'Cash' })),
     ...invs.map(i => ({ l: i.name, v: +i.balance || 0, s: INVEST_KINDS[i.kind] || 'Investment' })),
     { l: 'Pension', v: pn.total, s: 'From your paychecks' }].map((x, k) => ({ ...x, k }));
-  let h = card('All your money', `<div class="pie-wrap"><div class="chart pie" id="pie"></div><div class="pie-key" id="pieKey"></div></div>`, '', 'pie-card');
+  let h = worthHero() + card('All your money', `<div class="pie-wrap"><div class="chart pie" id="pie"></div><div class="pie-key" id="pieKey"></div></div>`, '', 'pie-card');
   AFTER.push(() => drawPie($('#pie'), $('#pieKey'), places));
   const ppts = [...(pn.before ? [{ date: addDays(pn.points[0]?.date || T, -14), v: pn.before, tip: `<b>${M(pn.before)}</b> before your first logged check` }] : []),
     ...pn.points.map(p => ({ date: p.date, v: p.total, tip: `<b>${M(p.total)}</b> after ${shortDate(p.date)}<br><span class="muted">+${M(p.amount)} ${p.itemized ? 'from the paystub' : 'usual amount'}</span>` }))];
@@ -658,178 +617,55 @@ function investCards() {
   return h;
 }
 
-/* ---------- Look ahead: what's free each month, when your buckets fill, your year, and where it's all headed ---------- */
-const aheadSave = mp => S.aheadSave !== undefined && isFinite(+S.aheadSave) ? Math.max(0, +S.aheadSave) : Math.max(0, Math.round(mp.free / 25) * 25);
-const aheadRaise = () => S.aheadRaise !== undefined && isFinite(+S.aheadRaise) ? +S.aheadRaise : 3;
-const aheadYears = () => [1, 5, 10].includes(+S.aheadYears) ? +S.aheadYears : 5;
-const my = d => fmt(d, { month: 'short', year: 'numeric' });
-function vAhead() {
-  if (!isSetUp(S)) return card('Look ahead', '<p class="hint">Add a paycheck on Income first. Look ahead works from your real pay, bills and spending.</p>');
-  const mp = monthPicture(S, T), save = aheadSave(mp), max = Math.max(1000, Math.ceil(Math.max(mp.free, save) * 1.5 / 100) * 100);
-  const parts = [{ l: 'Bills', v: mp.bills, c: 'var(--t-bill)' }, { l: 'Loans', v: mp.debt, c: 'var(--t-debt)' }, { l: 'Investing', v: mp.invest, c: 'var(--t-invest)' }, { l: 'Spending', v: mp.spending, c: 'var(--c-fun)' }, { l: 'Free', v: Math.max(0, mp.free), c: 'var(--hero-num)' }];
-  let h = `<section class="hero"><p class="eyebrow">Free each month</p><p class="hero-num${mp.free < 0 ? ' neg' : ''}">${M0(mp.free)}</p>
-    <p class="hero-sub">${M0(mp.income + mp.extra)} coming in${mp.extra > 0.5 ? ` (with ${M0(mp.extra)} extra)` : ''}, after bills, loans, investing and your real spending</p>
-    ${share(parts, 'hero-share')}
-    <div class="ah-legend">${parts.map(x => `<span><i class="dot" style="--c:${x.c}"></i>${x.l} <b>${M0(x.v)}</b></span>`).join('')}</div>
-    ${mp.pace.logged ? '' : '<p class="hero-note">Spending is $0 until you log purchases, so this is high for now.</p>'}</section>`;
-  // the one slider that moves everything below it
-  h += `<section class="card ah-save"><div class="head"><h2>Saving each month</h2><span class="tag" id="ah-save-tag">${save > mp.free + 0.5 ? 'more than is free' : `${mp.free > 0 ? Math.round(save / mp.free * 100) : 0}% of what's free`}</span></div>
-    <p class="big-num" id="ah-save-v">${M0(save)}</p>
-    <input type="range" class="slider" data-slide="aheadSave" min="0" max="${max}" step="25" value="${save}" aria-label="Saving each month">
-    <div class="slider-ends"><span>$0</span><span>${M0(max)}</span></div>
-    <p class="hint">Drag it and every date below moves. It starts at what's free each month.</p></section>`;
-  h += `<div id="ah-goals">${aheadGoals(mp, save)}</div>`;
-  h += aheadYear();
-  h += `<div id="ah-growth">${aheadGrowth(save)}</div>`;
-  h += `<div id="ah-recs">${aheadRecs(save)}</div>`;
-  return h;
-}
-function aheadGoals(mp, save) {
-  const ally = S.accounts.find(a => Array.isArray(a.buckets)) || S.accounts.find(a => a.id === 'acct-ally');
-  const plan = bucketPlan(S, T, save), open = plan.filter(x => !x.done), done = plan.filter(x => x.done);
-  const others = allBuckets(S).filter(b => !(+b.target > 0));
-  const last = open.reduce((m, x) => x.date && x.date > m ? x.date : m, addDays(T, 180)), span = Math.max(1, daysBetween(T, last));
-  const pos = d => Math.max(0, Math.min(100, daysBetween(T, d) / span * 100));
-  const rows = open.map(x => {
-    const late = x.due && !x.onTrack, pct = Math.min(100, x.saved / x.target * 100);
-    const sub = x.date ? `${M0(x.saved)} of ${M0(x.target)} · ${x.due ? (x.onTrack ? `on track for ${my(x.due)}` : `wanted by ${my(x.due)}: needs ${M0(x.perMonthForDue)}/mo`) : `${M0(x.need)} to go`}`
-      : `${M0(x.saved)} of ${M0(x.target)} · ${save > 0 ? 'more than 50 years at this rate' : 'set an amount above'}`;
-    return `<button class="ah-goal" data-act="bucket" data-id="${x.acctId}" data-b="${x.id}">
-      <span class="ah-goal-top"><b>${esc(x.name)}</b><span class="${late ? 'neg' : 'good'}">${x.date ? my(x.date) : 'Not yet'}</span></span>
-      <span class="ah-track"><i class="fill" style="width:${pct}%"></i>${x.date ? `<i class="eta${late ? ' late' : ''}" style="left:${pos(x.date)}%"></i>` : ''}${x.due ? `<i class="due" style="left:${pos(x.due)}%"></i>` : ''}</span>
-      <span class="row-s">${sub}</span></button>`;
-  }).join('');
-  const body = (rows ? `<div class="ah-axis"><span>Now</span><span>${my(last)}</span></div>${rows}` : `<p class="hint">Give a savings bucket a target (and a date if you want one) and it shows up here with the month you'll reach it.</p>`)
-    + (done.length ? `<p class="hint">Reached: ${done.map(x => esc(x.name)).join(', ')}.</p>` : '')
-    + (others.length ? `<p class="hint">No target yet: ${others.map(b => `<button class="link" data-act="bucket" data-id="${b.acctId}" data-b="${b.id}">${esc(b.name)}</button>`).join(', ')}.</p>` : '')
-    + (open.length ? `<p class="hint">Buckets with a date go first, then the rest in your order. Each gets the full amount until it's full.</p>` : '');
-  return card('Savings goals', body, ally ? addBtn(`addBucketAhead`, 'Goal') : '');
-}
-function aheadYear() {
-  const y = yearAhead(S, T), out = [{ l: 'Taxes', v: y.taxes, c: 'var(--c-other)' }, { l: 'Pension & investing', v: y.pension + y.invest, c: 'var(--t-invest)' }, { l: 'Bills', v: y.bills, c: 'var(--t-bill)' }, { l: 'Loans', v: y.debt, c: 'var(--t-debt)' }, { l: 'Spending', v: y.spending, c: 'var(--c-fun)' }, { l: 'Left to save', v: Math.max(0, y.save), c: 'var(--good)' }];
-  const line = (l, v, sub = '', cls = '') => `<div class="row static led ${cls}"><span class="row-main"><span class="row-t">${l}</span>${sub ? `<span class="row-s">${sub}</span>` : ''}</span><i class="lead"></i><span class="row-r"><b>${v}</b></span></div>`;
-  return card('Your next 12 months', `<p class="big-line"><b>${M0(y.gross)}</b> <span class="muted">earned before taxes · ${Math.round(y.checks)} paychecks</span></p>
-    ${share(out)}<div class="ah-legend in-card">${out.filter(x => x.v > 0).map(x => `<span><i class="dot" style="--c:${x.c}"></i>${x.l}</span>`).join('')}</div>
-    ${line('Earned', M0(y.gross))}${line('Taxes', '−' + M0(y.taxes))}${line('Pension', '−' + M0(y.pension), 'yours, it builds on Stash')}
-    ${line('Take-home', M0(y.takeHome), '', 'total-row')}${y.extra > 0.5 ? line('Extra income', '+' + M0(y.extra), 'at your 90-day average') : ''}
-    ${line('Bills', '−' + M0(y.bills))}${line('Loan payments', '−' + M0(y.debt))}${y.invest > 0.5 ? line('Investing from checking', '−' + M0(y.invest)) : ''}${line('Spending', '−' + M0(y.spending), 'at your real average')}
-    ${line('Left for the year', `<span class="${y.save < 0 ? 'neg' : 'good'}">${M0(y.save)}</span>`, '', 'total-row')}`);
-}
-function aheadGrowth(save) {
-  const yrs = aheadYears(), raise = aheadRaise();
-  return card('Where it\'s headed', `<div class="seg ah-yrs">${[1, 5, 10].map(n => `<button data-act="aheadYears" data-v="${n}" aria-pressed="${n === yrs}">${n} year${n > 1 ? 's' : ''}</button>`).join('')}</div>
-    <div id="ah-gbody">${aheadGrowthBody(save)}</div>
-    <label class="field ah-raise"><span>Raise each year <b id="ah-raise-v">${raise}%</b></span><input type="range" class="slider" data-slide="aheadRaise" min="0" max="10" step="0.5" value="${raise}" aria-label="Raise each year"></label>`);
-}
-function aheadGrowthBody(save) {
-  const yrs = aheadYears(), raise = aheadRaise(), g = growthPath(S, T, yrs, { raise, savePerMonth: save }), end = g.pts[g.pts.length - 1], now = g.pts[0];
-  const step = yrs === 1 ? 1 : yrs === 5 ? 3 : 6, cardsOwed = sum(cards(S), c => +c.owed || 0);
-  const pts = g.pts.filter(p => p.m % step === 0 || p === end).map(p => ({ date: p.date, v: p.net, tip: `<b>${M0(p.net)}</b> ${my(p.date)}<br><span class="muted">cash ${M0(p.cash)} · invested ${M0(p.invest + p.pension)} · owe ${M0(p.debt)}</span>` }));
-  AFTER.push(() => drawArea($('#ah-chart'), pts, { cls: 'inv', dateLbl: d => d === T ? 'Today' : my(d) }));
-  const debtFree = now.debt > cardsOwed + 0.5 ? g.pts.find(p => p.m > 0 && p.debt <= cardsOwed + 0.5) : null;
-  return `<p class="big-line"><b>${M0(end.net)}</b> <span class="muted">net worth by ${my(end.date)} · now ${M0(now.net)}</span></p>
-    <div class="chart" id="ah-chart"></div>
-    <div class="inv-parts"><span><small>Cash saved</small><b>${M0(end.cash)}</b></span><span><small>Investments</small><b>${M0(end.invest)}</b></span><span><small>Pension</small><b>${M0(end.pension)}</b></span><span><small>Still owed</small><b>${M0(end.debt)}</b></span></div>
-    <p class="hint">Saving ${M0(save)} a month, growing with each raise. Investments grow at their own rate, the pension gets each paycheck's amount, and loans are paid down.${debtFree ? ` Loans are paid off around ${my(debtFree.date)}, and those payments go to savings after that.` : ''} Costs stay at today's level, so treat this as a rough guide.</p>`;
-}
-function aheadRecs(save) {
-  const recs = recommendations(S, T, { savePerMonth: save, raise: aheadRaise() });
-  return recs.length ? card('What to do next', `<div class="recs">${recs.map(r => `<div class="rec ${r.tone}"><b>${esc(r.title)}</b><p>${esc(r.text)}</p></div>`).join('')}</div>`) : '';
-}
-/** Dragging a slider on Look ahead redraws just the parts it changes. */
-document.addEventListener('input', ev => {
-  const el = ev.target.closest('[data-slide]'); if (!el) return;
-  S[el.dataset.slide] = +el.value;
-  const mp = monthPicture(S, T), save = aheadSave(mp);
-  if (el.dataset.slide === 'aheadSave') {
-    $('#ah-save-v').textContent = M0(save);
-    $('#ah-save-tag').textContent = save > mp.free + 0.5 ? 'more than is free' : `${mp.free > 0 ? Math.round(save / mp.free * 100) : 0}% of what's free`;
-    $('#ah-goals').innerHTML = aheadGoals(mp, save);
-  } else $('#ah-raise-v').textContent = el.value + '%';
-  AFTER = [];
-  $('#ah-gbody').innerHTML = aheadGrowthBody(save);
-  $('#ah-recs').innerHTML = aheadRecs(save);
-  AFTER.forEach(f => f());
-});
-document.addEventListener('change', ev => { if (ev.target.closest('[data-slide]')) persist(false); });
 
-/* ---------- Overview: everything you have and owe, and a month at a glance ---------- */
+/* ---------- shared bits: a proportion bar, the net-worth hero (Stash) and an average month (Income) ---------- */
 const share = (parts, cls = '') => `<div class="share ${cls}">${parts.filter(p => p.v > 0).map(p => `<span style="flex-grow:${p.v};--c:${p.c}" title="${esc(p.l)} ${M0(p.v)}"></span>`).join('')}</div>`;
-/** Two fixed hues, by what the money is: cash (blue) and invested (green, the pension included). Loans and cards match the calendar. */
-const GROUP_C = { cash: 'var(--c-home)', invest: 'var(--t-invest)', card: 'var(--t-card)', loan: 'var(--t-debt)' };
-const groupLegend = gs => `<div class="share-legend">${gs.filter(g => g.v > 0).map(g => `<span><i class="dot" style="--c:${g.c}"></i>${g.l} <b>${M0(g.v)}</b></span>`).join('')}</div>`;
-function vOverview() {
-  const w = worth(S), pn = pension(S), invs = S.investments.filter(i => i.id !== PENSION_ID), ds = debtSummary(S, T);
-  const noCash = S.accounts.every(a => !(+a.balance > 0));
-  let h = `<section class="hero"><p class="eyebrow">Net worth</p><p class="hero-num${w.net < 0 ? ' neg' : ''}">${M0(w.net)}</p>
+function worthHero() {
+  const w = worth(S), noCash = S.accounts.every(a => !(+a.balance > 0));
+  return `<section class="hero"><p class="eyebrow">Net worth</p><p class="hero-num${w.net < 0 ? ' neg' : ''}">${M0(w.net)}</p>
     <p class="hero-sub">You have <b>${M0(w.have)}</b> and owe <b>${M0(w.owe)}</b></p>
     ${share([{ v: w.cash, c: 'var(--hero-num)', l: 'Cash' }, { v: w.invested, c: 'var(--hero-muted)', l: 'Invested' }, { v: w.owe, c: 'var(--hero-bad,var(--bad))', l: 'Owe' }], 'hero-share')}
     <div class="trio"><span><small>Cash</small><b>${M0(w.cash)}</b></span><span><small>Invested</small><b>${M0(w.invested)}</b></span><span><small>Owe</small><b class="neg">${M0(w.owe)}</b></span></div>
-    ${noCash ? `<p class="hero-note">Your bank balances are all $0, so this leaves out your cash. <button class="link" data-act="nav" data-v="stash">Set them on Stash</button></p>` : ''}</section>`;
-  // where it is
-  const assets = [
-    ...S.accounts.map(a => ({ l: a.name, v: +a.balance || 0, s: Array.isArray(a.buckets) && a.buckets.length ? a.buckets.map(b => `${esc(b.name)} ${M0(+b.balance || 0)}`).join(' · ') : CASH_KINDS[a.kind] || 'Cash', nav: 'stash' })),
-    ...invs.map(i => ({ l: i.name, v: +i.balance || 0, s: INVEST_KINDS[i.kind] || 'Investment', nav: 'stash' })),
-    { l: 'Pension', v: pn.total, s: 'Contributed from your paychecks', nav: 'stash' },
-  ].map((x, k) => ({ ...x, c: k < S.accounts.length ? GROUP_C.cash : GROUP_C.invest }));
-  const have = assets.reduce((t, x) => t + x.v, 0);
-  h += card('Where your money is', `<p class="big-line"><b>${M0(have)}</b></p>${share(assets.map(x => ({ v: x.v, c: x.c, l: x.l })))}${groupLegend([{ l: 'Cash', v: assets.filter(x => x.c === GROUP_C.cash).reduce((t, x) => t + x.v, 0), c: GROUP_C.cash }, { l: 'Invested', v: assets.filter(x => x.c === GROUP_C.invest).reduce((t, x) => t + x.v, 0), c: GROUP_C.invest }])}
-    <div class="rows">${assets.map(x => row(`data-act="nav" data-v="${x.nav}"`, esc(x.l), x.s, M0(x.v), have ? Math.round(x.v / have * 100) + '%' : '', `<i class="dot" style="--c:${x.c}"></i>`)).join('')}</div>`);
-  // what you owe
-  const debts = S.debts.filter(d => +d.owed > 0).sort((a, b) => +b.owed - +a.owed).map(d => ({ d, c: isCard(d) ? GROUP_C.card : GROUP_C.loan }));
-  h += card('What you owe', debts.length ? `<p class="big-line"><b>${M0(w.owe)}</b>${ds.monthly ? ` <span class="muted">· ${M0(ds.monthly)}/mo in payments</span>` : ''}</p>${share(debts.map(x => ({ v: +x.d.owed, c: x.c, l: x.d.name })))}${groupLegend([{ l: 'Cards', v: ds.cardsOwed, c: GROUP_C.card }, { l: 'Loans', v: ds.owed, c: GROUP_C.loan }])}
-    <div class="rows">${debts.map(({ d, c }) => row('data-act="nav" data-v="bills"', esc(d.name), isCard(d) ? 'Credit card' + (validDate(d.due) ? ` · due ${shortDate(nextDate({ freq: 'monthly', due: d.due }, T))}` : '') : payoffText(d), M0(+d.owed), w.owe ? Math.round(+d.owed / w.owe * 100) + '%' : '', `<i class="dot" style="--c:${c}"></i>`)).join('')}</div>
-    ${ds.months && ds.months !== Infinity ? `<p class="hint">At your current payments, loans are paid off around ${monthYear(addDays(T, Math.round(ds.months * 30.44)))}${ds.interest > 1 ? `, with about ${M0(ds.interest)} in interest` : ''}.</p>` : ''}` : '<p class="hint">Nothing owed. Add cards and loans on Bills.</p>');
-  // a month
-  if (isSetUp(S)) {
-    const gm = goalMoney(S, T), b = gm.budget, m = b.monthly, k = b.checks / 12, spendM = gm.pace.perDay * 30.44, extraM = gm.extraPerCheck * k;
-    const left = m.income + extraM - m.bills - m.debt - m.invest - m.goals - spendM;
-    const line = (l, v, sub = '', cls = '') => `<div class="row static led ${cls}"><span class="row-main"><span class="row-t">${l}</span>${sub ? `<span class="row-s">${sub}</span>` : ''}</span><i class="lead"></i><span class="row-r"><b>${v}</b></span></div>`;
-    h += card('An average month', `${line('Take-home pay', M0(m.income), `${M0(b.pay)} × ${Math.round(b.checks)} paychecks a year`)}${extraM > 0.5 ? line('Extra income', '+' + M0(extraM), 'average of the last 90 days') : ''}
-      ${line('Bills', '−' + M0(m.bills))}${line('Loan payments', '−' + M0(m.debt))}${m.invest > 0.5 ? line('Investing from checking', '−' + M0(m.invest)) : ''}${m.goals > 0.5 ? line('Set aside for goals', '−' + M0(m.goals)) : ''}
-      ${line('Spending', '−' + M0(spendM), gm.pace.logged ? `your real average over ${gm.pace.days} days` : 'log purchases to see this')}
-      ${line('Left over', `<span class="${left < 0 ? 'neg' : 'good'}">${left < 0 ? '−' : ''}${M0(Math.abs(left))}</span>`, '', 'total-row')}
-      <p class="hint">Also going to your future from your paycheck: ${M0(m.payrollInvest)}/mo (pension${S.investments.some(i => i.payroll && i.id !== PENSION_ID) ? ' and payroll investing' : ''}).</p>`);
-  }
-  return h;
+    ${noCash ? '<p class="hero-note">Your bank balances are all $0, so this leaves out your cash. Set them under Cash below.</p>' : ''}</section>`;
+}
+function averageMonth() {
+  if (!isSetUp(S)) return '';
+  const gm = goalMoney(S, T), b = gm.budget, m = b.monthly, k = b.checks / 12, spendM = gm.pace.perDay * 30.44, extraM = gm.extraPerCheck * k;
+  const left = m.income + extraM - m.bills - m.debt - m.invest - m.goals - spendM;
+  const line = (l, v, sub = '', cls = '') => `<div class="row static led ${cls}"><span class="row-main"><span class="row-t">${l}</span>${sub ? `<span class="row-s">${sub}</span>` : ''}</span><i class="lead"></i><span class="row-r"><b>${v}</b></span></div>`;
+  return card('An average month', `${line('Take-home pay', M0(m.income), `${M0(b.pay)} × ${Math.round(b.checks)} paychecks a year`)}${extraM > 0.5 ? line('Extra income', '+' + M0(extraM), 'average of the last 90 days') : ''}
+    ${line('Bills', '−' + M0(m.bills))}${line('Loan payments', '−' + M0(m.debt))}${m.invest > 0.5 ? line('Investing from checking', '−' + M0(m.invest)) : ''}${m.goals > 0.5 ? line('Set aside for goals', '−' + M0(m.goals)) : ''}
+    ${line('Spending', '−' + M0(spendM), gm.pace.logged ? `your real average over ${gm.pace.days} days` : 'log purchases to see this')}
+    ${line('Left over', `<span class="${left < 0 ? 'neg' : 'good'}">${left < 0 ? '−' : ''}${M0(Math.abs(left))}</span>`, '', 'total-row')}`);
 }
 
 /* ---------- Settings ---------- */
 /** Themes: each is a full palette AND typeface in style.css under [data-theme="…"].
  *  sw = background, card, accent for the preview; font = the face its numbers are set in; paper = drawn like a ledger. */
 const THEMES = {
-  ledger:      { label: 'Ledger',       note: 'Cream paper, ink, bottle green', sw: ['#EDE6D6', '#FBF8F0', '#1F4D3A'], font: "'Instrument Serif',Georgia,serif", paper: true },
-  nightledger: { label: 'Night Ledger', note: 'The ledger by lamplight',        sw: ['#13110D', '#1C1914', '#D9A441'], font: "'Instrument Serif',Georgia,serif", paper: true },
-  greenback:   { label: 'Greenback',    note: 'Banknote green and gold',        sw: ['#0D2219', '#122D21', '#D8BE72'], font: "'DM Serif Display',Georgia,serif", paper: true },
-  typewriter:  { label: 'Typewriter',   note: 'Blue ink on white bond',         sw: ['#F2EFE6', '#FFFEF9', '#2343A0'], font: "'Courier Prime',monospace", paper: true },
-  goldblue:    { label: 'Gold & Blue',  note: 'WVU blue with gold numbers',     sw: ['#001A38', '#002855', '#EAAA00'], font: "'Instrument Serif',Georgia,serif", paper: true },
-  oldgold:     { label: 'Old Gold',     note: 'Wild Flour paper, WVU blue ink', sw: ['#EFE5CB', '#FBF6E8', '#002855'], font: "'Instrument Serif',Georgia,serif", paper: true },
-  starcity:    { label: 'Star City',    note: 'White, Safety Blue and gold',    sw: ['#F3F5F8', '#002855', '#EAAA00'], font: "'Instrument Serif',Georgia,serif", paper: true },
-  midnight:    { label: 'Midnight',     note: 'Modern dark, indigo',            sw: ['#0B0E14', '#161B26', '#7C8CFF'], font: 'system-ui,sans-serif' },
-  porcelain:   { label: 'Porcelain',    note: 'Modern bright white',            sw: ['#F5F6F8', '#FFFFFF', '#4F46E5'], font: 'system-ui,sans-serif' },
+  oldgold:  { label: 'Old Gold',    note: 'Wild Flour paper, WVU blue ink', sw: ['#EFE5CB', '#FBF6E8', '#002855'], font: "'Instrument Serif',Georgia,serif", paper: true },
+  goldblue: { label: 'Gold & Blue', note: 'WVU blue with gold numbers',     sw: ['#001A38', '#002855', '#EAAA00'], font: "'Instrument Serif',Georgia,serif", paper: true },
 };
-// CashOut starts everyone on Ledger once; after that, whatever they pick sticks. Retired themes map to their closest.
-const OLD_THEMES = { dark: 'nightledger', light: 'ledger', graphite: 'nightledger', navy: 'goldblue', sand: 'ledger', mono: 'typewriter' };
+// Retired themes map to the closest of the two: dark ones to Gold & Blue, light ones to Old Gold.
+const OLD_THEMES = { dark: 'goldblue', nightledger: 'goldblue', greenback: 'goldblue', midnight: 'goldblue', graphite: 'goldblue', navy: 'goldblue',
+  light: 'oldgold', ledger: 'oldgold', typewriter: 'oldgold', porcelain: 'oldgold', starcity: 'oldgold', sand: 'oldgold', mono: 'oldgold' };
 const LOOK_KEY = 'cashout-theme';
-let theme = ls.get(LOOK_KEY) || 'ledger';
+let theme = ls.get(LOOK_KEY) || 'auto';
 theme = OLD_THEMES[theme] || theme;
-if (theme !== 'auto' && !THEMES[theme]) theme = 'ledger';
+if (theme !== 'auto' && !THEMES[theme]) theme = 'auto';
 const darkPref = matchMedia('(prefers-color-scheme: dark)');
 function applyLook() {
-  const r = document.documentElement, name = theme === 'auto' ? (darkPref.matches ? 'nightledger' : 'ledger') : theme;
+  const r = document.documentElement, name = theme === 'auto' ? (darkPref.matches ? 'goldblue' : 'oldgold') : theme;
   r.setAttribute('data-theme', name);
   r.classList.toggle('paper', !!THEMES[name].paper);
   $('meta[name=theme-color]').setAttribute('content', getComputedStyle(r).getPropertyValue('--bg').trim() || THEMES[name].sw[0]);
 }
 darkPref.addEventListener?.('change', () => theme === 'auto' && applyLook());
 const swatch = ([bg, cd, ac], font) => `<span class="sw" style="--sw-bg:${bg};--sw-card:${cd};--sw-ac:${ac}"><i></i><i></i><i></i><em style="font-family:${font};color:${ac}">$1,284</em></span>`;
-/** Alerts: you pick exactly what you hear about. They show on Today, and as notifications on devices you turn them on for. */
+/** Alerts: you pick exactly what you hear about. They show at the top of Today. */
 function alertsCard() {
   const a = alertPrefs(S), flag = (k, l, sub) => `<label class="row select-row tick"><span class="row-main"><span class="row-t">${l}</span>${sub ? `<span class="row-s">${sub}</span>` : ''}</span><input type="checkbox" data-alert-flag="${k}" ${a[k] ? 'checked' : ''}></label>`;
-  const push = typeof pushState === 'function' ? pushState() : { ok: false, why: '' };
-  return card('Alerts', `<div class="notify-box">${push.on ? `<p><b>Notifications are on</b> for this device.</p><button class="btn" data-act="pushOff">Turn off here</button>`
-      : push.ok ? `<p><b>Get these as notifications</b>, even when CashOut is closed.</p><button class="btn-gold" data-act="pushOn">Turn on for this device</button>`
-      : `<p>${push.why}</p>`}</div>
+  return card('Alerts', `<p class="hint">These show at the top of Today.</p>
     <div class="sub-head"><span>Low balance</span><span>warn under</span></div>
     ${S.accounts.map(acct => `<label class="row select-row"><span class="row-main"><span class="row-t">${esc(acct.name)}</span><span class="row-s">${CASH_KINDS[acct.kind] || 'Cash'} · has ${M0(+acct.balance || 0)}</span></span><span class="money"><span>$</span><input type="number" inputmode="decimal" step="1" min="0" data-alert-low="${acct.id}" value="${+a.low[acct.id] || ''}" placeholder="off" aria-label="Warn when ${esc(acct.name)} is under"></span></label>`).join('')}
     <div class="sub-head"><span>Coming due</span></div>
@@ -853,9 +689,8 @@ function noticeSlips() {
     ${list.length > 4 ? `<p class="hint">+${list.length - 4} more · <button class="link sm" data-act="nav" data-v="settings">alert settings</button></p>` : ''}</section>`;
 }
 function vSettings() {
-  const adminRow = typeof Sync !== 'undefined' && Sync.admin ? card('', row('data-act="nav" data-v="admin"', 'Admin', 'Sign-ups and update emails', '›', '', `<span class="row-ic">${IC.admin}</span>`), '', 'admin-link') : '';
-  return accountCard() + adminRow + card('Theme', `<div class="themes">${Object.entries(THEMES).map(([k, t]) => `<button class="theme-opt" data-act="theme" data-v="${k}" aria-pressed="${theme === k}">${swatch(t.sw, t.font)}<span class="theme-t">${t.label}</span><span class="theme-s">${t.note}</span></button>`).join('')}</div>
-    <button class="row" data-act="theme" data-v="auto" aria-pressed="${theme === 'auto'}"><span class="row-main"><span class="row-t">Match my device</span><span class="row-s">Ledger by day, Night Ledger at night</span></span><span class="row-r"><b class="check-mark">${theme === 'auto' ? '✓' : ''}</b></span></button>`)
+  return accountCard() + card('Theme', `<div class="themes">${Object.entries(THEMES).map(([k, t]) => `<button class="theme-opt" data-act="theme" data-v="${k}" aria-pressed="${theme === k}">${swatch(t.sw, t.font)}<span class="theme-t">${t.label}</span><span class="theme-s">${t.note}</span></button>`).join('')}</div>
+    <button class="row" data-act="theme" data-v="auto" aria-pressed="${theme === 'auto'}"><span class="row-main"><span class="row-t">Match my device</span><span class="row-s">Old Gold by day, Gold &amp; Blue at night</span></span><span class="row-r"><b class="check-mark">${theme === 'auto' ? '✓' : ''}</b></span></button>`)
     + alertsCard()
     + card('Preferences', `    <label class="row select-row"><span class="row-main"><span class="row-t">Keep in checking</span><span class="row-s">Calendar warns below</span></span><span class="money"><span>$</span><input type="number" inputmode="decimal" step="1" data-bind="buffer" data-num value="${+S.buffer || 0}" aria-label="Minimum in checking"></span></label>
 `)
@@ -926,7 +761,6 @@ const selectField = (name, label, o, v) => `<label class="field"><span>${label}<
 const dateField = (name, label, v) => `<label class="field"><span>${label}</span><input name="${name}" type="date" value="${v || ''}"></label>`;
 /** An investment you pay into on a schedule (401(k), monthly mutual fund), vs. one that just holds a balance (crypto, Robinhood). */
 const isRecurring = i => i.recurring !== undefined ? !!i.recurring : +i.contrib > 0;
-const LOAN_KINDS = Object.fromEntries(Object.entries(DEBT_KINDS).filter(([k]) => k !== 'card'));
 const INV_KINDS = Object.fromEntries(Object.entries(INVEST_KINDS).filter(([k]) => k !== 'pension'));
 const SCHEMA = {
   bill: { list: () => S.bills, title: 'Bill', rerender: 'varies',
@@ -1051,7 +885,7 @@ function editBucket(aid, bid) {
   sheet({ title: fresh ? `New bucket in ${esc(a.name)}` : esc(b.name), action: fresh ? 'Add' : 'Save',
     body: `<div class="fields">${textField('name', 'Name', b.name, 'e.g. Vacation, Car, Wedding')}${moneyField('balance', 'In this bucket', fresh ? '' : b.balance, true)}${moneyField('target', 'Target (optional)', +b.target || '')}${dateField('date', 'Want it by (optional)', b.date || '')}</div>
       ${fresh && !a.buckets.length && +a.balance > 0 ? `<p class="hint">Once ${esc(a.name)} has buckets, its balance is what they add up to. Put the ${M(+a.balance)} it has now into your buckets.</p>` : ''}
-      <p class="hint">A bucket with a target shows up on Look ahead with the month you'll reach it.</p>`,
+      <p class="hint">Give a bucket a target and Today tells you when it's full.</p>`,
     onOpen: f => focusIn(f, fresh ? '[name=name]' : '[name=balance]'),
     onSave: f => {
       const name = f.elements.name.value.trim(); if (!name) { toast('Name the bucket'); return false; }
@@ -1202,8 +1036,6 @@ document.addEventListener('click', async ev => {
     case 'add': addSheet(); return;
     case 'addPay': addSheet('paid'); return;
     case 'explain': explainSheet(); return;
-    case 'pushOn': pushOn(); return;
-    case 'pushOff': pushOff(); return;
     case 'newPassword': newPasswordSheet(); return;
     case 'setName': sheet({ title: 'Name on your checks', body: `<div class="fields">${textField('name', 'Your name', S.name || '', 'First name or nickname')}</div>`, onOpen: f => focusIn(f, 'input'),
       onSave: f => { S.name = f.name.value.trim().slice(0, 40); persist(); render(); } }); return;
@@ -1232,8 +1064,6 @@ document.addEventListener('click', async ev => {
     }
     case 'payCard': payCardSheet(id); return;
     case 'billAmount': billAmountSheet(id, v); return;
-    case 'aheadYears': S.aheadYears = +v; persist(false); render(); return;
-    case 'addBucketAhead': { const a = S.accounts.find(x => x.id === 'acct-ally') || S.accounts.find(x => Array.isArray(x.buckets)); if (a) editBucket(a.id, null); return; }
     case 'addBucket': editBucket(id, null); return;
     case 'bucket': editBucket(id, el.dataset.b); return;
     case 'pensionUsual': pensionUsualSheet(); return;
@@ -1255,7 +1085,6 @@ document.addEventListener('click', async ev => {
     case 'syncNow': syncNow(); return;
     case 'restoreBefore': if (!await confirmSheet('Add back everything this device had before you signed in? Nothing in your account is removed.', 'Add it back')) return; toast(restoreBeforeSignIn() ? 'Added back and syncing' : 'Nothing to add back'); return;
     case 'signOut': await signOut(); toast('Signed out. Your data is safe in your account.'); return;
-    case 'adminReload': case 'adminCopy': case 'adminCsv': case 'adminMail': adminAction(act); return;
   }
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && todayISO() !== T) render(); });
