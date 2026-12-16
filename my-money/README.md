@@ -6,8 +6,8 @@ A personal budget for your phone or computer: how much is left until payday, wha
 
 | Tab | What's on it |
 |---|---|
-| **Today** | Alerts you picked (low balance, bills coming due, payday, over budget, a full savings bucket), money left this pay period (tap it for the math), safe to spend today, log a purchase, one-tap regulars, where it went by category, purchases |
-| **Bills** | Everything due in the next 30 days with paydays and extra income, a month calendar with projected checking, bills (including ones that change month to month), credit cards with a Paid button, and loans |
+| **Today** | Alerts you picked (low balance, bills coming due, payday, over budget, a full savings bucket), money left this pay period (tap it for the math), money in vs. out for this and the last six pay periods, safe to spend today, log a purchase, one-tap regulars, where it went by category, purchases |
+| **Bills** | Everything due in the next 30 days with paydays and extra income, a month calendar with projected checking (each day shows its net; tap one for what you earned, spent, paid and invested, and add to it), bills (including ones that change month to month), credit cards with a Paid button, and loans |
 | **Income** | Average paycheck, an average month (take-home, bills, loans, investing, real spending, left over), extra income, every paycheck, where a check goes, pay schedule, usual taxes and pension |
 | **Stash** | Net worth, where your money sits, pension, cash accounts (Ally Savings can be split into buckets), and each investment with its own graph |
 | **Settings** | Sign in, theme (Old Gold, Gold & Blue, or match the device), alerts, checking minimum, backup download and restore |

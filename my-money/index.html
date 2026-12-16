@@ -31,7 +31,7 @@
 :root,[data-theme="oldgold"]{
   --c-groceries:#2F855A;--c-eating:#C0392B;--c-transport:#2B6CB0;--c-shopping:#B7791F;--c-fun:#6B46C1;--c-health:#B83280;--c-home:#2C5282;--c-other:#7A7468;
   --g-net:var(--gold);--g-tax:#2B6CB0;--g-retirement:#2F855A;--g-other:#7A7468;
-  --t-pay:var(--gold);--t-extra:#0D9488;--t-bill:#2B6CB0;--t-card:#C0392B;--t-debt:#B7791F;--t-invest:#2F855A;
+  --t-pay:var(--gold);--t-extra:#0D9488;--t-bill:#2B6CB0;--t-card:#C0392B;--t-debt:#B7791F;--t-invest:#2F855A;--t-goal:#6B46C1;
   --p1:#257de0;--p2:#f47230;--p3:#00b894;--p4:#f2a600;--p5:#ee7fac;--p6:#008a17;--p7:#6a4ce2;--p8:#ec4647;
   --scrim:rgba(30,24,14,.4);color-scheme:light;
 }
@@ -39,7 +39,7 @@
 [data-theme="goldblue"]{
   --c-groceries:#8BC59A;--c-eating:#F28B82;--c-transport:#7CC4E8;--c-shopping:#F2C46D;--c-fun:#B9A3F5;--c-health:#E8B4D6;--c-home:#6FA3F7;--c-other:#9A9282;
   --g-net:var(--gold);--g-tax:#7CC4E8;--g-retirement:#8BC59A;--g-other:#9A9282;
-  --t-pay:var(--gold);--t-extra:#5EEAD4;--t-bill:#7CC4E8;--t-card:#F28B82;--t-debt:#F2C46D;--t-invest:#8BC59A;
+  --t-pay:var(--gold);--t-extra:#5EEAD4;--t-bill:#7CC4E8;--t-card:#F28B82;--t-debt:#F2C46D;--t-invest:#8BC59A;--t-goal:#B9A3F5;
   --p1:#338ced;--p2:#e76624;--p3:#00a888;--p4:#d28e05;--p5:#e24d8b;--p6:#0aac23;--p7:#9887ef;--p8:#eb6263;
   --scrim:rgba(0,0,0,.6);color-scheme:dark;
 }
@@ -622,6 +622,28 @@ html:not(.paper) .tk-seg{background:var(--hero-chip);border:1px solid var(--hero
 .bond-plus{flex:none;width:62px;height:62px;display:grid;place-items:center;border:1px dashed var(--line2);border-radius:50%;font-family:var(--display);font-size:30px;color:var(--gold)}
 .bond.add .bond-n{color:var(--gold)}
 html.paper .tk-seg button[aria-pressed="true"]{color:var(--hero-ink)}
+
+/* pay period: money in vs out */
+.pf{display:grid;gap:6px;margin:4px 0 2px}
+.pf-row{display:grid;grid-template-columns:34px 1fr;align-items:center;gap:8px;font-size:12px;font-weight:600;color:var(--muted)}
+.pf-bar{display:flex;gap:2px;height:22px;background:var(--card2);border-radius:6px;overflow:hidden}
+.pf-bar > span{background:var(--c);min-width:3px}
+.pf-bar > span.coming{background:repeating-linear-gradient(135deg,var(--muted) 0 3px,transparent 3px 6px);opacity:.6}
+.pf-cols{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:14px}
+.pf-col{border:0;background:none;padding:6px 0 2px;border-radius:10px;display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--muted);font-size:11px}
+.pf-col.sel{background:var(--card2);box-shadow:inset 0 0 0 1.5px var(--gold);color:var(--ink)}
+.pf-bars{display:flex;align-items:flex-end;gap:3px;height:64px}
+.pf-bars i{width:9px;border-radius:3px 3px 0 0;background:var(--t-pay)}
+.pf-bars i.out{background:var(--muted);opacity:.7}
+.icon-btn[disabled]{opacity:.3}
+/* calendar: each day's net, the day's totals */
+.cd .amt{font-size:9.5px;font-weight:600;color:var(--muted);line-height:1;font-variant-numeric:tabular-nums}
+.cd .amt.good{color:var(--good)}
+.cd.payday .n{box-shadow:inset 0 -2px 0 var(--t-pay)}
+.day-sum{display:flex;flex-wrap:wrap;gap:6px 16px;padding:10px 0 4px}
+.day-sum span{display:flex;flex-direction:column}
+.day-sum small{font-size:11px;color:var(--muted)}
+.day-sum b{font-size:17px}
 </style>
 </head>
 <body>
@@ -631,7 +653,7 @@ html.paper .tk-seg button[aria-pressed="true"]{color:var(--hero-ink)}
 <nav class="bnav" id="bnav" aria-label="Sections"></nav>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>
-const APP_VERSION = 'v34';
+const APP_VERSION = 'v35';
 /* ===== My Money engine: pure functions, no DOM. Dates are local 'YYYY-MM-DD' strings. ===== */
 const PAY_FREQ = {
   weekly:      { label: 'Weekly',                          perYear: 52 },
@@ -785,6 +807,7 @@ function defaultState() {
     paychecks: [],        // { id, date, amount (take-home), gross, deds: { typeId: amount }, note }
     deductionTypes: defaultDeductions(), // { id, name, group }: what comes out of each paycheck; editable
     payFreq: 'auto',      // 'auto' works it out from paycheck dates
+    payDay: '4',          // weekday the money arrives (0 Sunday … 6 Saturday); 'auto' goes by the dates paychecks were logged on
     avgOver: 'all',       // which paychecks the average uses: 'all', 'year' (last 12 months) or a count
     pay: { amount: 0, freq: 'biweekly', anchor: '' }, // older fixed estimate, used only until a paycheck is logged
     started: '',          // first day used: the pay period you start in only counts from here
@@ -915,6 +938,15 @@ function detectFreq(dates) {
  * Everything about your pay: the average of your recent paychecks, how often you're paid
  * (detected, or chosen), and the schedule anchored on your latest paycheck.
  */
+/**
+ * Pay stubs often carry a different date than the day the money lands (a Friday check date, paid Thursday).
+ * With a payday set, weekly and every-2-weeks paychecks count on the nearest such weekday (up to 3 days either way).
+ */
+function paidOn(st, freq) {
+  const want = parseInt(st.payDay, 10);
+  if (!(want >= 0 && want <= 6) || !(freq === 'weekly' || freq === 'biweekly')) return null;
+  return d => { let k = (want - parse(d).getDay() + 7) % 7; if (k > 3) k -= 7; return addDays(d, k); };
+}
 function payInfo(st) {
   const list = (st.paychecks || []).filter(p => validDate(p.date) && num(p.amount) > 0).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
   if (list.length) {
@@ -923,9 +955,10 @@ function payInfo(st) {
     const amounts = recent.map(p => num(p.amount));
     const detected = detectFreq(list.map(p => p.date));
     const freq = st.payFreq && st.payFreq !== 'auto' && PAY_FREQ[st.payFreq] ? st.payFreq : detected;
-    const last = list[list.length - 1].date;
+    const shift = paidOn(st, freq), paid = list.map(p => shift ? { ...p, logged: p.date, date: shift(p.date) } : p);
+    const last = paid[paid.length - 1].date;
     return { source: 'paychecks', amount: sum(amounts) / amounts.length, freq, detected, anchor: freq === 'semimonthly' ? SEMI_ANCHOR : last,
-      last, list, recent, used: recent.length, min: Math.min(...amounts), max: Math.max(...amounts) };
+      last, list: paid, recent, used: recent.length, min: Math.min(...amounts), max: Math.max(...amounts) };
   }
   if (num(st.pay?.amount) > 0 && validDate(st.pay.anchor) && PAY_FREQ[st.pay.freq])
     return { source: 'estimate', amount: num(st.pay.amount), freq: st.pay.freq, detected: null, anchor: st.pay.anchor, last: null, list: [], used: 0, min: num(st.pay.amount), max: num(st.pay.amount) };
@@ -1086,7 +1119,7 @@ function events(st, from, to, b = null, today = from) {
   const out = {}, add = (d, e) => (out[d] = out[d] || []).push(e);
   const goals = b ? b.perCheck.goals : sum(st.goals.filter(g => !goalDone(g)), g => num(g.perCheck));
   const info = payInfo(st), payday = (d, e) => { add(d, e); if (goals > 0) add(d, { type: 'goal', name: 'To goals', amount: -goals }); };
-  for (const p of info.list) if (p.date >= from && p.date < to) payday(p.date, { type: 'pay', name: p.note ? `Paycheck · ${p.note}` : 'Paycheck', amount: num(p.amount), actual: true });
+  for (const p of info.list) if (p.date >= from && p.date < to) payday(p.date, { type: 'pay', name: p.note ? `Paycheck · ${p.note}` : 'Paycheck', amount: num(p.amount), actual: true, id: p.id });
   if (isSetUp(st)) for (const d of paydays(info, from, to)) if (!info.last || d > info.last) payday(d, { type: 'pay', name: 'Expected paycheck', amount: info.amount, expected: true });
   for (const i of extraBetween(st, from, to)) add(i.date, { type: 'extra', name: [i.from, i.name].filter(Boolean).join(' · ') || 'Extra income', amount: num(i.amount), id: i.id });
   for (const item of scheduled(st)) for (const d of repeats(item.freq, item.due, from, to)) {
@@ -1114,6 +1147,39 @@ function calendarMonth(st, monthISO, today) {
   const inMonth = days.filter(x => x.inMonth);
   const total = type => -sum(inMonth.flatMap(x => x.events.filter(e => e.type === type)), e => e.amount);
   return { first, days, totals: { pay: -total('pay'), bill: total('bill'), debt: total('debt'), invest: total('invest'), card: total('card'), spent: sum(inMonth, x => x.spent) } };
+}
+
+/* ---------- money in and out over a span (a pay period, or one day) ---------- */
+const FLOW_OUT = { bill: 'Bills', debt: 'Loans', invest: 'Investing', goal: 'To goals' };
+/**
+ * Money in (paychecks, extra income) and out (bills, loans, investing, goal transfers, and your purchases by category)
+ * for [from, to). Scheduled items after `today` haven't happened yet: they're counted as `coming`, not spent.
+ * Card due dates are left out because the purchases on the card already count as spending.
+ */
+function flowBetween(st, from, to, today) {
+  const ev = events(st, from, to, null, today), inn = { pay: 0, extra: 0 }, out = {}, coming = {};
+  for (const [d, list] of Object.entries(ev)) for (const e of list) {
+    if (e.info) continue;
+    if (e.type === 'pay' || e.type === 'extra') { if (d <= today || e.type === 'pay') inn[e.type] += num(e.amount); continue; }
+    if (!FLOW_OUT[e.type]) continue;
+    const box = d <= today ? out : coming;
+    box[e.type] = (box[e.type] || 0) + Math.abs(num(e.amount));
+  }
+  const sp = spendingBetween(st, from, to);
+  for (const [c, v] of Object.entries(sp.byCat)) out['spend:' + c] = (out['spend:' + c] || 0) + v;
+  const label = k => k.startsWith('spend:') ? (SPEND_CATS[k.slice(6)] || 'Other') : FLOW_OUT[k];
+  const rows = box => Object.entries(box).filter(([, v]) => v > 0.004).map(([key, amount]) => ({ key, label: label(key), amount: r2(amount), spend: key.startsWith('spend:') }))
+    .sort((a, b) => b.amount - a.amount);
+  const totalIn = r2(inn.pay + inn.extra), outRows = rows(out), comingRows = rows(coming);
+  const totalOut = r2(sum(outRows, r => r.amount)), totalComing = r2(sum(comingRows, r => r.amount));
+  return { from, to, in: { pay: r2(inn.pay), extra: r2(inn.extra), total: totalIn }, out: outRows, coming: comingRows,
+    totalOut, totalComing, spent: r2(sp.total), left: r2(totalIn - totalOut - totalComing), purchases: sp.list };
+}
+/** The pay period `back` periods before the one containing `today` (0 = this one). */
+function periodBack(info, today, back = 0) {
+  let p = payPeriod(info, today);
+  for (let i = 0; i < back; i++) p = payPeriod(info, addDays(p.start, -1));
+  return p;
 }
 
 /* ---------- spending ---------- */
@@ -1396,7 +1462,7 @@ function parsePayTable(text) {
 }
 
 /* ---------- merging two devices' copies ---------- */
-const VIEW_KEYS = ['view', 'range', 'calMonth', 'calDay', 'editLimits', 'updatedAt'];
+const VIEW_KEYS = ['view', 'range', 'calMonth', 'calDay', 'flowBack', 'editLimits', 'updatedAt'];
 const ID_LISTS = ['paychecks', 'bills', 'debts', 'investments', 'accounts', 'goals', 'spends', 'incomes', 'deductionTypes'];
 /** JSON with sorted keys, so two copies of the same data always compare equal. */
 function stable(v) {
@@ -1478,7 +1544,7 @@ function mergeStates(base, loc, rem, localWins) {
 
 function money(n, dp) { const neg = n < 0; const v = Math.abs(n); const s = v.toLocaleString('en-US', { minimumFractionDigits: dp ?? (v % 1 && v < 10000 ? 2 : 0), maximumFractionDigits: dp ?? (v < 10000 ? 2 : 0) }); return (neg ? '−$' : '$') + s; }
 
-if (typeof module !== 'undefined') module.exports = { billEstimate, billActual, billPaid, setBillActual, billNeeds, ALERT_DEFAULTS, ALERT_DUE, alertPrefs, alertsNow, starterAccounts, allBuckets, CHECKING_ID, OTHER_VIA, spendPlaces, defaultVia, applySpend, updateSpend, cardPurchases, INVESTMENTS, defaultInvestments, ensureInvestments, setBalance, spendingPace, goalMoney, applyContributions, growthOf, projectInvestments, invSeries, ACCOUNTS, defaultAccounts, upgradeAccounts, hasBuckets, syncBuckets, payPlaces, defaultPayFrom, addToBalance, payCard, recordBalance, investHistory, foldPaidBack, extraBetween, collapseDeductions, TAX_ID, PEN_ID, LEGACY_DEDUCTIONS, guessCat, regulars, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, payoff, debtPayoff, debtSummary, worth, money };
+if (typeof module !== 'undefined') module.exports = { flowBetween, periodBack, FLOW_OUT, paidOn, billEstimate, billActual, billPaid, setBillActual, billNeeds, ALERT_DEFAULTS, ALERT_DUE, alertPrefs, alertsNow, starterAccounts, allBuckets, CHECKING_ID, OTHER_VIA, spendPlaces, defaultVia, applySpend, updateSpend, cardPurchases, INVESTMENTS, defaultInvestments, ensureInvestments, setBalance, spendingPace, goalMoney, applyContributions, growthOf, projectInvestments, invSeries, ACCOUNTS, defaultAccounts, upgradeAccounts, hasBuckets, syncBuckets, payPlaces, defaultPayFrom, addToBalance, payCard, recordBalance, investHistory, foldPaidBack, extraBetween, collapseDeductions, TAX_ID, PEN_ID, LEGACY_DEDUCTIONS, guessCat, regulars, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, payoff, debtPayoff, debtSummary, worth, money };
 
 </script>
 <script>
@@ -1820,7 +1886,7 @@ function vToday() {
   let h = '';
   h += noticeSlips();
   if (isSetUp(S)) {
-    h += ledgerTicket();
+    h += ledgerTicket() + periodCard();
   } else {
     h += `<section class="hero"><p class="eyebrow">Left this pay period</p><p class="hero-sub">Add your last couple of paychecks to start.</p>
       <div class="btns"><button class="btn-gold" data-act="pastePay">Paste pay history</button><button class="btn" data-act="addPay">Add a paycheck</button></div></section>`;
@@ -1838,6 +1904,37 @@ function vToday() {
   for (const s of sp.list.slice().sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : (b.at || 0) - (a.at || 0))) (byDay[s.date] = byDay[s.date] || []).push(s);
   h += card('Purchases', Object.entries(byDay).map(([d, list]) => `<div class="day-head"><span>${d === T ? 'Today' : dayName(d)}</span><span>${M(list.reduce((t, s) => t + yourShare(s), 0))}</span></div>${list.map(spendRow).join('')}`).join('') || '<p class="hint">Nothing logged yet.</p>');
   return h;
+}
+/* ---------- each pay period: money in vs money out ---------- */
+const flowColor = r => r.spend ? `var(--c-${r.key.slice(6)})` : `var(--t-${r.key})`;
+const kShort = v => Math.abs(v) >= 1000 ? (Math.round(Math.abs(v) / 100) / 10) + 'k' : String(Math.round(Math.abs(v)));
+function periodCard() {
+  const info = payInfo(S), back = Math.max(0, Math.min(25, +S.flowBack || 0));
+  const periods = [5, 4, 3, 2, 1, 0].map(k => ({ k, p: periodBack(info, T, k) })).map(x => ({ ...x, f: flowBetween(S, x.p.start, x.p.next, T) }));
+  const sel = back <= 5 ? periods.find(x => x.k === back) : (p => ({ k: back, p, f: flowBetween(S, p.start, p.next, T) }))(periodBack(info, T, back));
+  const { p, f } = sel, out = f.totalOut + f.totalComing, top = Math.max(1, f.in.total, out);
+  const pct = v => (v / top * 100).toFixed(2) + '%';
+  const seg = (v, c, label, cls = '') => v > 0.5 ? `<span class="${cls}" style="width:${pct(v)};--c:${c}" title="${esc(label)} ${M0(v)}"></span>` : '';
+  const inBar = seg(f.in.pay, 'var(--t-pay)', 'Paychecks') + seg(f.in.extra, 'var(--t-extra)', 'Extra income');
+  const outBar = f.out.map(r => seg(r.amount, flowColor(r), r.label)).join('') + seg(f.totalComing, 'var(--muted)', 'Still coming', 'coming');
+  const tallest = Math.max(1, ...periods.map(x => Math.max(x.f.in.total, x.f.totalOut + x.f.totalComing)));
+  const cols = periods.map(x => { const o = x.f.totalOut + x.f.totalComing, h = v => Math.max(2, v / tallest * 100).toFixed(1) + '%';
+    return `<button class="pf-col${x.k === back ? ' sel' : ''}" data-act="flowBack" data-v="${x.k}" aria-label="Pay period from ${dayName(x.p.start)}: in ${M0(x.f.in.total)}, out ${M0(o)}">
+      <span class="pf-bars"><i class="in" style="height:${x.f.in.total ? h(x.f.in.total) : 0}"></i><i class="out" style="height:${o ? h(o) : 0}"></i></span><small>${fmt(x.p.start, { month: 'numeric', day: 'numeric' })}</small></button>`; }).join('');
+  const label = back === 0 ? 'This pay period' : back === 1 ? 'Last pay period' : `${back} pay periods ago`;
+  const head = `<button class="icon-btn" data-act="flowBack" data-v="${back + 1}" aria-label="Earlier pay period">${IC.back}</button>${label}<button class="icon-btn flip" data-act="flowBack" data-v="${back - 1}" aria-label="Later pay period"${back ? '' : ' disabled'}>${IC.back}</button>`;
+  const lines = [
+    tapeLine(`<i class="dot" style="--c:var(--t-pay)"></i>Paychecks`, '+' + M(f.in.pay)),
+    f.in.extra ? tapeLine(`<i class="dot" style="--c:var(--t-extra)"></i>Extra income`, '+' + M(f.in.extra)) : '',
+    ...f.out.map(r => tapeLine(`<i class="dot" style="--c:${flowColor(r)}"></i>${esc(r.label)}`, '−' + M(r.amount))),
+    f.totalComing ? tapeLine(`<i class="dot" style="--c:var(--muted)"></i>Still coming: ${f.coming.map(r => esc(r.label).toLowerCase()).join(', ')}`, '−' + M(f.totalComing)) : '',
+    tapeLine(back === 0 && f.totalComing ? 'Left after what’s coming' : 'Left over', `<span class="${f.left < 0 ? 'neg' : ''}">${f.left < 0 ? '−' : ''}${M(Math.abs(f.left))}</span>`, 'total'),
+  ].join('');
+  return card(head, `<p class="big-line"><b class="good">+${M0(f.in.total)}</b> in <span class="muted">·</span> <b>−${M0(out)}</b> out <span class="muted">· ${shortDate(p.start)}–${shortDate(addDays(p.next, -1))}</span></p>
+    <div class="pf"><div class="pf-row"><span>In</span><div class="pf-bar">${inBar}</div></div><div class="pf-row"><span>Out</span><div class="pf-bar">${outBar}</div></div></div>
+    <div class="tape in-card">${lines}</div>
+    <div class="pf-cols" role="group" aria-label="Recent pay periods">${cols}</div>
+    <p class="chart-note">Last six pay periods: gold is money in, gray is money out. Tap one to see it.</p>`, '', 'flow-card');
 }
 const viaLabel = via => { const p = via && via !== OTHER_VIA ? spendPlaces(S).find(x => x.key === via) : null; return p ? p.label : ''; };
 const viaSelect = (name, v) => `<label class="field sf-via"><span>Paid with</span><select name="${name}">${spendPlaces(S).map(p => `<option value="${p.key}"${p.key === v ? ' selected' : ''}>${esc(p.label)}</option>`).join('')}</select></label>`;
@@ -1938,6 +2035,7 @@ function vPay() {
   const autoLabel = `Auto${info.detected ? ` · ${freqWord(info.detected).replace('Every ', '').toLowerCase()}` : ''}`;
   const usual = Object.values(usualDeds(S)).reduce((a, b) => a + b, 0);
   h += card('Paystub', `<label class="row select-row"><span class="row-main"><span class="row-t">Pay schedule</span></span><select data-bind="payFreq">${opts({ auto: autoLabel, weekly: 'Every week', biweekly: 'Every 2 weeks', semimonthly: 'Twice a month', monthly: 'Monthly' }, S.payFreq || 'auto')}</select></label>
+    <label class="row select-row"><span class="row-main"><span class="row-t">Money lands on</span><span class="row-s">Pay periods start this day</span></span><select data-bind="payDay">${opts({ auto: 'Date on the stub', 0: 'Sunday', 1: 'Monday', 2: 'Tuesday', 3: 'Wednesday', 4: 'Thursday', 5: 'Friday', 6: 'Saturday' }, String(S.payDay ?? '4'))}</select></label>
     <label class="row select-row"><span class="row-main"><span class="row-t">Average uses</span></span><select data-bind="avgOver">${opts({ all: 'Every paycheck', year: 'Last 12 months', 3: 'Last 3', 12: 'Last 12' }, String(S.avgOver || 'all'))}</select></label>
     <div class="sub-head"><span>Usual per paycheck</span><b>${M(usual)}</b></div>
     ${S.deductionTypes.map(t => row(`data-edit="ded" data-id="${t.id}"`, esc(t.name), t.group === 'retirement' ? 'Tracked on Stash · counts as investing' : 'Federal, state, FICA, health and anything else', M(+t.usual || 0))).join('')}`);
@@ -2019,8 +2117,8 @@ function vCalendar() {
   const cal = calendarMonth(S, S.calMonth, T), fc = isSetUp(S) ? forecast(S, T, 90) : null, buf = +S.buffer || 0;
   const grid = ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(d => `<span class="dow">${d}</span>`).join('') + cal.days.map(d => {
     const bal = fc ? fc.byDay[d.date] : undefined, ev = d.events.filter(e => e.type !== 'goal');
-    return `<button class="cd${d.inMonth ? '' : ' out'}${d.isToday ? ' today' : ''}${d.date === S.calDay ? ' sel' : ''}${bal !== undefined && bal < buf ? ' low' : ''}" data-act="calPick" data-v="${d.date}" aria-label="${dayName(d.date)}">
-      <span class="n">${+d.date.slice(8)}</span><span class="dots">${ev.slice(0, 4).map(e => `<i style="--c:var(--t-${e.type})"></i>`).join('')}${d.spent ? '<i class="sp"></i>' : ''}</span></button>`;
+    return `<button class="cd${d.inMonth ? '' : ' out'}${d.isToday ? ' today' : ''}${d.events.some(e => e.type === 'pay') ? ' payday' : ''}${d.date === S.calDay ? ' sel' : ''}${bal !== undefined && bal < buf ? ' low' : ''}" data-act="calPick" data-v="${d.date}" aria-label="${dayName(d.date)}">
+      <span class="n">${+d.date.slice(8)}</span><span class="dots">${ev.slice(0, 4).map(e => `<i style="--c:var(--t-${e.type})"></i>`).join('')}${d.spent ? '<i class="sp"></i>' : ''}</span>${dayNet(d)}</button>`;
   }).join('');
   const day = cal.days.find(x => x.date === S.calDay), purchases = S.spends.filter(s => s.date === S.calDay), bal = fc ? fc.byDay[S.calDay] : undefined;
   const evs = (day ? day.events : calendarMonth(S, S.calDay, T).days.find(x => x.date === S.calDay)?.events || []).filter(e => e.type !== 'goal');
@@ -2028,9 +2126,40 @@ function vCalendar() {
     `<div class="cal">${grid}</div>
     <p class="hint">${!fc ? 'Add paychecks to see paydays.' : !fc.updated ? 'Set your checking balance on Stash to see where it’s headed.' : `Lowest checking (90 days): <b class="${fc.low.bal < buf ? 'neg' : ''}">${M0(fc.low.bal)}</b> on ${shortDate(fc.low.date)}${fc.low.bal < buf ? ` · under your ${M0(buf)} minimum` : ''}`}</p>
     <div class="day-head"><span>${S.calDay === T ? 'Today' : fmt(S.calDay, { weekday: 'long', month: 'short', day: 'numeric' })}</span><span>${bal !== undefined ? `checking ${S.calDay > T ? '≈' : ''}${M0(bal)}` : ''}</span></div>
-    ${evs.map(e => `<div class="row static"><i class="dot" style="--c:var(--t-${e.type})"></i><span class="row-main"><span class="row-t">${esc(e.name)}</span><span class="row-s">${TYPE_LABEL[e.type]}${e.info ? ' · already counted as spending' : ''}</span></span><span class="row-r"><b class="${e.amount > 0 ? 'good' : ''}">${e.amount > 0 ? '+' : e.est ? '≈ −' : '−'}${M(Math.abs(e.amount))}</b></span></div>`).join('')}
-    ${purchases.map(spendRow).join('')}${!evs.length && !purchases.length ? '<p class="hint">Nothing this day.</p>' : ''}`,
+    ${daySummary(evs, purchases)}
+    ${evs.map(eventRow).join('')}
+    ${purchases.map(spendRow).join('')}${!evs.length && !purchases.length ? `<p class="hint">Nothing ${S.calDay > T ? 'planned' : 'logged'} this day.</p>` : ''}
+    <div class="btns"><button class="btn sm" data-act="addOn" data-v="${S.calDay}">+ Add to this day</button></div>`,
     `<button class="btn-ghost" data-act="calToday">Today</button>`, 'cal-card');
+}
+
+const EDIT_OF = { pay: 'pc', extra: 'income', bill: 'bill', debt: 'debt', card: 'debt', invest: 'inv' };
+/** One thing that happened (or is planned) on a day: tap it to open what it came from. */
+function eventRow(e) {
+  const kind = e.type === 'pay' && !e.actual ? null : EDIT_OF[e.type], val = `${e.amount > 0 ? '+' : e.est ? '≈ −' : '−'}${M(Math.abs(e.amount))}`;
+  const sub = `${TYPE_LABEL[e.type]}${e.info ? ' · already counted as spending' : e.expected ? ' · expected' : e.est ? ' · estimate' : ''}`;
+  const lead = `<i class="dot" style="--c:var(--t-${e.type})"></i>`;
+  if (kind && e.id) return row(`data-edit="${kind}" data-id="${e.id}"`, esc(e.name), sub, `<span class="${e.amount > 0 ? 'good' : ''}">${val}</span>`, '', lead);
+  return `<div class="row static">${lead}<span class="row-main"><span class="row-t">${esc(e.name)}</span><span class="row-s">${sub}</span></span><span class="row-r"><b class="${e.amount > 0 ? 'good' : ''}">${val}</b></span></div>`;
+}
+/** Money in and out on one day, by kind. Card due dates are left out: those purchases are already counted. */
+function dayTotals(evs, purchases) {
+  const t = { in: 0, spent: 0, bills: 0, invested: 0 };
+  for (const e of evs) if (!e.info) {
+    if (e.amount > 0) t.in += e.amount; else if (e.type === 'invest' || e.type === 'goal') t.invested -= e.amount; else t.bills -= e.amount;
+  }
+  t.spent = purchases.reduce((a, x) => a + yourShare(x), 0);
+  return t;
+}
+function daySummary(evs, purchases) {
+  const t = dayTotals(evs.filter(e => e.type !== 'goal'), purchases);
+  const cells = [['Earned', t.in, 'good', '+'], ['Spent', t.spent, '', '−'], ['Bills & loans', t.bills, '', '−'], ['Invested', t.invested, '', '']].filter(([, v]) => v > 0.004);
+  return cells.length ? `<div class="day-sum">${cells.map(([l, v, c, sign]) => `<span><small>${l}</small><b class="${c}">${sign}${M0(v)}</b></span>`).join('')}</div>` : '';
+}
+/** The day's net in or out, small under the date. */
+function dayNet(d) {
+  const t = dayTotals(d.events.filter(e => e.type !== 'goal'), []), net = t.in - t.bills - t.invested - d.spent;
+  return Math.abs(net) >= 1 ? `<span class="amt ${net > 0 ? 'good' : ''}">${net > 0 ? '+' : '−'}${kShort(net)}</span>` : '';
 }
 
 /* ---------- Stash ---------- */
@@ -2442,7 +2571,7 @@ function editPaycheck(id) {
     onDelete: () => { const i = S.paychecks.indexOf(p); S.paychecks.splice(i, 1); persist(); render(); toast('Paycheck deleted', () => S.paychecks.splice(i, 0, p)); } });
 }
 /** The one + button: a purchase, extra income (from who, how much), or a paycheck. */
-function addSheet(mode = 'spent') {
+function addSheet(mode = 'spent', date = '') {
   const tabs = { spent: 'Purchase', extra: 'Extra income', paid: 'Paycheck' };
   const focusFor = m => `[data-pane="${m}"] ${m === 'spent' ? '[name=note]' : m === 'paid' ? '[name=amount]' : '[name=xFrom]'}`;
   const froms = [...new Set((S.incomes || []).map(i => i.from).filter(Boolean))].slice(-8);
@@ -2460,6 +2589,7 @@ function addSheet(mode = 'spent') {
     onOpen: f => {
       const show = m => { mode = m; $$('[data-tab]', f).forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === m)); $$('[data-pane]', f).forEach(d => { d.hidden = d.dataset.pane !== m; }); };
       f.addEventListener('click', ev => { const t = ev.target.closest('[data-tab]'); if (t) { show(t.dataset.tab); focusIn(f, focusFor(t.dataset.tab)); } });
+      if (validDate(date)) $$('input[type=date]', f).forEach(i => { i.value = date; });
       show(mode); focusIn(f, focusFor(mode));
     },
     onSave: f => {
@@ -2554,6 +2684,8 @@ document.addEventListener('click', async ev => {
     case 'pensionBefore': numberSheet('Contributed before', S.pensionBefore || '', n => { S.pensionBefore = n; }, 'Pension you paid in before your first paycheck in the app. Check your PERS statement.'); return;
     case 'calMove': S.calMonth = monthStart(S.calMonth, +v); persist(false); render(); return;
     case 'calToday': S.calMonth = monthStart(T); S.calDay = T; persist(false); render(); return;
+    case 'flowBack': S.flowBack = Math.max(0, Math.min(25, +v || 0)); persist(false); render(); return;
+    case 'addOn': addSheet('spent', v); return;
     case 'calPick': S.calDay = v; if (v.slice(0, 7) !== S.calMonth.slice(0, 7)) S.calMonth = monthStart(v); persist(false); render(); return;
     case 'theme': theme = v; ls.set(LOOK_KEY, theme); applyLook(); render(); return;
     case 'exportJson': download(`my-money-backup-${T}.json`, JSON.stringify(S, null, 2), 'application/json'); S.lastBackup = T; persist(false); render(); return;
