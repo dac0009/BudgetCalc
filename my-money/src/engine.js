@@ -416,14 +416,15 @@ function budget(st, today) {
   const goals = sum(st.goals.filter(g => !goalDone(g)), g => num(g.perCheck));
   const spendable = pay - bills - debt - invest - goals;          // an average pay period
   const period = payPeriod(info, today);
-  // This pay period uses the paycheck you actually got for it, if it's logged (overtime and all).
+  // This pay period: the paycheck you entered for it (nothing until you do), minus the bills, loan payments,
+  // investing and goal transfers that actually fall between this payday and the next.
   const actual = info.list.filter(p => p.date >= addDays(period.start, -3) && p.date < period.next).pop();
-  const payNow = actual ? num(actual.amount) : pay;
-  const spendableNow = payNow - bills - debt - invest - goals;
-  // Started using the app mid-period: only count from then, unless this period's paycheck is logged (then the whole period is real).
-  const partial = actual ? 1 : Math.min(1, validDate(st.started) && st.started > period.start ? daysBetween(st.started, period.next) / period.days : 1);
-  const thisPeriod = spendableNow * partial;
-  const counted = partial < 1 ? st.started : period.start;       // purchases before you started aren't in this budget
+  const payNow = actual ? num(actual.amount) : 0;
+  const due = dueBetween(st, period.start, period.next);
+  const spendableNow = payNow - due.total;
+  const partial = 1, thisPeriod = spendableNow;
+  // Started using the app mid-period with no paycheck for it yet: purchases before you started aren't in this budget.
+  const counted = !actual && validDate(st.started) && st.started > period.start ? st.started : period.start;
   const spent = sum(st.spends.filter(s => s.date >= counted && s.date < period.next), yourShare);
   const spentToday = sum(st.spends.filter(s => s.date === today), yourShare);
   const extra = r2(sum(extraBetween(st, counted, period.next), i => num(i.amount)));   // extra income lands straight in this period
@@ -432,7 +433,7 @@ function budget(st, today) {
   const allowanceToday = (left + spentToday) / Math.max(1, period.daysLeft);
   const m = x => x * checks / 12;
   return {
-    pay, payNow, payIsActual: !!actual, info, checks, perCheck: { bills, debt, invest, goals }, spendable, spendableNow, thisPeriod, extra, available, partial, period, spent, spentToday, left,
+    pay, payNow, payIsActual: !!actual, payMissing: !actual, due, info, checks, perCheck: { bills, debt, invest, goals }, spendable, spendableNow, thisPeriod, extra, available, partial, period, spent, spentToday, left,
     allowanceToday, safeToday: allowanceToday - spentToday, perDay: spendable / Math.max(1, period.days),
     monthly: { income: m(pay), bills: m(bills), debt: m(debt), invest: m(invest), goals: m(goals), spending: m(spendable),
       payrollInvest: sum(st.investments.filter(i => i.payroll && i.id !== PENSION_ID), i => monthlyOf({ amount: i.contrib, freq: i.freq || 'monthly' })) + m(pension(st).usual) },
@@ -456,6 +457,26 @@ function foldPaidBack(st) {
 }
 /** Extra income logged in [from, to). */
 const extraBetween = (st, from, to) => (st.incomes || []).filter(i => validDate(i.date) && i.date >= from && i.date < to && num(i.amount) > 0);
+
+/**
+ * What's scheduled to leave checking in [from, to), by its real due dates: bills (the amount you entered for that
+ * bill if it varies, else its usual amount), loan payments, investing from checking and goal transfers on paydays.
+ * Card due dates are left out because those purchases already count as spending.
+ */
+function dueBetween(st, from, to) {
+  const ev = events(st, from, to), by = { bill: 0, debt: 0, invest: 0, goal: 0 }, list = [];
+  for (const [date, l] of Object.entries(ev)) for (const e of l) if (!e.info && e.type in by) {
+    by[e.type] += Math.abs(num(e.amount)); if (e.type !== 'goal') list.push({ ...e, date, amount: Math.abs(num(e.amount)) });
+  }
+  list.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+  return { bills: r2(by.bill), debt: r2(by.debt), invest: r2(by.invest), goals: r2(by.goal), total: r2(by.bill + by.debt + by.invest + by.goal), list };
+}
+/** Left to spend over [from, to) from real money: paychecks entered and extra income, minus what's due in it. */
+function spendableBetween(st, from, to) {
+  const info = payInfo(st), pay = sum(info.list.filter(p => p.date >= from && p.date < to), p => num(p.amount));
+  const extra = sum(extraBetween(st, from, to), i => num(i.amount)), due = dueBetween(st, from, to);
+  return { pay: r2(pay), extra: r2(extra), due, total: r2(pay + extra - due.total) };
+}
 
 /* ---------- checking, day by day ---------- */
 /**
@@ -888,11 +909,12 @@ function alertsNow(st, today) {
   }
   if (a.pace && isSetUp(st)) {
     const b = budget(st, today);
-    if (b.left < -0.5) out.push({ key: `pace:period:${b.period.start}`, kind: 'pace', title: `You're ${money(-b.left, 0)} over this pay period`, body: 'Anything more comes out of next paycheck.' });
+    if (!b.payMissing && b.left < -0.5) out.push({ key: `pace:period:${b.period.start}`, kind: 'pace', title: `You're ${money(-b.left, 0)} over this pay period`, body: 'Anything more comes out of next paycheck.' });
     const m0 = today.slice(0, 8) + '01', mEnd = iso(new Date(+today.slice(0, 4), +today.slice(5, 7), 1));
     const mSpent = (st.spends || []).filter(x => x.date >= m0 && x.date < mEnd).reduce((t, x) => t + Math.max(0, num(x.amount) - num(x.back)), 0);
-    const mTotal = b.spendable * b.checks / 12 + extraBetween(st, m0, mEnd).reduce((t, i) => t + num(i.amount), 0);
-    if (mSpent - mTotal > 0.5) out.push({ key: `pace:month:${m0}`, kind: 'pace', title: `You're ${money(mSpent - mTotal, 0)} over this month`, body: `${money(mSpent, 0)} spent of ${money(mTotal, 0)}.` });
+    const mTotal = spendableBetween(st, m0, mEnd).total;
+    const waiting = paydays(b.info, m0, mEnd).some(d => !b.info.last || d > b.info.last);   // a payday this month still to come or to enter
+    if (!waiting && mSpent - mTotal > 0.5) out.push({ key: `pace:month:${m0}`, kind: 'pace', title: `You're ${money(mSpent - mTotal, 0)} over this month`, body: `${money(mSpent, 0)} spent of ${money(mTotal, 0)}.` });
   }
   if (a.goals) for (const bk of allBuckets(st)) if (num(bk.target) > 0 && num(bk.balance) >= num(bk.target)) out.push({ key: `goal:${bk.acctId}:${bk.id}`, kind: 'goal', title: `Your ${bk.name} bucket hit its goal`, body: `${money(num(bk.balance), 0)} saved in ${bk.acct}.` });
   return out;
@@ -913,4 +935,4 @@ function mergeStates(base, loc, rem, localWins) {
 
 function money(n, dp) { const neg = n < 0; const v = Math.abs(n); const s = v.toLocaleString('en-US', { minimumFractionDigits: dp ?? (v % 1 && v < 10000 ? 2 : 0), maximumFractionDigits: dp ?? (v < 10000 ? 2 : 0) }); return (neg ? '−$' : '$') + s; }
 
-if (typeof module !== 'undefined') module.exports = { dedupePay, payOnSameDay, payDue, flowBetween, periodBack, FLOW_OUT, paidOn, billEstimate, billActual, billPaid, setBillActual, billNeeds, ALERT_DEFAULTS, ALERT_DUE, alertPrefs, alertsNow, starterAccounts, allBuckets, CHECKING_ID, OTHER_VIA, spendPlaces, defaultVia, applySpend, updateSpend, cardPurchases, INVESTMENTS, defaultInvestments, ensureInvestments, setBalance, spendingPace, goalMoney, applyContributions, growthOf, projectInvestments, invSeries, ACCOUNTS, defaultAccounts, upgradeAccounts, hasBuckets, syncBuckets, payPlaces, defaultPayFrom, addToBalance, payCard, recordBalance, investHistory, foldPaidBack, extraBetween, collapseDeductions, TAX_ID, PEN_ID, LEGACY_DEDUCTIONS, guessCat, regulars, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, payoff, debtPayoff, debtSummary, worth, money };
+if (typeof module !== 'undefined') module.exports = { dueBetween, spendableBetween, dedupePay, payOnSameDay, payDue, flowBetween, periodBack, FLOW_OUT, paidOn, billEstimate, billActual, billPaid, setBillActual, billNeeds, ALERT_DEFAULTS, ALERT_DUE, alertPrefs, alertsNow, starterAccounts, allBuckets, CHECKING_ID, OTHER_VIA, spendPlaces, defaultVia, applySpend, updateSpend, cardPurchases, INVESTMENTS, defaultInvestments, ensureInvestments, setBalance, spendingPace, goalMoney, applyContributions, growthOf, projectInvestments, invSeries, ACCOUNTS, defaultAccounts, upgradeAccounts, hasBuckets, syncBuckets, payPlaces, defaultPayFrom, addToBalance, payCard, recordBalance, investHistory, foldPaidBack, extraBetween, collapseDeductions, TAX_ID, PEN_ID, LEGACY_DEDUCTIONS, guessCat, regulars, seedPaychecks, BASE_PAYCHECKS, parsePayTable, mergeStates, syncable, same, stable, isCard, loans, cards, yourShare, usualDeds, pensionOf, pension, syncPension, usualPension, hasItemized, invBalance, PENSION_ID, deductionSummary, DED_GROUPS, DEFAULT_DEDUCTIONS, payInfo, detectFreq, PAY_FREQ, FREQ, BILL_CATS, DEBT_KINDS, INVEST_KINDS, CASH_KINDS, SPEND_CATS, num, r2, uid, clone, iso, parse, addDays, daysBetween, validDate, monthStart, repeats, paydays, payPeriod, defaultState, load, isSetUp, scheduled, monthlyOf, nextDate, budget, forecast, events, calendarMonth, spendingBetween, dailyTotals, payoff, debtPayoff, debtSummary, worth, money };

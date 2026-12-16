@@ -59,10 +59,13 @@ test('bills, debt and investing are separate and all come out before spending', 
   assert.equal(f(b2.safeToday), f(b2.left)); // spending today comes straight off today's number
 });
 
-test('the pay period you start in only counts from that day', () => {
+test('the pay period you start in, with no paycheck entered: nothing to spend yet, purchases count from that day', () => {
   const st = sample(); st.started = '2026-12-01';
   const b = E.budget(st, '2026-12-03');
-  assert.equal(f(b.thisPeriod), f(b.spendable * 3 / 14));
+  assert.equal(b.payMissing, true); assert.equal(b.payNow, 0);
+  assert.equal(b.due.total, 1050 + 225);                               // Nov 20 – Dec 3: the loan on Nov 20 and rent on Dec 1; the phone (Dec 10) isn't in it
+  assert.equal(b.left, -(1050 + 225) - 12.5);
+
   assert.equal(b.spent, 12.5); // the Nov 25 purchase was before you started, so it doesn't count against this budget
 });
 
@@ -156,15 +159,19 @@ test('average paycheck and schedule come from what you logged', () => {
   assert.equal(E.isSetUp({ ...fresh(), paychecks: [{ date: '2026-11-20', amount: 1500 }], payFreq: 'biweekly' }), true);
 });
 
-test('this pay period uses the paycheck you actually got', () => {
+test('left to spend: the paycheck you got, minus the bills that fall in that pay period', () => {
   const st = logged(), b = E.budget(st, '2026-12-01');
   assert.equal(b.period.start, '2026-11-20'); assert.equal(b.period.next, '2026-12-04');
   assert.equal(b.payIsActual, true); assert.equal(b.payNow, 1905.75);
-  const ded = b.perCheck.bills + b.perCheck.debt + b.perCheck.invest + b.perCheck.goals;
-  assert.equal(f(b.spendableNow), f(1905.75 - ded));                         // the overtime check
-  assert.equal(f(b.spendable), f(E.payInfo(st).amount - ded));                // an average period
-  const later = E.budget(st, '2026-12-10');                                   // next period: not logged yet, so the average
-  assert.equal(later.payIsActual, false); assert.equal(f(later.payNow), f(E.payInfo(st).amount));
+  assert.deepEqual(b.due.list.map(e => [e.name, e.date, e.amount]), [['Student loan', '2026-11-20', 225], ['Rent', '2026-12-01', 1050]]);
+  assert.equal(b.due.goals, 100);                                             // the goal transfer on that payday
+  assert.equal(f(b.spendableNow), f(1905.75 - 225 - 1050 - 100));             // the overtime check, no averages
+  assert.equal(f(b.left), f(b.spendableNow - 80 - 12.5));
+  const later = E.budget(st, '2026-12-10');                                   // next period: no paycheck entered yet
+  assert.equal(later.payIsActual, false); assert.equal(later.payMissing, true); assert.equal(later.payNow, 0);
+  assert.deepEqual(later.due.list.map(e => e.name), ['Roth IRA', 'Phone']);   // Dec 5 and Dec 10 fall in Dec 4 – Dec 17
+  const m = E.spendableBetween(st, '2026-11-01', '2026-12-01');              // a month: paychecks in it minus what's due in it
+  assert.equal(m.pay, 1550 + 1905.75); assert.equal(f(m.total), f(1550 + 1905.75 - 1050 - 60 - 225 - 200 - 200));   // rent, phone, loan, Roth, two goal transfers
 });
 
 test('calendar shows logged paychecks on their dates, and later paydays with no guessed amount', () => {
