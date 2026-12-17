@@ -120,33 +120,42 @@ t('pay periods are two weeks, Thursday to Wednesday, and the Ally transfer goes 
 
 const dom = () => {
   const s = M.blank();
-  s.repeats.push({ id: 'pay', name: 'Paycheck', amt: 1600, type: 'in', freq: 'payday', acct: 'pnc', pay: true, start: '2026-07-01' });
   s.repeats.push({ id: 'xf', name: 'Xfinity', amt: 30.5, type: 'out', day: 10, acct: 'pnc', start: '2026-07-01' });
   s.repeats.push({ id: 'ally', name: 'To Ally', amt: 200, type: 'move', freq: 'payday', acct: 'pnc', to: 'ally', start: '2026-07-01' });
   return s;
 };
 
-t('the expected paycheck counts until the real one is entered, then the real one takes its place', () => {
-  const s = dom();
-  assert.strictEqual(M.period(s, '2026-12-20', '2026-12-20').in, 1600);
-  s.entries.push({ id: 'p', d: '2026-12-18', type: 'in', amt: 1452.69, acct: 'pnc', pay: true });
-  const p = M.period(s, '2026-12-20', '2026-12-20');
-  assert.strictEqual(p.in, 1452.69); assert.ok(!p.items.some(e => e.expected && e.pay));
-  assert.strictEqual(M.period(s, '2027-01-05', '2027-01-05').in, 1600);   // the next period still expects one
+t('paychecks are never planned: an old planned paycheck is dropped on load, and each one is entered by hand', () => {
+  const raw = M.blank(); raw.repeats.push({ id: 'pay', name: 'Paycheck', amt: 1600, type: 'in', freq: 'payday', acct: 'pnc', pay: true });
+  const s = M.load(raw); assert.strictEqual(s.repeats.length, 0);
+  assert.strictEqual(M.period(s, '2026-12-20', '2026-12-20').in, 0);
+  assert.ok(!M.setupSteps(M.blank()).pay); s.setT = 5; assert.ok(M.setupSteps(s).pay);
+});
+
+t('categories can be renamed, removed and added; Bills and Other always stay; sync keeps the newer change', () => {
+  const s = M.blank();
+  s.cats.fun = { name: 'Going out', t: 2 }; s.cats.gifts = { del: true, t: 2 }; s.cats.pets = { name: 'Pets', t: 2 }; s.cats.other = { del: true, t: 2 };
+  const c = M.cats(s);
+  assert.strictEqual(c.fun, 'Going out'); assert.ok(!c.gifts); assert.strictEqual(c.pets, 'Pets'); assert.strictEqual(c.other, 'Other'); assert.ok(c.bills);
+  assert.strictEqual(M.catOf({ type: 'out', note: 'Christmas gift' }, s), 'other');   // its category was removed
+  assert.strictEqual(M.catOf({ type: 'out', note: 'x', cat: 'pets' }, s), 'pets');
+  const b = M.blank(); b.cats.pets = { name: 'Dog', t: 3 }; b.cats.fun = { name: 'Fun', t: 1 };
+  const m = M.merge(s, b); assert.strictEqual(m.cats.pets.name, 'Dog'); assert.strictEqual(m.cats.fun.name, 'Going out');
+  assert.strictEqual(M.load(JSON.parse(JSON.stringify(m))).cats.pets.name, 'Dog');
 });
 
 t('a payment linked to a bill takes the bill\'s place, at the amount actually paid', () => {
   const s = dom();
   assert.strictEqual(M.billNamed(s, 'xfinity bill').id, 'xf'); assert.strictEqual(M.billNamed(s, 'Groceries'), null);
-  const occ = M.occurrenceFor(s, s.repeats[1], '2026-12-09');
+  const occ = M.occurrenceFor(s, s.repeats[0], '2026-12-09');
   assert.strictEqual(occ, 'xf|2026-12');
-  assert.strictEqual(M.repeatStatus(s, s.repeats[1], '2026-12-09').state, 'due');
+  assert.strictEqual(M.repeatStatus(s, s.repeats[0], '2026-12-09').state, 'due');
   s.entries.push({ id: 'x', d: '2026-12-09', type: 'out', amt: 35, acct: 'pnc', note: 'Xfinity', bill: occ });
   const items = M.itemsBetween(s, '2026-12-01', '2026-12-31').filter(e => e.note === 'Xfinity');
   assert.strictEqual(items.length, 1); assert.strictEqual(items[0].amt, 35);
-  const st = M.repeatStatus(s, s.repeats[1], '2026-12-20'); assert.strictEqual(st.state, 'paid'); assert.strictEqual(st.amt, 35);
-  assert.strictEqual(M.repeatStatus(s, s.repeats[1], '2027-01-03').state, 'due');
-  assert.strictEqual(M.occurrenceFor(s, s.repeats[2], '2026-12-22'), 'ally|2026-12-18');
+  const st = M.repeatStatus(s, s.repeats[0], '2026-12-20'); assert.strictEqual(st.state, 'paid'); assert.strictEqual(st.amt, 35);
+  assert.strictEqual(M.repeatStatus(s, s.repeats[0], '2027-01-03').state, 'due');
+  assert.strictEqual(M.occurrenceFor(s, s.repeats[1], '2026-12-22'), 'ally|2026-12-18');
 });
 
 t('charts: categories, where a paycheck went, and past pay periods', () => {
@@ -156,7 +165,7 @@ t('charts: categories, where a paycheck went, and past pay periods', () => {
   s.entries.push({ id: 'p', d: '2026-12-04', type: 'in', amt: 1500, acct: 'pnc', pay: true });
   s.entries.push({ id: 'g', d: '2026-12-05', type: 'out', amt: 60, acct: 'pnc', note: 'ShopRite' });
   s.entries.push({ id: 'f', d: '2026-12-06', type: 'out', amt: 40, acct: 'pnc', note: 'something', cat: 'fun' });
-  const w = M.whereItWent(M.period(s, '2026-12-16', '2026-12-16'));
+  const w = M.whereItWent(s, M.period(s, '2026-12-16', '2026-12-16'));
   assert.deepStrictEqual(w.parts.map(x => x.key + ' ' + x.amt), ['groceries 60', 'fun 40', 'bills 30.5', 'ally 200', 'left 1169.5']);
   assert.strictEqual(w.total, 1500);
   const h = M.pastPeriods(s, '2026-12-16', 3, '2026-12-16');
@@ -164,7 +173,7 @@ t('charts: categories, where a paycheck went, and past pay periods', () => {
   assert.ok(h[2].now); assert.strictEqual(h[2].left, 1169.5);
   const pt = M.planTotals(s); assert.strictEqual(pt.bills, 30.5); assert.ok(pt.moves > 400 && pt.moves < 440);
   assert.deepStrictEqual(M.setupSteps(M.blank()), { pay: false, bills: false, moves: false });
-  assert.deepStrictEqual(M.setupSteps(s), { pay: true, bills: true, moves: true });
+  assert.deepStrictEqual(M.setupSteps(s), { pay: true, bills: true, moves: true });   // a paycheck was entered
 });
 
 console.log(n + ' tests pass');

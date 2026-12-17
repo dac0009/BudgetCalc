@@ -1,9 +1,9 @@
 /* CashOut: the math. No screen code here, so tests can run it in Node.
  *
  * Everything you enter is an entry: money in, money out, or a move between your accounts.
- * Your plan is repeats: your paycheck, bills and regular transfers. Each shows up on its day without being typed in
- * again, until you enter the real one: a paycheck you enter takes the place of that period's expected paycheck, and a
- * payment linked to a bill (entry.bill) takes the place of that bill. You're paid every two weeks (payAnchor is one payday). A pay period
+ * Your plan is repeats: bills and regular transfers. Each shows up on its day without being typed in again, until you
+ * enter the real payment: a payment linked to a bill (entry.bill) takes the place of that bill. Paychecks change, so
+ * they are never planned: you enter each one. You're paid every two weeks (payAnchor is one payday). A pay period
  * starts on the Thursday on or before a payday and runs two weeks, to the Wednesday before the next one.
  */
 const ACCTS = { pnc: 'PNC', ally: 'Ally' };
@@ -31,6 +31,7 @@ function blank() {
     payEvery: 14,                    // days between paydays: 14 (every two weeks) or 7 (weekly)
     setT: 0,                         // when pay days or balances last changed
     bal: { pnc: null, ally: null },  // { amt, asOf }: what the account had at the end of that day; null = not set
+    cats: {},                        // id -> { name, t, del }: renamed, removed or added categories
     entries: [],                     // { id, d, type: 'in' | 'out' | 'move', amt, acct, to, note, cat, pay, bill, t, del }
     repeats: [],                     // { id, name, amt, type: 'in' | 'out' | 'move', freq, day, acct, to, pay, start, t, del }
     once: {},                        // 'repeatId|YYYY-MM' -> { amt, skip, t }: one month's change to a repeat
@@ -46,6 +47,9 @@ function load(raw) {
   s.repeats = (Array.isArray(raw.repeats) ? raw.repeats : []).filter(r => r && r.id && ['in', 'out', 'move'].includes(r.type));
   s.once = raw.once && typeof raw.once === 'object' ? raw.once : {};
   s.bal = { pnc: null, ally: null, ...(raw.bal || {}) };
+  s.repeats = s.repeats.filter(r => !r.pay);   // paychecks aren't planned any more
+  s.cats = {};
+  for (const [k, c] of Object.entries(raw.cats && typeof raw.cats === 'object' ? raw.cats : {})) if (/^[a-z0-9_-]{1,40}$/.test(k) && c && typeof c === 'object') s.cats[k] = { name: String(c.name || '').slice(0, 40), t: c.t || 0, del: !!c.del };
   delete s.payday;   // an older weekly setting, replaced by payAnchor and payEvery
   if (!isDate(s.payAnchor)) s.payAnchor = blank().payAnchor;
   if (![7, 14].includes(s.payEvery)) s.payEvery = 14;
@@ -67,13 +71,11 @@ function periodOf(s, date) {
  */
 function repeatDays(s, from, to) {
   const out = [], linked = new Set(s.entries.filter(e => !e.del && e.bill).map(e => e.bill));
-  const paid = s.entries.filter(e => !e.del && e.pay).map(e => e.d);
   const add = (r, d, k) => {
     if (d < from || d > to || (isDate(r.start) && d < r.start)) return;
     const o = s.once[r.id + '|' + k] || {};
     if (o.skip || linked.has(r.id + '|' + k)) return;
-    if (r.pay) { const p = periodOf(s, d); if (paid.some(x => x >= p.start && x <= p.end)) return; }
-    out.push({ id: r.id + '|' + k, d, type: r.type, amt: o.amt != null ? num(o.amt) : num(r.amt), acct: r.acct || 'pnc', to: r.to, note: r.name, repeat: r.id, key: k, pay: r.pay || undefined, expected: true });
+    out.push({ id: r.id + '|' + k, d, type: r.type, amt: o.amt != null ? num(o.amt) : num(r.amt), acct: r.acct || 'pnc', to: r.to, note: r.name, repeat: r.id, key: k, expected: true });
   };
   for (const r of s.repeats) {
     if (r.del || !(num(r.amt) > 0 || hasOnce(s, r.id))) continue;
@@ -147,19 +149,26 @@ const GUESS = [[/bill|rent|loan|xfinity|pse|electric|water|insurance/, 'bills'],
   [/\bgas\b|fuel|shell|exxon|wawa|\bcar\b|toll|parking|\buber\b|lyft/, 'gas'], [/gift|christmas|birthday/, 'gifts'],
   [/doctor|pharmacy|cvs|walgreens|medic|dentist|refill/, 'health'], [/subscri|netflix|spotify|hulu|anthropic|claude|apple|google|patreon/, 'subs'],
   [/booze|beer|wine|liquor|\bbar\b|weed|vape|game|movie|ticket|concert|doomsday/, 'fun'], [/amazon|target|walmart|home depot|lowe|tools|clothes|shop/, 'shopping']];
+/** Your categories: the starting ones as you renamed them, minus any you removed, plus your own. Bills and Other always stay. */
+function cats(s) {
+  const out = {}, c = (s && s.cats) || {};
+  for (const [k, l] of Object.entries(CATS)) if (!(c[k] && c[k].del) || k === 'bills' || k === 'other') out[k] = (c[k] && c[k].name) || l;
+  for (const [k, o] of Object.entries(c)) if (!CATS[k] && !o.del && o.name) out[k] = o.name;
+  return out;
+}
 const guessCat = note => { const n = String(note || '').toLowerCase(); const g = GUESS.find(([re]) => re.test(n)); return g ? g[1] : 'other'; };
-const catOf = e => (e.repeat || e.bill) ? 'bills' : CATS[e.cat] ? e.cat : guessCat(e.note);
+const catOf = (e, s) => { if (e.repeat || e.bill) return 'bills'; const c = cats(s); if (c[e.cat]) return e.cat; const g = guessCat(e.note); return c[g] ? g : 'other'; };
 
 /** Money out of an account in a list of items, by category, biggest first. */
-function byCat(items, acct = 'pnc') {
+function byCat(s, items, acct = 'pnc') {
   const m = {};
-  for (const e of items) if (e.type === 'out' && (e.acct || 'pnc') === acct) m[catOf(e)] = r2((m[catOf(e)] || 0) + num(e.amt));
+  for (const e of items) if (e.type === 'out' && (e.acct || 'pnc') === acct) { const k = catOf(e, s); m[k] = r2((m[k] || 0) + num(e.amt)); }
   return Object.entries(m).map(([cat, amt]) => ({ cat, amt })).sort((a, b) => b.amt - a.amt);
 }
 
 /** Where a pay period's money went: each category, what moved to Ally, and what's left. */
-function whereItWent(p) {
-  const parts = byCat(p.items).map(x => ({ key: x.cat, label: CATS[x.cat], amt: x.amt }));
+function whereItWent(s, p) {
+  const c = cats(s), parts = byCat(s, p.items).map(x => ({ key: x.cat, label: c[x.cat], amt: x.amt }));
   const saved = r2(p.movedOut - p.movedIn);
   if (saved > 0) parts.push({ key: 'ally', label: 'To Ally', amt: saved });
   if (p.left > 0) parts.push({ key: 'left', label: 'Left', amt: p.left });
@@ -176,19 +185,13 @@ function pastPeriods(s, date, n, today) {
 /** What a month of your plan costs: bills and transfers a month, and per paycheck. */
 function planTotals(s) {
   const per = 365.25 / 12 / s.payEvery;   // paydays in an average month
-  let bills = 0, moves = 0, pay = 0;
+  let bills = 0, moves = 0, other = 0;
   for (const r of s.repeats) {
     if (r.del) continue;
     const m = num(r.amt) * (r.freq === 'payday' ? per : 1);
-    if (r.type === 'out') bills += m; else if (r.type === 'move') moves += m; else if (r.pay) pay += m;
+    if (r.type === 'out') bills += m; else if (r.type === 'move') moves += m; else other += m;
   }
-  return { bills: r2(bills), moves: r2(moves), pay: r2(pay), perCheck: r2((bills + moves) / per) };
-}
-
-/** Your usual paycheck: the average of the last three you entered. */
-function usualPay(s) {
-  const p = s.entries.filter(e => !e.del && e.pay).sort((a, b) => a.d < b.d ? 1 : -1).slice(0, 3);
-  return p.length ? r2(p.reduce((t, e) => t + num(e.amt), 0) / p.length) : 0;
+  return { bills: r2(bills), moves: r2(moves), income: r2(other), perCheck: r2((bills + moves) / per) };
 }
 
 const isPayday = (s, date) => mod(daysFrom(s.payAnchor, date), s.payEvery) === 0;
@@ -250,7 +253,7 @@ function fromCashOut(old, today) {
 }
 const isEmpty = s => !s.entries.length && !s.repeats.length && !s.imported;
 /** First-time setup: which steps are done. */
-const setupSteps = s => ({ pay: s.repeats.some(r => !r.del && r.pay) || s.entries.some(e => !e.del && e.pay), bills: s.repeats.some(r => !r.del && r.type === 'out'), moves: s.repeats.some(r => !r.del && r.type === 'move') });
+const setupSteps = s => ({ pay: (s.setT || 0) > 0 || s.entries.some(e => !e.del && e.pay), bills: s.repeats.some(r => !r.del && r.type === 'out'), moves: s.repeats.some(r => !r.del && r.type === 'move') });
 
 /* ---------- sync: put two copies together ---------- */
 /** Each entry, repeat and one-month change keeps whichever copy was edited last. Deleted ones stay as deleted. */
@@ -260,7 +263,9 @@ function merge(a, b) {
   const once = { ...a.once };
   for (const [k, v] of Object.entries(b.once || {})) if (!once[k] || (v.t || 0) > (once[k].t || 0)) once[k] = v;
   const set = (b.setT || 0) > (a.setT || 0) ? b : a;
-  return { ...blank(), payAnchor: set.payAnchor || blank().payAnchor, payEvery: set.payEvery || 14, bal: set.bal, setT: set.setT, entries: byId(a.entries, b.entries), repeats: byId(a.repeats, b.repeats), once, imported: a.imported || b.imported };
+  const cs = { ...(a.cats || {}) };
+  for (const [k, v] of Object.entries(b.cats || {})) if (!cs[k] || (v.t || 0) > (cs[k].t || 0)) cs[k] = v;
+  return { ...blank(), cats: cs, payAnchor: set.payAnchor || blank().payAnchor, payEvery: set.payEvery || 14, bal: set.bal, setT: set.setT, entries: byId(a.entries, b.entries), repeats: byId(a.repeats, b.repeats), once, imported: a.imported || b.imported };
 }
 
-if (typeof module !== 'undefined') module.exports = { CATS, guessCat, catOf, byCat, whereItWent, pastPeriods, planTotals, usualPay, occurrenceFor, billNamed, repeatStatus, setupSteps, ACCTS, DAYS, num, r2, uid, iso, parse, isDate, addDays, monthKey, addMonths, lastDay, blank, load, periodOf, isPayday, repeatDays, itemsBetween, flow, netOf, period, payDue, balance, fromCashOut, isEmpty, merge };
+if (typeof module !== 'undefined') module.exports = { CATS, cats, guessCat, catOf, byCat, whereItWent, pastPeriods, planTotals, occurrenceFor, billNamed, repeatStatus, setupSteps, ACCTS, DAYS, num, r2, uid, iso, parse, isDate, addDays, monthKey, addMonths, lastDay, blank, load, periodOf, isPayday, repeatDays, itemsBetween, flow, netOf, period, payDue, balance, fromCashOut, isEmpty, merge };
