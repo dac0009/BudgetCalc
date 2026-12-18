@@ -106,7 +106,7 @@ h2 { font-size: 13px; margin: 0 0 10px; color: var(--muted); font-weight: 600; t
 .swatches input:focus-visible + i { outline: 2px solid var(--text); outline-offset: 2px; }
 
 /* ---------- bottom bar, sheets ---------- */
-.fab { position: fixed; right: max(18px, calc(50% - 282px)); bottom: calc(78px + env(safe-area-inset-bottom)); width: 58px; height: 58px; border-radius: 50%; border: 0; background: var(--main); color: var(--on-main); font-size: 30px; box-shadow: 0 6px 18px rgba(0,0,0,.2); cursor: pointer; z-index: 5; }
+.fab { position: fixed; right: max(18px, calc(50% - 370px)); bottom: calc(78px + env(safe-area-inset-bottom)); width: 58px; height: 58px; border-radius: 50%; border: 0; background: var(--main); color: var(--on-main); font-size: 30px; box-shadow: 0 6px 18px rgba(0,0,0,.2); cursor: pointer; z-index: 5; }
 #tabs { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; background: var(--card); border-top: 1px solid var(--line); padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); z-index: 5; }
 #tabs button { flex: 1; max-width: 120px; border: 0; background: none; padding: 10px 2px; font-size: 12.5px; color: var(--muted); cursor: pointer; border-radius: 10px; }
 #tabs button[aria-current=page] { color: var(--text); font-weight: 700; background: var(--bg); }
