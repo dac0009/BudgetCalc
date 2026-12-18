@@ -1,16 +1,17 @@
-# CashOut (fresh start)
+# CashOut
 
-A simple money app: money in, money out, and moves between PNC and Ally, by pay period and on a calendar.
+A simple money app: money in and money out across PNC Checking, PNC Savings, PNC Reserve and Ally, by pay period, on a calendar, and as balances you update over time.
 
-- **Pay period**: two weeks, from the Thursday of a payday week to the Wednesday before the next one. Money in, money out, what went to or came from Ally, and what's left after the bills still coming, plus a pie of where the paycheck went. On payday it asks you to enter the paycheck. Tap any line to change or delete it.
-- **Calendar**: each day shows what it added to or took from PNC. Paydays are underlined, a dot means a bill. Tap a day to see it or add to it.
-- **Charts**: bars for the last 6 pay periods (in, out, to Ally, left over), and a pie of where money went by category for a pay period or a month. Tap a slice's row to see what's in it.
-- **Plan**: your pay days (dates only: your pay changes, so each paycheck is entered by hand), the paychecks you entered, bills (with a pie of what each costs a month and whether this month's is paid), and regular transfers and income. A new user sets everything up here, or from the setup card on the first screen.
-- **+**: money in, money out, or a move between PNC and Ally. Money out gets a category, guessed from what you type; pick a bill and it marks that bill paid, at the amount you actually paid. Nothing is counted for a paycheck until you enter it.
-- **Settings**: categories (add, rename or remove; what was in a removed one moves to Other), optional PNC and Ally balances, pay schedule, sign in, backup.
+- **Pay period**: Thursday of a payday week to the Wednesday before the next payday. What's left after bills (including bills still to pay), money in and money out, the paycheck drawn as a banknote cut into where it went, and every entry. Arrows go to earlier and later pay periods.
+- **Calendar**: each day shows your total cash across all four accounts at the end of the day (days ahead count bills still to pay). Bills are dots in each bill's own colour. Tap a day to see it or add to it.
+- **Accounts**: total cash with a line since your first balance, and each account with its balance, when you last updated it, what's changed since, and a sparkline. Tap one to type in what it has now; every update is kept with the change from the one before.
+- **Charts**: what you saved (or overspent) each pay period, with the average and total; and where money went by category, for a pay period or a month, as stacks of coins.
+- **Plan**: pay schedule, the paychecks you entered, and bills. A bill counts on its due day until you mark it paid; paying early pays the next one. A bill whose amount changes (water, PSE&G) plans on the average of the last 3 you paid.
+- **+**: money in or money out, with an account. Money out gets a category, guessed from what you type; pick a bill and choose which month it pays.
+- **Settings** (gear): pay schedule, categories, sign in, backup.
 
 No build step: `index.html` loads `money.js` (the math), `app.js` (screens) and `sync.js` (sign-in and sync).
-Data is saved in the browser under `localStorage['money-v1']`, and synced to the `money_state` table (`supabase/money_state.sql`) with the same sign-in as the old CashOut.
-The first time it opens it brings across the old CashOut's paychecks, extra income, purchases, monthly bills, loan payments and monthly investing. The old app's data is only read, never changed.
+Data is saved in the browser under `localStorage['money-v1']` and synced to the `money_state` table (`supabase/money_state.sql`) with the same sign-in as the old CashOut.
+Older saved data still loads: `pnc` entries count as PNC Checking, an old PNC or Ally balance becomes that account's first update, and old transfers are kept but no longer counted.
 
 Test: `node tests/money.test.js`

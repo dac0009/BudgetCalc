@@ -1,5 +1,5 @@
 // Works offline: the page comes from the network when it can, and from this cache when it can't.
-const VERSION = 'cashout-2-3';
+const VERSION = 'cashout-2-4';
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(['./', 'index.html', 'style.css', 'money.js', 'app.js', 'sync.js', 'manifest.webmanifest', 'icon-192.png'])).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('cashout-2-') && k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
