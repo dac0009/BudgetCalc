@@ -14,15 +14,15 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="top"><span class="brand">Cash<i>Out</i></span></header>
+<header class="top"><span class="brand">Cash<i>Out</i></span><button class="gear" data-tab="settings" aria-label="Settings"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></button></header>
 <main id="main"></main>
-<button class="fab" data-act="add" aria-label="Add money in, money out, or a move">+</button>
+<button class="fab" data-act="add" aria-label="Add money in or money out">+</button>
 <nav id="tabs">
   <button data-tab="period">Pay period</button>
   <button data-tab="calendar">Calendar</button>
+  <button data-tab="accounts">Accounts</button>
   <button data-tab="charts">Charts</button>
   <button data-tab="plan">Plan</button>
-  <button data-tab="settings">Settings</button>
 </nav>
 <div id="toast" role="status" hidden></div>
 <script src="money.js"></script>
